@@ -10,9 +10,18 @@ Site: https://vagacerta.tedsptech.com
 - Serviço: `vaga-certa`, porta interna `3000`, alias `vaga-certa` na rede `coolify-edge`.
 - Dados (resultados, configuração do painel): volume `vaga-certa-data` em `/app/data`.
 
-O proxy (Traefik) e o certificado HTTPS são gerenciados na hospedagem, fora do
-Coolify. A rota `vagacerta.tedsptech.com` → `http://vaga-certa:3000` precisa
-existir na configuração do proxy.
+O proxy (Traefik v3, Docker Swarm) e o certificado HTTPS são gerenciados na
+hospedagem, fora do Coolify (proxy "custom"). A rota é feita por um gateway nginx:
+
+- Serviço Swarm `tedsp_vagacerta_gateway` (nginx:stable-alpine), redes `tedspnet`
+  e `coolify-edge`, config `vagacerta-gateway-v1` ← `/opt/sites/vagacerta/nginx.conf`.
+- Labels Traefik: router `vagacerta`, `Host(\`vagacerta.tedsptech.com\`)`, entrypoint
+  `websecure`, certresolver `letsencryptresolver`, porta 80.
+- O nginx encaminha para `http://vaga-certa:3000` (alias na `coolify-edge`),
+  com `client_max_body_size 2m` (foto do quiz) e `proxy_read_timeout 120s` (IA).
+
+Para mudar o nginx: crie uma config nova (`vagacerta-gateway-v2`) e rode
+`docker service update --config-rm vagacerta-gateway-v1 --config-add source=vagacerta-gateway-v2,target=/etc/nginx/nginx.conf,mode=0444 tedsp_vagacerta_gateway`.
 
 ## Variáveis de ambiente (Coolify)
 
