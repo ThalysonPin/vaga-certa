@@ -1,0 +1,38 @@
+services:
+  vaga-certa:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "3000"
+    mem_limit: 384m
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATA_DIR: /app/data
+      SITE_URL: ${SITE_URL:-https://vagacerta.tedsptech.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      ASAAS_ENV: ${ASAAS_ENV:-sandbox}
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
+    volumes:
+      - vaga-certa-data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      coolify-edge:
+        aliases:
+          - vaga-certa
+
+volumes:
+  vaga-certa-data:
+
+networks:
+  coolify-edge:
+    name: coolify-edge
+    external: true
