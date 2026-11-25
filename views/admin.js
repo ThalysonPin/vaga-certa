@@ -1,0 +1,116 @@
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var H = { 'Content-Type': 'application/json', 'X-VC-Admin': '1' };
+  var defaults = {};
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch('/admin-secret/api/' + path, { method: opts.method || 'GET', headers: H, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' })
+      .then(function (r) {
+        if (r.status === 401) { location.reload(); throw new Error('Sessão expirada'); }
+        return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || ('Erro ' + r.status)); return j; });
+      });
+  }
+  function say(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dt(s) { try { return new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); } catch (_) { return s; } }
+
+  function loadConfig() {
+    return api('config').then(function (c) {
+      defaults = c;
+      $('model').value = c.model; $('temperature').value = c.temperature; $('maxTokens').value = c.maxTokens;
+      $('systemPrompt').value = c.systemPrompt; $('aiEnabled').checked = !!c.aiEnabled;
+      $('keyInfo').textContent = c.apiKeyMasked ? 'Chave ativa (' + c.apiKeyFonte + '): ' + c.apiKeyMasked : 'Nenhuma chave salva. Sem chave, o site usa o gerador local.';
+      var r = document.querySelector('input[name=pm][value="' + c.paymentMode + '"]'); if (r) r.checked = true;
+      var e = document.querySelector('input[name=aenv][value="' + c.asaasEnv + '"]'); if (e) e.checked = true;
+      $('asaasKeyInfo').textContent = c.asaasKeyMasked ? 'Chave ativa (' + c.asaasKeyFonte + '): ' + c.asaasKeyMasked : 'Nenhuma chave salva.';
+      var warn = $('asaasWarn');
+      warn.hidden = !(c.asaasKeyAmbiente && c.asaasKeyAmbiente !== c.asaasEnv);
+      warn.textContent = 'A chave salva é de ' + (c.asaasKeyAmbiente === 'producao' ? 'produção' : 'sandbox') + ', mas o ambiente escolhido é ' + (c.asaasEnv === 'producao' ? 'produção' : 'sandbox') + '.';
+      $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
+    });
+  }
+  function save(extra) {
+    var body = Object.assign({
+      model: $('model').value, temperature: $('temperature').value, maxTokens: $('maxTokens').value,
+      systemPrompt: $('systemPrompt').value, aiEnabled: $('aiEnabled').checked
+    }, extra || {});
+    if ($('apiKey').value.trim()) body.apiKey = $('apiKey').value.trim();
+    return api('config', { method: 'POST', body: body }).then(function () { $('apiKey').value = ''; return loadConfig(); });
+  }
+
+  $('save').addEventListener('click', function () { save().then(function () { say('Configurações salvas.', true); }).catch(function (e) { say(e.message); }); });
+  $('test').addEventListener('click', function () {
+    say('Testando…', true);
+    save().then(function () { return api('testar', { method: 'POST' }); })
+      .then(function (r) { say('Conectado. Modelo ' + r.modelo + ' respondeu em ' + r.ms + ' ms.', true); })
+      .catch(function (e) { say('Falhou: ' + e.message); });
+  });
+  $('resetPrompt').addEventListener('click', function () { $('systemPrompt').value = defaults.defaultPrompt || ''; say('Prompt padrão restaurado no campo. Clique em Salvar para aplicar.', true); });
+  $('clearKey').addEventListener('click', function () {
+    if (!confirm('Apagar a chave salva no painel?')) return;
+    save({ clearKey: true }).then(function () { say('Chave do painel apagada.', true); }).catch(function (e) { say(e.message); });
+  });
+  document.querySelectorAll('input[name=pm]').forEach(function (r) {
+    r.addEventListener('change', function () { api('config', { method: 'POST', body: { paymentMode: r.value } }).then(function () { say('Modo de pagamento: ' + r.value + '.', true); }).catch(function (e) { say(e.message); }); });
+  });
+
+  function sayA(t, ok) { var m = $('asaasMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  function saveAsaas(extra) {
+    var env = document.querySelector('input[name=aenv]:checked');
+    var body = Object.assign({ asaasEnv: env ? env.value : 'sandbox' }, extra || {});
+    if ($('asaasKey').value.trim()) body.asaasKey = $('asaasKey').value.trim();
+    return api('config', { method: 'POST', body: body }).then(function () { $('asaasKey').value = ''; return loadConfig(); });
+  }
+  $('saveAsaas').addEventListener('click', function () { saveAsaas().then(function () { sayA('Asaas salvo.', true); }).catch(function (e) { sayA(e.message); }); });
+  $('testAsaas').addEventListener('click', function () {
+    sayA('Testando…', true);
+    saveAsaas().then(function () { return api('asaas/testar', { method: 'POST' }); })
+      .then(function (r) { sayA('Conectado ao Asaas (' + (r.ambiente === 'producao' ? 'produção' : 'sandbox') + ') em ' + r.ms + ' ms.', true); })
+      .catch(function (e) { sayA('Falhou: ' + e.message); });
+  });
+  $('clearAsaas').addEventListener('click', function () {
+    if (!confirm('Apagar a chave do Asaas salva no painel?')) return;
+    saveAsaas({ clearAsaasKey: true }).then(function () { sayA('Chave do Asaas apagada.', true); }).catch(function (e) { sayA(e.message); });
+  });
+  $('genToken').addEventListener('click', function () {
+    if ($('whToken').value && !confirm('Gerar um novo token? Você vai precisar atualizar o token no webhook do Asaas.')) return;
+    saveAsaas({ gerarWebhookToken: true }).then(function () { sayA('Token gerado. Copie e cole no webhook do Asaas.', true); }).catch(function (e) { sayA(e.message); });
+  });
+  document.querySelectorAll('input[name=aenv]').forEach(function (r) { r.addEventListener('change', function () { saveAsaas().then(function () { sayA('Ambiente: ' + (r.value === 'producao' ? 'produção' : 'sandbox') + '.', true); }); }); });
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-copy]'); if (!b) return;
+    var el = $(b.dataset.copy); el.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).then(function () { b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); }).catch(function () { document.execCommand('copy'); });
+  });
+
+  function loadRows() {
+    return api('resultados').then(function (d) {
+      $('s-total').textContent = d.total; $('s-ia').textContent = d.ia; $('s-pagos').textContent = d.pagos;
+      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="7" class="small">Nenhum resultado ainda.</td></tr>'; return; }
+      $('rows').innerHTML = d.itens.map(function (r) {
+        var ger = r.fonte === 'openrouter' ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
+          : '<span class="tag tag--local">Local</span><div class="small">' + esc(r.erro || '') + '</div>';
+        var vip = [];
+        if (r.vip && r.vip.instagram) vip.push('IG: @' + esc(r.vip.instagram.usuario));
+        if (r.vip && r.vip.linkedin) vip.push('<a href="' + esc(/^https?:/.test(r.vip.linkedin.url) ? r.vip.linkedin.url : 'https://' + r.vip.linkedin.url) + '" target="_blank" rel="noopener noreferrer">LinkedIn</a>');
+        if (r.vipAte) vip.push('até ' + dt(r.vipAte).split(' ')[0]);
+        return '<tr><td>' + dt(r.criadoEm) + '</td>' +
+          '<td><strong>' + esc(r.nome) + '</strong><div class="small">' + esc(r.whatsapp || '') + ' ' + esc(r.email || '') + '</div></td>' +
+          '<td>' + esc((r.vagas || []).join(', ')) + '</td><td>' + ger + '</td><td class="small">' + (vip.join('<br>') || '·') + '</td>' +
+          '<td>' + (r.pago ? '<span class="tag tag--pago">Pago</span><div class="small">' + esc((r.pagamento && r.pagamento.modo) || '') + '</div>' : '<span class="small">Prévia</span>') +
+            (r.cobranca ? '<div class="small">Pix ' + esc(r.cobranca.status || '') + (r.cobranca.ambiente === 'sandbox' ? ' (sandbox)' : '') + '</div>' : '') + '</td>' +
+          '<td class="row"><a class="small" href="/resultado/' + esc(r.id) + '" target="_blank" rel="noopener">Abrir</a>' +
+          '<button class="vc-btn vc-btn--ghost vc-btn--sm" data-id="' + esc(r.id) + '" data-pago="' + (r.pago ? '0' : '1') + '" type="button">' + (r.pago ? 'Bloquear' : 'Liberar') + '</button></td></tr>';
+      }).join('');
+    }).catch(function (e) { $('rows').innerHTML = '<tr><td colspan="7" class="small">' + esc(e.message) + '</td></tr>'; });
+  }
+  $('rows').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-id]'); if (!b) return;
+    api('resultados/' + b.dataset.id + '/pago', { method: 'POST', body: { pago: b.dataset.pago === '1' } }).then(loadRows).catch(function (e) { alert(e.message); });
+  });
+  $('reload').addEventListener('click', loadRows);
+
+  loadConfig().catch(function (e) { say(e.message); });
+  loadRows();
+})();

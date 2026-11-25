@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel · Vaga Certa</title>
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Outfit:wght@500;600&display=swap">
+<link rel="stylesheet" href="/css/scrollcraft.css">
+<link rel="stylesheet" href="/css/brand.css">
+<style>
+  body { min-height: 100svh; display: grid; place-items: center; background: var(--sc-surface); padding: 1rem; }
+  form { width: min(24rem, 100%); display: grid; gap: 1.2rem; padding: 2rem; background: #fff; border-radius: 20px; box-shadow: inset 0 0 0 1px #DFE6F1, 0 30px 60px -36px hsl(var(--sc-shadow-color) / 0.5); }
+  h1 { margin: 0; font-family: var(--sc-font-display); font-weight: 600; font-size: 1.5rem; letter-spacing: -0.02em; }
+  .err { margin: 0; color: var(--vc-pen); font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<form method="post" action="/admin-secret/login">
+  <a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="30" height="30"><span>Vaga <b>Certa</b></span></a>
+  <h1>Painel da IA</h1>
+  {{AVISO}}
+  <p class="err" id="e" hidden></p>
+  <div class="vc-field">
+    <label for="senha">Senha</label>
+    <input class="vc-input" id="senha" name="senha" type="password" autocomplete="current-password" required>
+  </div>
+  <button class="vc-btn" type="submit">Entrar</button>
+</form>
+<script>
+  var q = new URLSearchParams(location.search).get('erro');
+  if (q) { var e = document.getElementById('e'); e.hidden = false; e.textContent = q === 'bloqueado' ? 'Muitas tentativas. Espere 10 minutos.' : 'Senha incorreta.'; }
+</script>
+</body>
+</html>

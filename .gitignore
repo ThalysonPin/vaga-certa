@@ -1,0 +1,8 @@
+node_modules/
+.env
+data/
+scrollcraft/lab/
+scrollcraft/builds/*/node_modules/
+.claude/settings.local.json
+.DS_Store
+scrollcraft/builds/*/lab/

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quiz · Vaga Certa</title>
+<meta name="description" content="Responda sobre você e receba seu currículo pronto, com suas qualidades e a compatibilidade com as vagas que você quer.">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Outfit:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/css/scrollcraft.css">
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/quiz.css">
+</head>
+<body class="vc-quiz">
+<header class="qbar">
+  <a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="30" height="30"><span>Vaga <b>Certa</b></span></a>
+  <p class="qbar__count" id="count" aria-live="polite"></p>
+  <div class="qbar__track" aria-hidden="true"><span id="bar"></span></div>
+</header>
+
+<main class="qmain">
+  <form id="quiz" class="qcard" novalidate>
+    <div id="step" class="qstep"></div>
+    <p class="vc-error" id="err" role="alert" hidden></p>
+    <div class="qnav">
+      <button type="button" class="vc-btn vc-btn--ghost" id="back">Voltar</button>
+      <button type="submit" class="vc-btn" id="next">Continuar</button>
+    </div>
+  </form>
+
+  <section class="qload" id="loading" hidden aria-live="polite">
+    <div class="qload__sheet" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h1 class="qload__h">Montando seu resultado</h1>
+    <ol class="qload__steps">
+      <li>Lendo suas respostas</li>
+      <li>Encontrando suas melhores qualidades</li>
+      <li>Calculando a compatibilidade com as vagas</li>
+      <li>Escrevendo os dois currículos</li>
+    </ol>
+    <p class="vc-note">Isso leva uns 20 a 40 segundos. Não feche a página.</p>
+  </section>
+</main>
+
+<script src="/js/vagas.js"></script>
+<script src="/js/quiz.js"></script>
+</body>
+</html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel · Vaga Certa</title>
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Outfit:wght@500;600&display=swap">
+<link rel="stylesheet" href="/css/scrollcraft.css">
+<link rel="stylesheet" href="/css/brand.css">
+<style>
+  body { background: var(--sc-surface); }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem var(--sc-gutter); background: #fff; box-shadow: 0 1px 0 #DFE6F1; position: sticky; top: 0; z-index: 5; }
+  .top form { margin: 0; }
+  .top button { background: none; border: 0; color: var(--sc-ink-soft); cursor: pointer; font-weight: 500; padding: 0.6rem 0.8rem; border-radius: 10px; }
+  .top button:hover { background: var(--sc-surface); }
+  .wrap { max-width: 72rem; margin: 0 auto; padding: 2rem var(--sc-gutter) 5rem; display: grid; gap: 2rem; }
+  h1 { margin: 0; font-family: var(--sc-font-display); font-weight: 600; font-size: 1.9rem; letter-spacing: -0.025em; }
+  h2 { margin: 0; font-family: var(--sc-font-display); font-weight: 600; font-size: 1.25rem; letter-spacing: -0.015em; }
+  .panel { background: #fff; border-radius: 18px; padding: 1.6rem; box-shadow: inset 0 0 0 1px #DFE6F1; display: grid; gap: 1.2rem; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+  .stats { display: flex; gap: 2.5rem; flex-wrap: wrap; }
+  .stats div { display: grid; }
+  .stats b { font-family: var(--sc-font-display); font-size: 1.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 0.9rem; color: var(--sc-ink-soft); }
+  .msg { margin: 0; font-size: 0.93rem; }
+  .msg.ok { color: var(--vc-ok); } .msg.bad { color: var(--vc-pen); }
+  .switch { display: inline-flex; gap: 0.55rem; align-items: center; font-weight: 500; cursor: pointer; }
+  .switch input { width: 20px; height: 20px; }
+  .seg { justify-self: start; display: inline-flex; padding: 4px; border-radius: 999px; background: var(--sc-surface); box-shadow: inset 0 0 0 1px #DFE6F1; }
+  .seg label { padding: 0.5rem 0.95rem; border-radius: 999px; cursor: pointer; font-size: 0.92rem; font-weight: 500; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label:has(input:checked) { background: #fff; color: var(--sc-accent); box-shadow: 0 1px 3px hsl(var(--sc-shadow-color) / 0.2); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--sc-accent); outline-offset: 2px; }
+  textarea.vc-textarea { min-height: 300px; font-family: var(--sc-font-mono); font-size: 0.85rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 0.7rem 0.6rem; border-bottom: 1px solid #E8EDF5; vertical-align: top; }
+  th { font-weight: 600; color: var(--sc-ink-soft); font-size: 0.8rem; }
+  .tag { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+  .tag--ia { background: var(--vc-blue-50); color: var(--vc-blue-700); }
+  .tag--local { background: #FFF2E5; color: #8A4A0B; }
+  .tag--pago { background: #E3F6EE; color: #0B6B49; }
+  .small { font-size: 0.82rem; color: var(--sc-ink-soft); }
+  .tbl { overflow-x: auto; }
+  .vc-btn--sm { min-height: 38px; padding: 0 1rem; font-size: 0.88rem; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="30" height="30"><span>Vaga <b>Certa</b></span></a>
+  <form method="post" action="/admin-secret/logout"><button type="submit">Sair</button></form>
+</header>
+<main class="wrap">
+  <h1>Painel da IA</h1>
+
+  <section class="panel" aria-labelledby="h-num">
+    <h2 id="h-num">Resumo</h2>
+    <div class="stats">
+      <div><b id="s-total">0</b><span>resultados gerados</span></div>
+      <div><b id="s-ia">0</b><span>pela OpenRouter</span></div>
+      <div><b id="s-pagos">0</b><span>liberados (pagos)</span></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-ia">
+    <h2 id="h-ia">OpenRouter</h2>
+    <div class="grid2">
+      <div class="vc-field">
+        <label for="apiKey">Chave da API</label>
+        <input class="vc-input" id="apiKey" type="password" autocomplete="off" placeholder="sk-or-v1-...">
+        <p class="vc-hint" id="keyInfo">Nenhuma chave salva.</p>
+      </div>
+      <div class="vc-field">
+        <label for="model">Modelo</label>
+        <input class="vc-input" id="model" list="models" autocomplete="off">
+        <datalist id="models">
+          <option value="anthropic/claude-sonnet-4.5"></option>
+          <option value="anthropic/claude-haiku-4.5"></option>
+          <option value="openai/gpt-4o-mini"></option>
+          <option value="google/gemini-2.5-flash"></option>
+          <option value="deepseek/deepseek-chat"></option>
+        </datalist>
+        <p class="vc-hint">Use o identificador exato que aparece em openrouter.ai/models.</p>
+      </div>
+      <div class="vc-field">
+        <label for="temperature">Temperatura (0 a 1,5)</label>
+        <input class="vc-input" id="temperature" type="number" min="0" max="1.5" step="0.1">
+      </div>
+      <div class="vc-field">
+        <label for="maxTokens">Máximo de tokens na resposta</label>
+        <input class="vc-input" id="maxTokens" type="number" min="500" max="16000" step="100">
+      </div>
+    </div>
+    <label class="switch"><input type="checkbox" id="aiEnabled"> IA ligada (desligada, o site usa o gerador local)</label>
+    <div class="vc-field">
+      <label for="systemPrompt">Prompt do sistema</label>
+      <textarea class="vc-textarea" id="systemPrompt" spellcheck="false"></textarea>
+      <p class="vc-hint">A IA precisa devolver o JSON no formato descrito no prompt. Se o formato mudar, o site usa o gerador local.</p>
+    </div>
+    <div class="row">
+      <button class="vc-btn" id="save" type="button">Salvar</button>
+      <button class="vc-btn vc-btn--ghost" id="test" type="button">Testar conexão</button>
+      <button class="vc-btn vc-btn--ghost" id="resetPrompt" type="button">Restaurar prompt padrão</button>
+      <button class="vc-btn vc-btn--ghost" id="clearKey" type="button">Apagar chave</button>
+    </div>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-pg">
+    <h2 id="h-pg">Pagamento</h2>
+    <div class="seg" role="radiogroup" aria-label="Modo de pagamento">
+      <label><input type="radio" name="pm" value="desligado"> Desligado</label>
+      <label><input type="radio" name="pm" value="teste"> Teste (libera sem cobrar)</label>
+      <label><input type="radio" name="pm" value="asaas"> Asaas (Pix)</label>
+    </div>
+    <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. Asaas gera um Pix de verdade e libera quando o pagamento é confirmado.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-as">
+    <h2 id="h-as">Asaas</h2>
+    <div class="seg" role="radiogroup" aria-label="Ambiente do Asaas">
+      <label><input type="radio" name="aenv" value="sandbox"> Sandbox (testes)</label>
+      <label><input type="radio" name="aenv" value="producao"> Produção</label>
+    </div>
+    <div class="vc-field">
+      <label for="asaasKey">Chave da API do Asaas</label>
+      <input class="vc-input" id="asaasKey" type="password" autocomplete="off" placeholder="$aact_...">
+      <p class="vc-hint" id="asaasKeyInfo">Nenhuma chave salva.</p>
+      <p class="msg bad" id="asaasWarn" hidden></p>
+    </div>
+    <div class="vc-field">
+      <label for="whUrl">URL do webhook (cole no Asaas: Integrações, Webhooks)</label>
+      <div class="row"><input class="vc-input" id="whUrl" readonly style="flex:1 1 20rem"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="whUrl">Copiar</button></div>
+      <p class="vc-hint">Precisa ser um endereço público com HTTPS. Em localhost o webhook não chega, mas a página confere o pagamento sozinha a cada poucos segundos.</p>
+    </div>
+    <div class="vc-field">
+      <label for="whToken">Token de autenticação do webhook</label>
+      <div class="row"><input class="vc-input" id="whToken" readonly style="flex:1 1 20rem" placeholder="Clique em Gerar token"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="whToken">Copiar</button><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="genToken">Gerar token</button></div>
+      <p class="vc-hint">Cole este token no campo “Token de autenticação” do webhook no Asaas. Eventos: PAYMENT_RECEIVED e PAYMENT_CONFIRMED (e PAYMENT_REFUNDED, se quiser bloquear estornos).</p>
+    </div>
+    <div class="row">
+      <button class="vc-btn" id="saveAsaas" type="button">Salvar Asaas</button>
+      <button class="vc-btn vc-btn--ghost" id="testAsaas" type="button">Testar conexão</button>
+      <button class="vc-btn vc-btn--ghost" id="clearAsaas" type="button">Apagar chave</button>
+    </div>
+    <p class="msg" id="asaasMsg" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-res">
+    <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Data</th><th>Pessoa</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="7" class="small">Carregando…</td></tr></tbody>
+    </table></div>
+  </section>
+</main>
+<script src="/admin-secret/admin.js"></script>
+</body>
+</html>

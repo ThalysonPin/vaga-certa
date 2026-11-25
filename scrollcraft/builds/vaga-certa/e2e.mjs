@@ -1,0 +1,83 @@
+// Ponta a ponta: quiz real no navegador -> resultado -> proteção -> pagamento (modo teste) -> download.
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const BASE = process.env.BASE || 'http://localhost:3001';
+const OUT = path.resolve('lab/e2e'); fs.mkdirSync(OUT, { recursive: true });
+const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
+const W = +(process.argv[2] || 1280), H = +(process.argv[3] || 900);
+const tag = W < 600 ? 'm' : 'd';
+
+const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', e => errors.push(String(e)));
+page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+
+const shot = async n => page.screenshot({ path: `${OUT}/${tag}-${n}.png`, fullPage: false });
+const next = async () => { await page.click('#next'); await page.waitForTimeout(250); };
+
+{ const a0 = await ctx.newPage(); await a0.goto(`${BASE}/admin-secret`); await a0.fill('#senha', env.ADMIN_PASSWORD); await a0.click('button[type=submit]'); await a0.waitForSelector('input[name=pm]'); await a0.waitForTimeout(300); await a0.click('label:has-text("Desligado")'); await a0.waitForTimeout(300); await a0.close(); }
+await page.goto(`${BASE}/quiz`);
+await page.evaluate(() => localStorage.clear()); await page.reload();
+// 1 vagas: validação primeiro
+await next(); const v1 = await page.textContent('#err'); console.log('validação vagas:', v1);
+await page.click('text=Auxiliar administrativo'); await page.click('text=Recepcionista'); await page.click('text=Atendente');
+const disabled = await page.locator('input[name="vagas[]"]:disabled').count(); console.log('chips desativados após 3:', disabled);
+await shot('01-vagas'); await next();
+await page.click('label:has-text("Primeiro emprego")'); await page.waitForSelector('[name=nome]', { timeout: 3000 }); console.log('avanço automático: ok');
+await page.fill('[name=nome]', 'Lucas Pereira Gomes'); await page.fill('[name=idade]', '19'); await next();
+await page.fill('[name=whatsapp]', '67998887766'); console.log('máscara whatsapp:', await page.inputValue('[name=whatsapp]'));
+await page.fill('[name=email]', 'lucas.gomes@gmail.com'); await shot('04-contato'); await next();
+await page.selectOption('[name="escolaridade.nivel"]', 'Ensino médio'); await page.click('label:has-text("Cursando")'); await page.fill('[name="escolaridade.ano"]', '2025'); await next();
+await page.fill('[name="cursos.0.nome"]', 'Informática básica'); await page.fill('[name="cursos.0.instituicao"]', 'SENAC'); await next();
+await page.click('label:has-text("Ainda não")'); await page.fill('[name=informal]', 'Ajudo na oficina do meu pai aos sábados, atendo clientes e organizo as peças'); await shot('07-exp'); await next();
+await page.click('text=Atendimento ao público'); await page.click('text=Informática básica'); await next();
+for (const c of ['Proatividade', 'Aprender rápido', 'Responsabilidade']) await page.click(`label.chip:has-text("${c}")`);
+await next();
+await page.click('label.check:has-text("Espanhol")'); await page.waitForTimeout(150); await page.click('label.chip:has-text("Intermediário")'); await next();
+await page.click('text=Tarde'); await page.click('label:has-text("Posso começar")'); await next();
+await page.fill('[name=palavras]', 'esforçado, educado, curioso'); await page.fill('[name=conquista]', 'Organizei o estoque de peças da oficina numa planilha'); await next();
+await page.setInputFiles('#fileFoto', 'lab/foto-teste.jpg'); await page.waitForTimeout(700); await shot('13-foto'); await next();
+await next(); console.log('validação consentimento:', await page.textContent('#err'));
+await page.click('.consent'); await shot('14-revisao');
+await Promise.all([page.waitForURL(/\/resultado\//, { timeout: 90000 }), page.click('#next')]);
+await page.waitForSelector('.rintro h1'); await page.waitForTimeout(800);
+const url = page.url(); const id = url.split('/').pop(); console.log('resultado:', url);
+await shot('20-resultado');
+await page.screenshot({ path: `${OUT}/${tag}-21-resultado-full.png`, fullPage: true });
+
+// proteção
+const ctxPrevented = await page.evaluate(() => { const el = document.querySelector('.protect'); const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); el.dispatchEvent(ev); return ev.defaultPrevented; });
+const selPrevented = await page.evaluate(() => { const ev = new Event('selectstart', { bubbles: true, cancelable: true }); document.querySelector('.cv').dispatchEvent(ev); return ev.defaultPrevented; });
+const contactMasked = await page.textContent('.cv__contact');
+console.log('clique direito bloqueado:', ctxPrevented, '| seleção bloqueada:', selPrevented, '| contato na prévia:', contactMasked);
+await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await page.waitForTimeout(150);
+await page.locator('.cvframe').screenshot({ path: `${OUT}/${tag}-22-veu.png` });
+await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+await page.click('#t-foto'); await page.waitForTimeout(300); await page.locator('.cvframe').screenshot({ path: `${OUT}/${tag}-23-foto.png` });
+await page.emulateMedia({ media: 'print' }); await page.screenshot({ path: `${OUT}/${tag}-24-print.png` }); await page.emulateMedia({ media: 'screen' });
+
+// pagamento desligado
+await page.click('#pay'); await page.waitForTimeout(600); console.log('pagamento desligado:', await page.textContent('#payMsg'));
+const dl = await page.request.get(`${BASE}/curriculo/${id}/simples`, { maxRedirects: 0 }); console.log('download antes de pagar:', dl.status());
+
+// admin -> modo teste
+{ const c2 = await browser.newContext(); const a2 = await c2.newPage(); await a2.goto(`${BASE}/admin-secret`); await a2.fill('#senha', 'errada123'); await a2.click('button[type=submit]'); console.log('senha errada:', await a2.textContent('#e')); await c2.close(); }
+const admin = await ctx.newPage();
+await admin.goto(`${BASE}/admin-secret`); await admin.waitForSelector('#rows tr td');
+await admin.waitForTimeout(500); await admin.screenshot({ path: `${OUT}/${tag}-30-admin.png`, fullPage: true });
+await admin.click('label:has-text("Teste")'); await admin.waitForTimeout(400); console.log('admin:', await admin.textContent('#msg'));
+
+await page.click('#pay'); await page.waitForSelector('.unlocked', { timeout: 10000 }); await page.waitForTimeout(500);
+console.log('liberado. watermark presente:', await page.locator('.wm').count(), '| contato:', (await page.textContent('.cv__plain')));
+await page.fill('#ig', '@lucas.gomes'); await page.click('form[data-vip=instagram] button'); await page.waitForSelector('.vip-done');
+await page.locator('#liberar').screenshot({ path: `${OUT}/${tag}-40-liberado.png` });
+for (const v of ['simples', 'foto']) { const r = await page.request.get(`${BASE}/curriculo/${id}/${v}.pdf`); const b = await r.body(); fs.writeFileSync(`${OUT}/${tag}-${v}.pdf`, b); console.log('pdf', v, r.status(), r.headers()['content-type'], r.headers()['content-disposition'], b.slice(0, 5).toString(), b.length); }
+const d2 = await ctx.newPage(); await d2.goto(`${BASE}/curriculo/${id}/foto`); await d2.waitForTimeout(600);
+await d2.screenshot({ path: `${OUT}/${tag}-41-download.png` });
+await admin.click('label:has-text("Desligado")'); await admin.waitForTimeout(300);
+console.log('erros de console:', errors.length ? errors : 'nenhum');
+await browser.close();

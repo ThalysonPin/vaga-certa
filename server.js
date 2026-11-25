@@ -1,0 +1,525 @@
+'use strict';
+/* Vaga Certa · servidor (Node 18+, sem dependências)
+   Páginas:  /  /quiz  /resultado/:id  /curriculo/:id/:versao  /admin-secret
+   API:      POST /api/analisar · GET /api/resultado/:id · POST /api/checkout/:id
+             GET /api/checkout/:id/status · POST /api/resultado/:id/vip
+             POST /api/pagamento/webhook (Asaas) */
+const http = require('node:http');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const ROOT = __dirname;
+loadEnv(path.join(ROOT, '.env'));
+
+const ai = require('./lib/ai');
+const CV = require('./public/js/cv.js');
+const PDF = require('./lib/pdf');
+const asaas = require('./lib/asaas');
+
+const PORT = +process.env.PORT || 3000;
+const PUBLIC = path.join(ROOT, 'public');
+const VIEWS = path.join(ROOT, 'views');
+const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+const RESULTS = path.join(DATA, 'results');
+const CONFIG_FILE = path.join(DATA, 'config.json');
+const PRICE = { de: 69.5, por: 13.9 };
+fs.mkdirSync(RESULTS, { recursive: true });
+
+function loadEnv(file) {
+  try {
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  } catch (_) { /* sem .env */ }
+}
+
+/* ------------------------------------------------------------- config -- */
+const DEFAULT_CONFIG = {
+  apiKey: '',
+  model: ai.DEFAULT_MODEL,
+  temperature: 0.6,
+  maxTokens: 3000,
+  systemPrompt: ai.DEFAULT_PROMPT,
+  aiEnabled: true,
+  paymentMode: 'desligado', // desligado | teste | asaas
+  asaasEnv: process.env.ASAAS_ENV === 'producao' ? 'producao' : 'sandbox',
+  asaasKey: '',
+  asaasWebhookToken: '',
+  siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`
+};
+let config = { ...DEFAULT_CONFIG };
+try { config = { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) }; } catch (_) { /* primeira vez */ }
+if (config.paymentMode === 'gateway') config.paymentMode = 'asaas';
+const effective = () => ({ ...config, apiKey: config.apiKey || process.env.OPENROUTER_API_KEY || '' });
+const asaasCfg = () => ({
+  env: config.asaasEnv === 'producao' ? 'producao' : 'sandbox',
+  apiKey: config.asaasKey || process.env.ASAAS_API_KEY || '',
+  webhookToken: config.asaasWebhookToken || process.env.ASAAS_WEBHOOK_TOKEN || ''
+});
+async function saveConfig() { await fsp.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); }
+
+/* ---------------------------------------------------------- resultados -- */
+const ID_RE = /^[A-Za-z0-9_-]{12,32}$/;
+const resultPath = id => path.join(RESULTS, `${id}.json`);
+async function readResult(id) {
+  if (!ID_RE.test(id)) return null;
+  try { return JSON.parse(await fsp.readFile(resultPath(id), 'utf8')); } catch (_) { return null; }
+}
+async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); }
+
+function maskPhone(s) { const d = String(s || '').replace(/\D/g, ''); return d.length < 4 ? (s ? '••••' : '') : `(${d.slice(0, 2)}) •••••-••${d.slice(-2)}`; }
+function maskEmail(s) {
+  const m = String(s || '').match(/^(.)([^@]*)@(.)([^.]*)(.*)$/);
+  return m ? `${m[1]}•••@${m[3]}•••${m[5]}` : (s ? '•••@•••' : '');
+}
+function publicView(r) {
+  const paid = !!r.pago;
+  const p = r.pessoal || {};
+  return {
+    id: r.id, criadoEm: r.criadoEm, pago: paid, vipAte: r.vipAte || null,
+    preco: PRICE, pagamento: config.paymentMode,
+    pix: !paid && r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)
+      ? { qr: r.cobranca.qr ? `data:image/png;base64,${r.cobranca.qr}` : '', copiaECola: r.cobranca.copiaECola, expira: r.cobranca.expira, valor: r.cobranca.valor }
+      : undefined,
+    pessoal: paid ? p : { ...p, whatsapp: maskPhone(p.whatsapp), email: maskEmail(p.email), linkedin: p.linkedin ? 'linkedin.com/in/•••' : '' },
+    analise: r.analise,
+    vip: paid ? (r.vip || {}) : undefined
+  };
+}
+
+/* ----------------------------------------------------------- pagamento -- */
+function pixValido(c) {
+  // Reaproveita a mesma cobrança por até 20 horas (o vencimento é amanhã).
+  return c && c.copiaECola && Date.now() - Date.parse(c.criadaEm || 0) < 20 * 3600e3;
+}
+function liberar(r, info) {
+  if (r.pago) return false;
+  r.pago = true; r.pagoEm = new Date().toISOString();
+  r.vipAte = new Date(Date.now() + 30 * 864e5).toISOString();
+  r.pagamento = { ...(r.pagamento || {}), ...info };
+  return true;
+}
+/* Confere uma cobrança do Asaas contra o resultado antes de liberar. */
+function confere(r, pay) {
+  return pay && r.cobranca && pay.id === r.cobranca.id && pay.externalReference === r.id &&
+    Number(pay.value) + 0.001 >= PRICE.por && asaas.PAID.has(pay.status);
+}
+const lastCheck = new Map();
+
+/* ------------------------------------------------------------ helpers -- */
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+};
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { ...SEC_HEADERS, ...headers });
+  res.end(body);
+}
+const json = (res, status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+const redirect = (res, to) => send(res, 303, '', { Location: to });
+
+function readBody(req, limit = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(Object.assign(new Error('Corpo grande demais'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+async function readJSON(req, limit) {
+  const raw = await readBody(req, limit);
+  try { return JSON.parse(raw || '{}'); } catch (_) { throw Object.assign(new Error('JSON inválido'), { status: 400 }); }
+}
+function clientIp(req) { return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || ''; }
+function cookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('='); if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
+async function serveFile(res, file, cache = 'public, max-age=300') {
+  try {
+    const buf = await fsp.readFile(file);
+    send(res, 200, buf, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': cache });
+  } catch (_) { notFound(res); }
+}
+function notFound(res) { send(res, 404, '<!doctype html><meta charset="utf-8"><title>Não encontrado</title><p style="font-family:system-ui;padding:2rem">Página não encontrada. <a href="/">Voltar ao início</a></p>', { 'Content-Type': 'text/html; charset=utf-8' }); }
+
+/* Limite simples por IP para não queimar crédito de IA. */
+const hits = new Map();
+function rateLimited(key, max, windowMs) {
+  const now = Date.now();
+  const arr = (hits.get(key) || []).filter(t => now - t < windowMs);
+  arr.push(now); hits.set(key, arr);
+  return arr.length > max;
+}
+
+/* -------------------------------------------------------------- admin -- */
+const sessions = new Map(); // token -> expira
+const ADMIN_COOKIE = 'vc_admin';
+function isAdmin(req) {
+  const t = cookies(req)[ADMIN_COOKIE];
+  const exp = t && sessions.get(t);
+  if (!exp) return false;
+  if (exp < Date.now()) { sessions.delete(t); return false; }
+  return true;
+}
+function safeEqual(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a)).digest();
+  const hb = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+const loginFails = new Map();
+function maskKey(k) { return k ? `${k.slice(0, 8)}…${k.slice(-4)}` : ''; }
+
+/* ------------------------------------------------------- validação quiz -- */
+const str = (v, max = 200) => (typeof v === 'string' ? v : '').trim().slice(0, max);
+const arr = (v, n, max = 80) => (Array.isArray(v) ? v : []).map(x => str(x, max)).filter(Boolean).slice(0, n);
+function cleanAnswers(b) {
+  const a = {
+    vagas: arr(b.vagas, 3, 40), vagaOutra: str(b.vagaOutra, 80), momento: str(b.momento, 20),
+    nome: str(b.nome, 90), cidade: str(b.cidade, 90) || 'Dourados, MS', idade: str(b.idade, 3).replace(/\D/g, ''),
+    whatsapp: str(b.whatsapp, 25), email: str(b.email, 120), linkedin: str(b.linkedin, 160),
+    escolaridade: {
+      nivel: str(b.escolaridade && b.escolaridade.nivel, 60), curso: str(b.escolaridade && b.escolaridade.curso, 100),
+      instituicao: str(b.escolaridade && b.escolaridade.instituicao, 100), situacao: str(b.escolaridade && b.escolaridade.situacao, 30),
+      ano: str(b.escolaridade && b.escolaridade.ano, 10)
+    },
+    cursos: (Array.isArray(b.cursos) ? b.cursos : []).slice(0, 5).map(c => ({ nome: str(c && c.nome, 100), instituicao: str(c && c.instituicao, 80), ano: str(c && c.ano, 10) })).filter(c => c.nome),
+    temExperiencia: b.temExperiencia === 'sim' ? 'sim' : 'nao',
+    experiencias: (Array.isArray(b.experiencias) ? b.experiencias : []).slice(0, 3).map(x => ({
+      cargo: str(x && x.cargo, 80), empresa: str(x && x.empresa, 80), inicio: str(x && x.inicio, 20), fim: str(x && x.fim, 20),
+      atual: !!(x && x.atual), atividades: str(x && x.atividades, 600)
+    })).filter(x => x.cargo || x.empresa),
+    informal: str(b.informal, 600),
+    habilidades: arr(b.habilidades, 12, 60), habilidadeOutra: str(b.habilidadeOutra, 120),
+    competencias: arr(b.competencias, 5, 40),
+    idiomas: (Array.isArray(b.idiomas) ? b.idiomas : []).slice(0, 3).map(x => ({ idioma: str(x && x.idioma, 30), nivel: str(x && x.nivel, 20) })).filter(x => x.idioma),
+    turnos: arr(b.turnos, 6, 30), inicioImediato: !!b.inicioImediato, cnh: str(b.cnh, 12), veiculo: !!b.veiculo,
+    palavras: str(b.palavras, 120), conquista: str(b.conquista, 400),
+    consentimento: b.consentimento === true
+  };
+  let foto = '';
+  if (typeof b.foto === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.foto) && b.foto.length < 900 * 1024) foto = b.foto;
+  const erros = [];
+  if (!a.nome) erros.push('Informe seu nome.');
+  if (!a.vagas.length && !a.vagaOutra) erros.push('Escolha pelo menos uma vaga.');
+  if (!a.whatsapp && !a.email) erros.push('Informe um WhatsApp ou e-mail.');
+  if (!a.consentimento) erros.push('É preciso aceitar o uso das respostas para gerar o currículo.');
+  return { a, foto, erros };
+}
+
+/* ------------------------------------------------------ download (pago) -- */
+function downloadPage(r, versao) {
+  const cvHtml = CV.render({ pessoal: r.pessoal, curriculo: r.analise.curriculo }, versao);
+  const nome = CV.esc(r.pessoal.nome || 'Currículo');
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Currículo · ${nome}</title>
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Outfit:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/css/cv.css">
+<style>
+  :root{color-scheme:light}
+  body{margin:0;background:#E9EEF6;font-family:Geist,system-ui,sans-serif;color:#0B1B34}
+  .bar{position:sticky;top:0;z-index:2;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 20px;background:#fff;box-shadow:0 1px 0 #DDE4EE}
+  .bar p{margin:0;font-size:14px;color:#46556F}
+  .bar a,.bar button{font:600 15px Geist,system-ui,sans-serif;border:0;border-radius:999px;padding:12px 20px;cursor:pointer;text-decoration:none}
+  .bar a{background:#EEF3FE;color:#1F4FD8}.bar a.pdf{background:#1F4FD8;color:#fff}
+  .bar button:focus-visible,.bar a:focus-visible{outline:2px solid #1F4FD8;outline-offset:3px}
+  .wrap{display:grid;justify-content:center;padding:28px 12px 60px;overflow-x:auto}
+  .cv{box-shadow:0 20px 50px -24px rgba(14,42,102,.45)}
+  @page{size:A4;margin:0}
+  @media print{body{background:#fff}.bar{display:none}.wrap{padding:0;display:block}.cv{box-shadow:none}}
+</style></head><body>
+<div class="bar"><p>O arquivo PDF vai para a pasta de downloads (no iPhone: app Arquivos, pasta Downloads).</p>
+<div style="display:flex;gap:8px"><a href="/resultado/${r.id}">Voltar</a><a class="pdf" href="/curriculo/${r.id}/${versao}.pdf" download>Baixar PDF</a></div></div>
+<div class="wrap">${cvHtml}</div>
+<script>(function(){var cv=document.querySelector('.cv');function fit(){cv.style.zoom=matchMedia('print').matches?'':String(Math.min(1,(innerWidth-24)/794));}fit();addEventListener('resize',fit);addEventListener('beforeprint',function(){cv.style.zoom='';});addEventListener('afterprint',fit);})();</script></body></html>`;
+}
+
+/* -------------------------------------------------------------- rotas -- */
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const p = decodeURIComponent(url.pathname);
+  const m = req.method;
+
+  // Páginas
+  if (m === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUBLIC, 'index.html'), 'no-cache');
+  if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
+  let mm;
+  if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
+  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)\.pdf$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return notFound(res);
+    if (!r.pago) return redirect(res, `/resultado/${r.id}#liberar`);
+    const buf = await PDF.buildPdf(r.pessoal, r.analise.curriculo, mm[2]);
+    const name = PDF.fileName(r.pessoal.nome, mm[2]);
+    return send(res, 200, buf, {
+      'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`
+    });
+  }
+  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return notFound(res);
+    if (!r.pago) return redirect(res, `/resultado/${r.id}#liberar`);
+    return send(res, 200, downloadPage(r, mm[2]), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' });
+  }
+
+  // API pública
+  if (m === 'POST' && p === '/api/analisar') {
+    if (rateLimited(`an:${clientIp(req)}`, 8, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
+    const body = await readJSON(req, 1.2 * 1024 * 1024);
+    const { a, foto, erros } = cleanAnswers(body);
+    if (erros.length) return json(res, 400, { erro: erros.join(' ') });
+    const { result, meta } = await ai.analyze(a, effective());
+    const id = crypto.randomBytes(12).toString('base64url');
+    const rec = {
+      id, criadoEm: new Date().toISOString(), pago: false,
+      pessoal: { nome: a.nome, cidade: a.cidade, idade: a.idade, whatsapp: a.whatsapp, email: a.email, linkedin: a.linkedin, foto },
+      respostas: a, analise: result, meta
+    };
+    await writeResult(rec);
+    return json(res, 200, { id });
+  }
+  if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)$/))) {
+    const r = await readResult(mm[1]);
+    return r ? json(res, 200, publicView(r)) : json(res, 404, { erro: 'Resultado não encontrado.' });
+  }
+  if (m === 'POST' && (mm = p.match(/^\/api\/checkout\/([A-Za-z0-9_-]+)$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+    if (r.pago) return json(res, 200, { pago: true });
+    if (config.paymentMode === 'teste') {
+      liberar(r, { modo: 'teste', valor: PRICE.por });
+      await writeResult(r);
+      return json(res, 200, { pago: true, modo: 'teste' });
+    }
+    if (config.paymentMode !== 'asaas') {
+      return json(res, 200, { pago: false, pendente: true, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
+    }
+    const pixOut = c => ({ pago: false, pix: { qr: c.qr ? `data:image/png;base64,${c.qr}` : '', copiaECola: c.copiaECola, expira: c.expira, valor: c.valor } });
+    if (r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)) return json(res, 200, pixOut(r.cobranca));
+
+    const b = await readJSON(req, 4096);
+    const cpf = String(b.cpf || '').replace(/\D/g, '');
+    if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
+    if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+    const cfg = asaasCfg();
+    try {
+      const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
+      const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
+      const c = await asaas.createPixCharge(cfg, { customer, valor: PRICE.por, descricao: 'Vaga Certa: 2 currículos em PDF + 1 mês de VIP', ref: r.id });
+      r.cobranca = { ...c, customer, criadaEm: new Date().toISOString(), ambiente: cfg.env };
+      await writeResult(r);
+      return json(res, 200, pixOut(r.cobranca));
+    } catch (err) {
+      console.error('[asaas] checkout', r.id, err.message);
+      return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
+    }
+  }
+  if (m === 'GET' && (mm = p.match(/^\/api\/checkout\/([A-Za-z0-9_-]+)\/status$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+    if (r.pago) return json(res, 200, { pago: true });
+    if (!r.cobranca || config.paymentMode !== 'asaas') return json(res, 200, { pago: false });
+    // Consulta o Asaas no máximo a cada 4 s por resultado (cobre quem roda sem webhook, como em localhost).
+    if (Date.now() - (lastCheck.get(r.id) || 0) > 4000) {
+      lastCheck.set(r.id, Date.now());
+      try {
+        const pay = await asaas.getPayment(asaasCfg(), r.cobranca.id);
+        r.cobranca.status = pay.status;
+        if (confere(r, pay)) liberar(r, { modo: 'asaas', id: pay.id, valor: Number(pay.value), via: 'consulta' });
+        await writeResult(r);
+      } catch (err) { console.error('[asaas] status', r.id, err.message); }
+    }
+    return json(res, 200, { pago: !!r.pago, status: r.cobranca.status });
+  }
+  if (m === 'POST' && p === '/api/pagamento/webhook') {
+    const cfg = asaasCfg();
+    const token = req.headers['asaas-access-token'] || '';
+    if (!cfg.webhookToken || !token || !safeEqual(token, cfg.webhookToken)) return json(res, 401, { erro: 'Token inválido' });
+    const ev = await readJSON(req, 512 * 1024);
+    const pay = ev && ev.payment;
+    const ref = pay && typeof pay.externalReference === 'string' ? pay.externalReference : '';
+    // Sempre 200 para eventos autenticados: erro aqui pausaria a fila de webhooks do Asaas.
+    if (!pay || !ID_RE.test(ref)) return json(res, 200, { ok: true, ignorado: true });
+    const r = await readResult(ref);
+    if (!r || !r.cobranca || r.cobranca.id !== pay.id) return json(res, 200, { ok: true, ignorado: true });
+    try {
+      let atual = pay;
+      if (cfg.apiKey) { try { atual = await asaas.getPayment(cfg, pay.id); } catch (_) { /* usa o payload autenticado */ } }
+      r.cobranca.status = atual.status;
+      if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev.event) && confere(r, atual)) {
+        liberar(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook', evento: ev.id || '' });
+      }
+      if (asaas.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
+        r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
+      }
+      await writeResult(r);
+    } catch (err) { console.error('[asaas] webhook', err.message); }
+    return json(res, 200, { ok: true });
+  }
+  if (m === 'POST' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/vip$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+    if (!r.pago) return json(res, 402, { erro: 'Libere o currículo para ativar o VIP.' });
+    const b = await readJSON(req);
+    const ig = str(b.instagram, 40).replace(/^@+/, '');
+    const li = str(b.linkedin, 200);
+    if (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig)) return json(res, 400, { erro: 'Esse @ do Instagram não parece válido.' });
+    if (li && !/^(https?:\/\/)?([a-z]{2,3}\.)?linkedin\.com\/.+/i.test(li)) return json(res, 400, { erro: 'Cole o link do seu perfil do LinkedIn (linkedin.com/in/...).' });
+    r.vip = { ...(r.vip || {}) };
+    if (ig) r.vip.instagram = { usuario: ig, pedidoEm: new Date().toISOString() };
+    if (li) r.vip.linkedin = { url: li, pedidoEm: new Date().toISOString() };
+    await writeResult(r);
+    return json(res, 200, { ok: true, vip: r.vip });
+  }
+
+  // Admin
+  if (p === '/admin-secret' || p.startsWith('/admin-secret/')) return handleAdmin(req, res, p, m);
+
+  // Arquivos estáticos
+  if (m === 'GET' || m === 'HEAD') {
+    const file = path.normalize(path.join(PUBLIC, p));
+    if (!file.startsWith(PUBLIC + path.sep)) return notFound(res);
+    return serveFile(res, file);
+  }
+  return notFound(res);
+}
+
+async function handleAdmin(req, res, p, m) {
+  const noindex = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
+  const pass = process.env.ADMIN_PASSWORD || '';
+
+  if (m === 'POST' && p === '/admin-secret/login') {
+    const ip = clientIp(req);
+    const f = loginFails.get(ip) || { n: 0, ate: 0 };
+    if (f.ate > Date.now()) return redirect(res, '/admin-secret?erro=bloqueado');
+    const form = new URLSearchParams(await readBody(req, 4096));
+    if (pass && pass.length >= 8 && safeEqual(form.get('senha') || '', pass)) {
+      loginFails.delete(ip);
+      const t = crypto.randomBytes(24).toString('base64url');
+      sessions.set(t, Date.now() + 8 * 3600e3);
+      return send(res, 303, '', { Location: '/admin-secret', 'Set-Cookie': `${ADMIN_COOKIE}=${t}; HttpOnly; SameSite=Strict; Path=/admin-secret; Max-Age=28800${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` });
+    }
+    f.n += 1; if (f.n >= 5) { f.ate = Date.now() + 10 * 60e3; f.n = 0; }
+    loginFails.set(ip, f);
+    await new Promise(r => setTimeout(r, 600));
+    return redirect(res, '/admin-secret?erro=senha');
+  }
+  if (m === 'POST' && p === '/admin-secret/logout') {
+    sessions.delete(cookies(req)[ADMIN_COOKIE]);
+    return send(res, 303, '', { Location: '/admin-secret', 'Set-Cookie': `${ADMIN_COOKIE}=; Path=/admin-secret; Max-Age=0` });
+  }
+
+  if (!isAdmin(req)) {
+    if (m === 'GET' && p === '/admin-secret') {
+      let html = await fsp.readFile(path.join(VIEWS, 'admin-login.html'), 'utf8');
+      html = html.replace('{{AVISO}}', pass.length >= 8 ? '' : '<p class="err">Defina ADMIN_PASSWORD (mínimo 8 caracteres) no arquivo .env e reinicie o servidor.</p>');
+      return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
+    }
+    return json(res, 401, { erro: 'Não autorizado' });
+  }
+
+  if (m === 'GET' && p === '/admin-secret') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.html')), { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/admin-secret/admin.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
+
+  // API do painel: exige o cabeçalho próprio (proteção extra contra CSRF).
+  if (p.startsWith('/admin-secret/api/') && req.headers['x-vc-admin'] !== '1') return json(res, 403, { erro: 'Cabeçalho ausente' });
+
+  if (m === 'GET' && p === '/admin-secret/api/config') {
+    const e = effective();
+    return json(res, 200, {
+      model: config.model, temperature: config.temperature, maxTokens: config.maxTokens,
+      systemPrompt: config.systemPrompt, aiEnabled: config.aiEnabled, paymentMode: config.paymentMode, siteUrl: config.siteUrl,
+      apiKeyMasked: maskKey(e.apiKey), apiKeyFonte: config.apiKey ? 'painel' : (process.env.OPENROUTER_API_KEY ? '.env' : 'nenhuma'),
+      asaasEnv: asaasCfg().env, asaasKeyMasked: maskKey(asaasCfg().apiKey),
+      asaasKeyFonte: config.asaasKey ? 'painel' : (process.env.ASAAS_API_KEY ? '.env' : 'nenhuma'),
+      asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
+      asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
+      defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL
+    });
+  }
+  if (m === 'POST' && p === '/admin-secret/api/config') {
+    const b = await readJSON(req, 64 * 1024);
+    if (typeof b.apiKey === 'string' && b.apiKey.trim()) config.apiKey = b.apiKey.trim();
+    if (b.clearKey === true) config.apiKey = '';
+    if (typeof b.model === 'string' && b.model.trim()) config.model = b.model.trim().slice(0, 120);
+    if (b.temperature != null && isFinite(+b.temperature)) config.temperature = Math.max(0, Math.min(1.5, +b.temperature));
+    if (b.maxTokens != null && isFinite(+b.maxTokens)) config.maxTokens = Math.max(500, Math.min(16000, Math.round(+b.maxTokens)));
+    if (typeof b.systemPrompt === 'string') config.systemPrompt = b.systemPrompt.trim() ? b.systemPrompt.slice(0, 20000) : ai.DEFAULT_PROMPT;
+    if (typeof b.aiEnabled === 'boolean') config.aiEnabled = b.aiEnabled;
+    if (['desligado', 'teste', 'asaas'].includes(b.paymentMode)) config.paymentMode = b.paymentMode;
+    if (['sandbox', 'producao'].includes(b.asaasEnv)) config.asaasEnv = b.asaasEnv;
+    if (typeof b.asaasKey === 'string' && b.asaasKey.trim()) config.asaasKey = b.asaasKey.trim();
+    if (b.clearAsaasKey === true) config.asaasKey = '';
+    if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
+    if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
+    await saveConfig();
+    return json(res, 200, { ok: true });
+  }
+  if (m === 'POST' && p === '/admin-secret/api/asaas/testar') {
+    try { return json(res, 200, await asaas.testConnection(asaasCfg())); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+  }
+  if (m === 'POST' && p === '/admin-secret/api/testar') {
+    const e = effective();
+    if (!e.apiKey) return json(res, 400, { erro: 'Nenhuma chave configurada.' });
+    try { return json(res, 200, await ai.testConnection(e)); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+  }
+  if (m === 'GET' && p === '/admin-secret/api/resultados') {
+    const files = (await fsp.readdir(RESULTS)).filter(f => f.endsWith('.json'));
+    const list = [];
+    for (const f of files) {
+      try {
+        const r = JSON.parse(await fsp.readFile(path.join(RESULTS, f), 'utf8'));
+        list.push({
+          id: r.id, criadoEm: r.criadoEm, nome: r.pessoal.nome, whatsapp: r.pessoal.whatsapp, email: r.pessoal.email,
+          vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
+          fonte: r.meta && r.meta.fonte, modelo: r.meta && r.meta.modelo, erro: r.meta && r.meta.erro, vip: r.vip || null,
+          cobranca: r.cobranca ? { id: r.cobranca.id, status: r.cobranca.status, ambiente: r.cobranca.ambiente } : null,
+          pagamento: r.pagamento || null
+        });
+      } catch (_) { /* arquivo corrompido */ }
+    }
+    list.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+    return json(res, 200, { total: list.length, pagos: list.filter(x => x.pago).length, ia: list.filter(x => x.fonte === 'openrouter').length, itens: list.slice(0, 300) });
+  }
+  let mm;
+  if (m === 'GET' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Não encontrado' });
+    const { pessoal, ...rest } = r;
+    return json(res, 200, { ...rest, pessoal: { ...pessoal, foto: pessoal.foto ? '(foto enviada)' : '' } });
+  }
+  if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/pago$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Não encontrado' });
+    const b = await readJSON(req);
+    r.pago = !!b.pago;
+    if (r.pago) { r.pagoEm = r.pagoEm || new Date().toISOString(); r.vipAte = r.vipAte || new Date(Date.now() + 30 * 864e5).toISOString(); r.pagamento = r.pagamento || { modo: 'manual', valor: PRICE.por }; }
+    await writeResult(r);
+    return json(res, 200, { ok: true, pago: r.pago });
+  }
+  return json(res, 404, { erro: 'Rota do painel não encontrada' });
+}
+
+http.createServer((req, res) => {
+  handle(req, res).catch(err => {
+    const status = err.status || 500;
+    if (status === 500) console.error(err);
+    if (!res.headersSent) json(res, status, { erro: status === 500 ? 'Erro interno. Tente de novo.' : err.message });
+  });
+}).listen(PORT, () => {
+  console.log(`Vaga Certa rodando em http://localhost:${PORT}`);
+  if (!process.env.ADMIN_PASSWORD) console.log('Aviso: defina ADMIN_PASSWORD no .env para usar /admin-secret');
+});

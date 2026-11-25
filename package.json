@@ -1,0 +1,19 @@
+{
+  "name": "vaga-certa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Vaga Certa: currículo por IA com quiz, análise de compatibilidade e prévia protegida.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@fontsource/geist-sans": "5.2.5",
+    "@fontsource/outfit": "5.2.6",
+    "pdfmake": "0.2.22"
+  }
+}
