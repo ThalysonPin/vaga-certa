@@ -32,6 +32,7 @@
       var of = c.oferta || {};
       $('promoLimite').value = of.limite != null ? of.limite : 50;
       $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + '. ' + (of.promo ? 'Restam ' + of.restam + ' com desconto.' : 'Lote esgotado: preço cheio.');
+      renderUpsell(c.upsell || {}, c.upsellNoAr);
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
   }
@@ -65,6 +66,60 @@
     api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value } }).then(loadConfig)
       .then(function () { m.textContent = 'Oferta salva.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
+  });
+
+  /* ------------------------------------------------------------ upsell -- */
+  function kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function sayU(t, ok) { var m = $('upMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  function renderUpsell(u, noAr) {
+    $('upAtivo').checked = !!u.ativo; $('upTitulo').value = u.titulo || ''; $('upDescricao').value = u.descricao || '';
+    $('upPreco').value = u.preco || ''; $('upPrecoDe').value = u.precoDe || '';
+    var st = $('upStatus');
+    var prontos = (u.ebooks || []).filter(function (e) { return e.ok; }).length;
+    st.textContent = noAr ? 'No ar' : (!u.ativo ? 'Desligado' : (!prontos ? 'Falta enviar os PDFs' : 'Falta o preço'));
+    st.className = 'tag ' + (noAr ? 'tag--pago' : 'tag--off');
+    $('ebooks').innerHTML = (u.ebooks || []).map(function (e, i) {
+      var n = i + 1;
+      return '<div class="ebook"><span class="ebook__n">' + n + '</span>' +
+        '<div class="vc-field" style="margin:0"><label class="sr-only" for="ebT' + n + '">Título do e-book ' + n + '</label><input class="vc-input" id="ebT' + n + '" data-titulo="' + n + '" maxlength="120" placeholder="Título do e-book ' + n + '" value="' + esc(e.titulo) + '"></div>' +
+        (e.ok ? '<button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-del="' + n + '">Remover PDF</button>' : '<span></span>') +
+        '<div class="ebook__file">' +
+          (e.ok ? '<span class="small">PDF enviado: ' + esc(e.nome || 'arquivo') + ' (' + kb(e.tamanho || 0) + ')</span>' : '<span class="small">Nenhum PDF enviado.</span>') +
+          '<label class="vc-btn vc-btn--sm" style="cursor:pointer">' + (e.ok ? 'Trocar PDF' : 'Enviar PDF') + '<input type="file" accept="application/pdf,.pdf" data-up="' + n + '" hidden></label>' +
+          '<progress max="100" value="0" id="ebP' + n + '" hidden></progress>' +
+        '</div></div>';
+    }).join('');
+  }
+  function uploadEbook(n, file) {
+    var CH = 1.5 * 1024 * 1024, off = 0, bar = $('ebP' + n);
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { sayU('Envie um arquivo PDF.'); return; }
+    if (file.size > 80 * 1024 * 1024) { sayU('O PDF passa de 80 MB.'); return; }
+    bar.hidden = false; sayU('Enviando ' + file.name + '…', true);
+    function next() {
+      var part = file.slice(off, off + CH);
+      return fetch('/admin-secret/api/upsell/ebook/' + n + '?offset=' + off + '&total=' + file.size + '&nome=' + encodeURIComponent(file.name), {
+        method: 'POST', headers: { 'X-VC-Admin': '1', 'Content-Type': 'application/octet-stream' }, body: part, credentials: 'same-origin'
+      }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || ('Erro ' + r.status)); return j; }); })
+        .then(function (j) {
+          off = j.recebido; bar.value = Math.round(off / file.size * 100);
+          if (off < file.size) return next();
+          sayU('E-book ' + n + ' enviado.', true); return loadConfig();
+        });
+    }
+    next().catch(function (e) { bar.hidden = true; sayU('Falhou: ' + e.message); });
+  }
+  $('ebooks').addEventListener('change', function (ev) {
+    var n = ev.target.dataset.up; if (n && ev.target.files[0]) uploadEbook(n, ev.target.files[0]);
+  });
+  $('ebooks').addEventListener('click', function (ev) {
+    var n = ev.target.dataset.del; if (!n) return;
+    if (!confirm('Remover o PDF do e-book ' + n + '? Quem já comprou deixa de conseguir baixar este arquivo.')) return;
+    api('upsell/ebook/' + n, { method: 'DELETE' }).then(loadConfig).then(function () { sayU('PDF removido.', true); }).catch(function (e) { sayU(e.message); });
+  });
+  $('saveUp').addEventListener('click', function () {
+    var titulos = [1, 2, 3].map(function (n) { var el = $('ebT' + n); return el ? el.value : ''; });
+    api('config', { method: 'POST', body: { upsell: { ativo: $('upAtivo').checked, titulo: $('upTitulo').value, descricao: $('upDescricao').value, preco: $('upPreco').value || 0, precoDe: $('upPrecoDe').value || 0, titulos: titulos } } })
+      .then(loadConfig).then(function () { sayU('Upsell salvo.', true); }).catch(function (e) { sayU(e.message); });
   });
 
   function sayA(t, ok) { var m = $('asaasMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
@@ -115,7 +170,8 @@
           '<td><strong>' + esc(r.nome) + '</strong><div class="small">' + esc(r.whatsapp || '') + ' ' + esc(r.email || '') + '</div></td>' +
           '<td>' + esc((r.vagas || []).join(', ')) + '</td><td>' + ger + '</td><td class="small">' + (vip.join('<br>') || '·') + '</td>' +
           '<td>' + (r.pago ? '<span class="tag tag--pago">Pago</span><div class="small">' + esc((r.pagamento && r.pagamento.modo) || '') + '</div>' : '<span class="small">Prévia</span>') +
-            (r.cobranca ? '<div class="small">Pix ' + esc(r.cobranca.status || '') + (r.cobranca.ambiente === 'sandbox' ? ' (sandbox)' : '') + '</div>' : '') + '</td>' +
+            (r.cobranca ? '<div class="small">Pix ' + esc(r.cobranca.status || '') + (r.cobranca.ambiente === 'sandbox' ? ' (sandbox)' : '') + '</div>' : '') +
+            (r.upsell ? '<div class="small">' + (r.upsell.pago ? '<span class="tag tag--pago">E-books</span>' : 'E-books: ' + esc(r.upsell.status || 'pendente')) + '</div>' : '') + '</td>' +
           '<td class="row"><a class="small" href="/resultado/' + esc(r.id) + '" target="_blank" rel="noopener">Abrir</a>' +
           '<button class="vc-btn vc-btn--ghost vc-btn--sm" data-id="' + esc(r.id) + '" data-pago="' + (r.pago ? '0' : '1') + '" type="button">' + (r.pago ? 'Bloquear' : 'Liberar') + '</button></td></tr>';
       }).join('');

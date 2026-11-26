@@ -84,6 +84,7 @@
     drawCV();
     observeBars();
     if (!paid && R.pix) startPolling(); else stopPolling();
+    if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
   }
 
   function sideText(paid) {
@@ -138,6 +139,7 @@
       '<a class="vc-btn vc-btn--ghost" href="/curriculo/' + R.id + '/carta.pdf" download>Carta de apresentação</a></div>' +
       '<p class="vc-note">iPhone: app Arquivos › Downloads. Android: pasta Downloads.</p>' +
       '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
+      upsellBlock() +
       '<h2 class="rh2 rh2--sm">Ative seu VIP' + (ate ? ' <span>até ' + ate + '</span>' : '') + '</h2>' +
       '<div class="vip">' +
         '<div class="vipcard"><h3>LinkedIn</h3><p>Cole o link do seu perfil.</p>' +
@@ -148,6 +150,60 @@
           '<form data-vip="instagram"><label class="sr-only" for="ig">Seu @ do Instagram</label><input class="vc-input" id="ig" name="instagram" placeholder="@seu.usuario" maxlength="31" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
         '<div class="vipcard" style="grid-column:1/-1"><h3>Grupo secreto no WhatsApp</h3><p>Você está na lista. O convite chega no seu WhatsApp quando o grupo abrir, em 2027.</p></div>' +
       '</div></section>';
+  }
+
+  /* ---------------------------------------------------------- upsell -- */
+  function upsellBlock() {
+    var u = R.upsell;
+    if (!u) return '';
+    if (u.pago) {
+      return '<div class="upsell upsell--ok"><h3>Seus e-books</h3><div class="downloads">' +
+        (u.ebooks || []).map(function (e) { return '<a class="vc-btn vc-btn--ghost" href="/ebook/' + R.id + '/' + e.n + '.pdf" download>' + esc(e.titulo) + '</a>'; }).join('') +
+        '</div></div>';
+    }
+    var of = u.oferta;
+    return '<div class="upsell" id="upsell"><p class="upsell__tag">Oferta só para quem acabou de comprar</p>' +
+      '<h3>' + esc(of.titulo) + '</h3>' + (of.descricao ? '<p class="upsell__desc">' + esc(of.descricao) + '</p>' : '') +
+      '<ul class="ticks">' + of.ebooks.map(function (e) { return '<li>' + esc(e.titulo) + '</li>'; }).join('') + '</ul>' +
+      '<p class="upsell__price">' + (of.precoDe > of.preco ? '<span class="vc-price-old">' + money(of.precoDe) + '</span>' : '') + '<strong>' + money(of.preco) + '</strong></p>' +
+      '<div id="upArea">' + (u.pix ? pixPanel(u.pix) : '<button class="vc-btn vc-btn--lg" id="upBuy" type="button">Quero os e-books por ' + money(of.preco) + '</button>') + '</div>' +
+      '<p class="pay-msg" id="upMsg" role="status" aria-live="polite"></p></div>';
+  }
+  function upMsg(t, bad) { var m = document.getElementById('upMsg'); if (m) { m.textContent = t || ''; m.className = 'pay-msg' + (bad ? ' bad' : ''); } }
+  function buyUpsell(cpf) {
+    var btn = document.getElementById('upBuy') || document.getElementById('upGen');
+    if (btn) { btn.disabled = true; btn.textContent = 'Gerando Pix…'; }
+    upMsg('');
+    fetch('/api/upsell/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cpf ? { cpf: cpf } : {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok && !j.precisaCpf) throw new Error(j.erro || 'Não foi possível gerar o Pix.'); return j; }); })
+      .then(function (j) {
+        if (j.pago) return load().then(function () { var e = document.querySelector('.upsell'); if (e) e.scrollIntoView({ block: 'center' }); });
+        if (j.precisaCpf) {
+          document.getElementById('upArea').innerHTML = '<form class="cpf-form" id="upCpfForm" novalidate><div class="vc-field"><label for="upCpf">CPF de quem vai pagar</label>' +
+            '<input class="vc-input" id="upCpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" required><p class="vc-hint">Exigido pelo banco para o Pix.</p></div>' +
+            '<button class="vc-btn vc-btn--lg" type="submit" id="upGen">Gerar Pix de ' + money(R.upsell.oferta.preco) + '</button></form>';
+          if (j.erro && cpf) upMsg(j.erro, true);
+          document.getElementById('upCpf').focus(); return;
+        }
+        if (j.mensagem) { upMsg(j.mensagem, true); if (btn) { btn.disabled = false; btn.textContent = 'Quero os e-books por ' + money(R.upsell.oferta.preco); } return; }
+        R.upsell.pix = j.pix;
+        document.getElementById('upArea').innerHTML = pixPanel(j.pix);
+        startUpPolling();
+      })
+      .catch(function (e) { upMsg(e.message, true); if (btn) { btn.disabled = false; btn.textContent = 'Tentar de novo'; } });
+  }
+  var upTimer = null;
+  function startUpPolling() {
+    if (upTimer) return;
+    var tick = function () {
+      if (document.hidden) { upTimer = setTimeout(tick, 4000); return; }
+      fetch('/api/upsell/' + id + '/status', { cache: 'no-store' }).then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j.pago) { upTimer = null; return load().then(function () { var e = document.querySelector('.upsell'); if (e) e.scrollIntoView({ block: 'center' }); }); }
+          upTimer = setTimeout(tick, 4000);
+        }).catch(function () { upTimer = setTimeout(tick, 8000); });
+    };
+    upTimer = setTimeout(tick, 3000);
   }
 
   /* --------------------------------------------- currículo em escala -- */
@@ -187,6 +243,7 @@
       drawCV();
     }
     if (ev.target.id === 'pay') pay(ev.target);
+    if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
   });
   app.addEventListener('keydown', function (ev) {
@@ -197,7 +254,7 @@
     }
   });
   app.addEventListener('input', function (ev) {
-    if (ev.target.id !== 'cpf') return;
+    if (ev.target.id !== 'cpf' && ev.target.id !== 'upCpf') return;
     var d = ev.target.value.replace(/\D/g, '').slice(0, 11), o = d;
     if (d.length > 9) o = d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-' + d.slice(9);
     else if (d.length > 6) o = d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6);
@@ -206,6 +263,11 @@
   });
   app.addEventListener('submit', function (ev) {
     if (ev.target.id === 'cpfForm') { ev.preventDefault(); requestPix(ev.target); return; }
+    if (ev.target.id === 'upCpfForm') {
+      ev.preventDefault();
+      if (!validCpf(ev.target.cpf.value)) { upMsg('Confira o CPF. Algum número está errado.', true); return; }
+      buyUpsell(ev.target.cpf.value); return;
+    }
     var f = ev.target.closest('form[data-vip]'); if (!f) return;
     ev.preventDefault();
     var body = {}; body[f.dataset.vip] = f.querySelector('input').value.trim();

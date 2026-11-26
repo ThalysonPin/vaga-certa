@@ -45,6 +45,11 @@
   .small { font-size: 0.82rem; color: var(--sc-ink-soft); }
   .tbl { overflow-x: auto; }
   .vc-btn--sm { min-height: 38px; padding: 0 1rem; font-size: 0.88rem; }
+  .ebook { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: 0.5rem 0.8rem; align-items: center; padding: 0.9rem 1rem; border-radius: 14px; background: var(--sc-surface); }
+  .ebook__n { font-family: var(--sc-font-display); font-weight: 600; font-size: 1.2rem; color: var(--sc-accent); }
+  .ebook__file { grid-column: 2 / -1; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+  .ebook progress { width: 10rem; }
+  .tag--off { background: #F1F3F7; color: #5B6577; }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -124,8 +129,23 @@
       <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
     </div>
     <p class="small" id="promoInfo"></p>
-    <p class="small">O contador da página conta só vendas reais (Pix pago no Asaas em produção). Quando acabam as vagas, o preço volta a R$ 69,50. Para abrir um novo lote, aumente o número.</p>
+    <p class="small">O contador da página conta só vendas reais (Pix pago no Asaas em produção). Quando acabam as vagas, o preço volta a R$ 64,50. Para abrir um novo lote, aumente o número.</p>
     <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-up">
+    <div class="row" style="justify-content:space-between"><h2 id="h-up">Upsell: e-books</h2><span class="tag" id="upStatus"></span></div>
+    <p class="small">Aparece para quem acabou de liberar o currículo, com um Pix separado. Depois de pago, a pessoa baixa os e-books na mesma página.</p>
+    <label class="switch"><input type="checkbox" id="upAtivo"> Oferta ligada</label>
+    <div class="grid2">
+      <div class="vc-field"><label for="upTitulo">Título da oferta</label><input class="vc-input" id="upTitulo" maxlength="120"></div>
+      <div class="vc-field"><label for="upDescricao">Frase curta</label><input class="vc-input" id="upDescricao" maxlength="300"></div>
+      <div class="vc-field"><label for="upPreco">Preço (R$)</label><input class="vc-input" id="upPreco" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div class="vc-field"><label for="upPrecoDe">Preço "de" riscado (R$, opcional)</label><input class="vc-input" id="upPrecoDe" type="number" min="0" step="0.01" inputmode="decimal"></div>
+    </div>
+    <div id="ebooks" style="display:grid;gap:0.7rem"></div>
+    <div class="row"><button class="vc-btn" id="saveUp" type="button">Salvar upsell</button></div>
+    <p class="msg" id="upMsg" role="status" aria-live="polite"></p>
   </section>
 
   <section class="panel" aria-labelledby="h-as">

@@ -67,7 +67,7 @@ const id2 = await mk();
 const pixRes = await (await fetch(`${BASE}/api/checkout/${id2}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"cpf":"52998224725"}' })).json();
 ok(!!pixRes.pix, 'segundo Pix gerado pela API');
 const rec2 = JSON.parse(fs.readFileSync(`${process.env.DATA_DIR}/results/${id2}.json`, 'utf8'));
-const evBody = (status) => JSON.stringify({ id: 'evt_teste', event: 'PAYMENT_RECEIVED', dateCreated: '2026-11-25 10:00:00', payment: { id: rec2.cobranca.id, status, value: 13.9, externalReference: id2, billingType: 'PIX', novoCampo: 'ignorar' } });
+const evBody = (status) => JSON.stringify({ id: 'evt_teste', event: 'PAYMENT_RECEIVED', dateCreated: '2026-11-25 10:00:00', payment: { id: rec2.cobranca.id, status, value: 12.9, externalReference: id2, billingType: 'PIX', novoCampo: 'ignorar' } });
 let w = await fetch(`${BASE}/api/pagamento/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': 'errado' }, body: evBody('RECEIVED') });
 ok(w.status === 401, 'webhook com token errado recusado');
 // Payload diz RECEIVED, mas o Asaas ainda diz PENDING: o servidor confere na API e não libera

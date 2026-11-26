@@ -8,7 +8,8 @@ Site: https://vagacerta.tedsptech.com
 - Branch: `main`.
 - Build strategy: Docker Compose, arquivo `/docker-compose.coolify.yml`.
 - Serviço: `vaga-certa`, porta interna `3000`, alias `vaga-certa` na rede `coolify-edge`.
-- Dados (resultados, configuração do painel): volume `vaga-certa-data` em `/app/data`.
+- Dados (resultados, configuração do painel e os e-books do upsell em `ebooks/`): volume `vaga-certa-data` em `/app/data`.
+- O painel envia os e-books em pedaços de 1,5 MB, porque o gateway nginx aceita no máximo 2 MB por requisição.
 
 O proxy (Traefik v3, Docker Swarm) e o certificado HTTPS são gerenciados na
 hospedagem, fora do Coolify (proxy "custom"). A rota é feita por um gateway nginx:

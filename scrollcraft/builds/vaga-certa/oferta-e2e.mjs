@@ -30,15 +30,15 @@ let a = await novo(); let v = await view(a);
 const base = v.preco.vendidos;
 ok(v.preco.promo && v.preco.limite === 3 && v.preco.restam === 3 - base, `começa com ${v.preco.restam} de 3 vagas`);
 const lote = [];
-for (let i = 0; i < 3 - base; i++) { const id = await novo(); const px = await pix(id); ok(Math.abs(px.pix.valor - 13.9) < 0.01, `Pix ${i + 1} gerado a R$ 13,90`); lote.push(id); }
+for (let i = 0; i < 3 - base; i++) { const id = await novo(); const px = await pix(id); ok(Math.abs(px.pix.valor - 12.9) < 0.01, `Pix ${i + 1} gerado a R$ 12,90`); lote.push(id); }
 const segura = await novo(); const pxSeg = await pix(segura); // gerou Pix ainda no lote: preço travado
 for (const id of lote) await pagar(id);
 v = await view(a);
-ok(!v.preco.promo && v.preco.restam === 0 && Math.abs(v.preco.por - 69.5) < 0.01, `lote esgotado: preço volta a R$ ${v.preco.por}`);
+ok(!v.preco.promo && v.preco.restam === 0 && Math.abs(v.preco.por - 64.5) < 0.01, `lote esgotado: preço volta a R$ ${v.preco.por}`);
 const tarde = await novo(); const pxT = await pix(tarde);
-ok(Math.abs(pxT.pix.valor - 69.5) < 0.01, 'Pix gerado depois do lote sai a R$ 69,50');
+ok(Math.abs(pxT.pix.valor - 64.5) < 0.01, 'Pix gerado depois do lote sai a R$ 64,50');
 await pagar(segura); const vs = await view(segura);
-ok(vs.pago && Math.abs(pxSeg.pix.valor - 13.9) < 0.01, 'quem gerou o Pix dentro do lote paga R$ 13,90 e é liberado');
+ok(vs.pago && Math.abs(pxSeg.pix.valor - 12.9) < 0.01, 'quem gerou o Pix dentro do lote paga R$ 12,90 e é liberado');
 
 // Carta: gerada depois do pagamento, PDF baixável, bloqueada para quem não pagou
 const bloq = await fetch(`${BASE}/curriculo/${tarde}/carta.pdf`, { redirect: 'manual' });

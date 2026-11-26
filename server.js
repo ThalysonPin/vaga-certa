@@ -24,8 +24,10 @@ const VIEWS = path.join(ROOT, 'views');
 const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
 const RESULTS = path.join(DATA, 'results');
 const CONFIG_FILE = path.join(DATA, 'config.json');
-const PRICE = { de: 69.5, por: 13.9 };
+const EBOOKS = path.join(DATA, 'ebooks');
+const PRICE = { de: 64.5, por: 12.9 }; // 80% de desconto
 fs.mkdirSync(RESULTS, { recursive: true });
+fs.mkdirSync(EBOOKS, { recursive: true });
 
 function loadEnv(file) {
   try {
@@ -49,11 +51,15 @@ const DEFAULT_CONFIG = {
   asaasKey: '',
   asaasWebhookToken: '',
   promoLimite: 50, // oferta de lançamento: só as N primeiras vendas reais pagam o preço com desconto
+  // Upsell oferecido depois da compra: até 3 e-books em PDF enviados pelo painel.
+  upsell: { ativo: false, titulo: 'Kit com 3 e-books para conseguir sua vaga', descricao: 'Guias práticos para usar junto com o seu currículo.', preco: 19.9, precoDe: 0, ebooks: [{}, {}, {}] },
   siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`
 };
 let config = { ...DEFAULT_CONFIG };
 try { config = { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) }; } catch (_) { /* primeira vez */ }
 if (config.paymentMode === 'gateway') config.paymentMode = 'asaas';
+config.upsell = { ...DEFAULT_CONFIG.upsell, ...(config.upsell || {}) };
+config.upsell.ebooks = [0, 1, 2].map(i => (config.upsell.ebooks || [])[i] || {});
 const effective = () => ({ ...config, apiKey: config.apiKey || process.env.OPENROUTER_API_KEY || '' });
 const asaasCfg = () => ({
   env: config.asaasEnv === 'producao' ? 'producao' : 'sandbox',
@@ -100,6 +106,15 @@ async function oferta() {
   return { de: PRICE.de, por: restam > 0 ? PRICE.por : PRICE.de, promo: restam > 0, limite, vendidos, restam };
 }
 
+function upsellView(r) {
+  const u = r.upsell || {};
+  if (u.pago) return { pago: true, ebooks: config.upsell.ebooks.map((e, i) => ({ n: i + 1, titulo: e.titulo || `E-book ${i + 1}` })).filter(e => fs.existsSync(ebookFile(e.n))) };
+  const of = upsellOferta();
+  if (!of) return undefined;
+  const c = u.cobranca;
+  return { pago: false, oferta: of, temCliente: !!(r.cobranca && r.cobranca.customer), pix: c && c.status === 'PENDING' && pixValido(c) ? pixPublico(c) : undefined };
+}
+
 async function publicView(r) {
   const paid = !!r.pago;
   const p = r.pessoal || {};
@@ -111,7 +126,8 @@ async function publicView(r) {
       : undefined,
     pessoal: paid ? p : { ...p, whatsapp: maskPhone(p.whatsapp), email: maskEmail(p.email), linkedin: p.linkedin ? 'linkedin.com/in/•••' : '' },
     analise: r.analise,
-    vip: paid ? (r.vip || {}) : undefined
+    vip: paid ? (r.vip || {}) : undefined,
+    upsell: paid ? upsellView(r) : undefined
   };
 }
 
@@ -136,6 +152,30 @@ function confere(r, pay) {
     Number(pay.value) + 0.001 >= Number(r.cobranca.valor || PRICE.por) && asaas.PAID.has(pay.status);
 }
 const lastCheck = new Map();
+
+/* -------------------------------------------------------------- upsell --
+   Oferecido só depois da compra principal. Cobrança Pix própria, com
+   externalReference "<id>.up" para o webhook saber que é o upsell. */
+const ebookFile = n => path.join(EBOOKS, `ebook-${n}.pdf`);
+const ebooksProntos = () => config.upsell.ebooks.map((e, i) => ({ n: i + 1, titulo: e.titulo || `E-book ${i + 1}`, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })).filter(e => e.ok);
+function upsellOferta() {
+  const u = config.upsell, livros = ebooksProntos();
+  if (!u.ativo || !livros.length || !(Number(u.preco) > 0)) return null;
+  return { titulo: u.titulo, descricao: u.descricao, preco: Number(u.preco), precoDe: Number(u.precoDe) || 0, ebooks: livros.map(e => ({ n: e.n, titulo: e.titulo })) };
+}
+function liberarUpsell(r, info) {
+  r.upsell = r.upsell || {};
+  if (r.upsell.pago) return false;
+  r.upsell.pago = true; r.upsell.pagoEm = new Date().toISOString();
+  r.upsell.pagamento = { ...(r.upsell.pagamento || {}), ...info };
+  return true;
+}
+function confereUpsell(r, pay) {
+  const c = r.upsell && r.upsell.cobranca;
+  return pay && c && pay.id === c.id && pay.externalReference === `${r.id}.up` &&
+    Number(pay.value) + 0.001 >= Number(c.valor) && asaas.PAID.has(pay.status);
+}
+const pixPublico = c => ({ qr: c.qr ? `data:image/png;base64,${c.qr}` : '', copiaECola: c.copiaECola, expira: c.expira, valor: c.valor });
 
 /* ---------------------------------------------- carta de apresentação -- */
 const cartasEmAndamento = new Map();
@@ -177,6 +217,14 @@ function readBody(req, limit = 64 * 1024) {
     let size = 0; const chunks = [];
     req.on('data', c => { size += c.length; if (size > limit) { reject(Object.assign(new Error('Corpo grande demais'), { status: 413 })); req.destroy(); } else chunks.push(c); });
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(Object.assign(new Error('Pedaço grande demais'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
@@ -306,6 +354,17 @@ async function handle(req, res) {
   if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
+  if (m === 'GET' && (mm = p.match(/^\/ebook\/([A-Za-z0-9_-]+)\/([1-3])\.pdf$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return notFound(res);
+    if (!(r.upsell && r.upsell.pago)) return redirect(res, `/resultado/${r.id}#liberar`);
+    const n = +mm[2], e = config.upsell.ebooks[n - 1] || {};
+    let st; try { st = await fsp.stat(ebookFile(n)); } catch (_) { return notFound(res); }
+    const name = (PDF.fileName(e.titulo || `ebook-${n}`, 'ebook'));
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}` });
+    return fs.createReadStream(ebookFile(n)).pipe(res);
+  }
   if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/carta\.pdf$/))) {
     let r = await readResult(mm[1]);
     if (!r) return notFound(res);
@@ -415,8 +474,22 @@ async function handle(req, res) {
     const pay = ev && ev.payment;
     const ref = pay && typeof pay.externalReference === 'string' ? pay.externalReference : '';
     // Sempre 200 para eventos autenticados: erro aqui pausaria a fila de webhooks do Asaas.
-    if (!pay || !ID_RE.test(ref)) return json(res, 200, { ok: true, ignorado: true });
-    const r = await readResult(ref);
+    const [rid, tipo] = ref.split('.');
+    if (!pay || !ID_RE.test(rid) || (tipo && tipo !== 'up')) return json(res, 200, { ok: true, ignorado: true });
+    const r = await readResult(rid);
+    if (tipo === 'up') {
+      const uc = r && r.upsell && r.upsell.cobranca;
+      if (!uc || uc.id !== pay.id) return json(res, 200, { ok: true, ignorado: true });
+      try {
+        let atual = pay;
+        if (cfg.apiKey) { try { atual = await asaas.getPayment(cfg, pay.id); } catch (_) { /* usa o payload autenticado */ } }
+        uc.status = atual.status;
+        if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev.event) && confereUpsell(r, atual)) liberarUpsell(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook' });
+        if (asaas.LOST.has(atual.status) && r.upsell.pago) { r.upsell.pago = false; r.upsell.estorno = { status: atual.status, em: new Date().toISOString() }; }
+        await writeResult(r);
+      } catch (err) { console.error('[asaas] webhook upsell', err.message); }
+      return json(res, 200, { ok: true });
+    }
     if (!r || !r.cobranca || r.cobranca.id !== pay.id) return json(res, 200, { ok: true, ignorado: true });
     try {
       let atual = pay;
@@ -431,6 +504,60 @@ async function handle(req, res) {
       await writeResult(r);
     } catch (err) { console.error('[asaas] webhook', err.message); }
     return json(res, 200, { ok: true });
+  }
+  if (m === 'POST' && (mm = p.match(/^\/api\/upsell\/([A-Za-z0-9_-]+)$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+    if (!r.pago) return json(res, 402, { erro: 'Libere o currículo primeiro.' });
+    if (r.upsell && r.upsell.pago) return json(res, 200, { pago: true });
+    const of = upsellOferta();
+    if (!of) return json(res, 404, { erro: 'Oferta indisponível.' });
+    if (config.paymentMode === 'teste') {
+      liberarUpsell(r, { modo: 'teste', valor: of.preco });
+      await writeResult(r);
+      return json(res, 200, { pago: true, modo: 'teste' });
+    }
+    if (config.paymentMode !== 'asaas') return json(res, 200, { pago: false, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
+    const atual = r.upsell && r.upsell.cobranca;
+    if (atual && atual.status === 'PENDING' && pixValido(atual)) return json(res, 200, { pago: false, pix: pixPublico(atual) });
+    const b = await readJSON(req, 4096);
+    const cfg = asaasCfg();
+    let customer = r.cobranca && r.cobranca.customer;
+    if (!customer) {
+      const cpf = String(b.cpf || '').replace(/\D/g, '');
+      if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
+      const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
+      try { customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id }); }
+      catch (err) { ultimoErroAsaas = { msg: String(err.message || err), em: new Date().toISOString() }; return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' }); }
+    }
+    if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+    try {
+      const c = await asaas.createPixCharge(cfg, { customer, valor: of.preco, descricao: `Vaga Certa: ${of.titulo}`.slice(0, 480), ref: `${r.id}.up` });
+      r.upsell = { ...(r.upsell || {}), cobranca: { ...c, customer, criadaEm: new Date().toISOString(), ambiente: cfg.env } };
+      await writeResult(r);
+      return json(res, 200, { pago: false, pix: pixPublico(r.upsell.cobranca) });
+    } catch (err) {
+      console.error('[asaas] upsell', r.id, err.message);
+      ultimoErroAsaas = { msg: String(err.message || err), em: new Date().toISOString() };
+      return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
+    }
+  }
+  if (m === 'GET' && (mm = p.match(/^\/api\/upsell\/([A-Za-z0-9_-]+)\/status$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+    const u = r.upsell || {};
+    if (u.pago) return json(res, 200, { pago: true });
+    if (!u.cobranca || config.paymentMode !== 'asaas') return json(res, 200, { pago: false });
+    if (Date.now() - (lastCheck.get(r.id + '.up') || 0) > 4000) {
+      lastCheck.set(r.id + '.up', Date.now());
+      try {
+        const pay = await asaas.getPayment(asaasCfg(), u.cobranca.id);
+        u.cobranca.status = pay.status;
+        if (confereUpsell(r, pay)) liberarUpsell(r, { modo: 'asaas', id: pay.id, valor: Number(pay.value), via: 'consulta' });
+        await writeResult(r);
+      } catch (err) { console.error('[asaas] status upsell', r.id, err.message); }
+    }
+    return json(res, 200, { pago: !!(r.upsell && r.upsell.pago) });
   }
   if (m === 'POST' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/vip$/))) {
     const r = await readResult(mm[1]);
@@ -512,7 +639,9 @@ async function handleAdmin(req, res, p, m) {
       asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
       asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
       defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL,
-      oferta: await oferta()
+      oferta: await oferta(),
+      upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
+      upsellNoAr: !!upsellOferta()
     });
   }
   if (m === 'POST' && p === '/admin-secret/api/config') {
@@ -531,6 +660,49 @@ async function handleAdmin(req, res, p, m) {
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
     if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
+    if (b.upsell && typeof b.upsell === 'object') {
+      const u = b.upsell, cur = config.upsell;
+      if (typeof u.ativo === 'boolean') cur.ativo = u.ativo;
+      if (typeof u.titulo === 'string') cur.titulo = u.titulo.trim().slice(0, 120);
+      if (typeof u.descricao === 'string') cur.descricao = u.descricao.trim().slice(0, 300);
+      if (u.preco != null && isFinite(+u.preco)) cur.preco = Math.max(0, Math.min(10000, Math.round(+u.preco * 100) / 100));
+      if (u.precoDe != null && isFinite(+u.precoDe)) cur.precoDe = Math.max(0, Math.min(10000, Math.round(+u.precoDe * 100) / 100));
+      if (Array.isArray(u.titulos)) u.titulos.slice(0, 3).forEach((t, i) => { if (typeof t === 'string') cur.ebooks[i].titulo = t.trim().slice(0, 120); });
+    }
+    await saveConfig();
+    return json(res, 200, { ok: true });
+  }
+  /* Upload em pedaços de até 1,5 MB (o proxy do servidor aceita no máximo 2 MB por requisição). */
+  const upM = p.match(/^\/admin-secret\/api\/upsell\/ebook\/([1-3])$/);
+  if (m === 'POST' && upM) {
+    const n = +upM[1], q = new URL(req.url, "http://x").searchParams;
+    const offset = +q.get('offset') || 0, total = +q.get('total') || 0;
+    if (!(total > 0) || total > 80 * 1024 * 1024) return json(res, 400, { erro: 'Arquivo vazio ou maior que 80 MB.' });
+    const part = ebookFile(n) + '.part';
+    const chunk = await readRaw(req, 1.6 * 1024 * 1024);
+    if (offset === 0) {
+      if (chunk.slice(0, 5).toString('latin1') !== '%PDF-') return json(res, 400, { erro: 'Envie um arquivo PDF.' });
+      await fsp.writeFile(part, chunk);
+    } else {
+      let size = 0; try { size = (await fsp.stat(part)).size; } catch (_) { /* sem início */ }
+      if (size !== offset) return json(res, 409, { erro: 'Envio fora de ordem. Tente de novo.' });
+      await fsp.appendFile(part, chunk);
+    }
+    const size = (await fsp.stat(part)).size;
+    if (size < total) return json(res, 200, { recebido: size });
+    if (size !== total) { await fsp.rm(part, { force: true }); return json(res, 400, { erro: 'Tamanho não confere. Tente de novo.' }); }
+    await fsp.rename(part, ebookFile(n));
+    const e = config.upsell.ebooks[n - 1];
+    e.arquivo = path.basename(ebookFile(n)); e.tamanho = total; e.enviadoEm = new Date().toISOString();
+    e.nome = String(q.get('nome') || '').slice(0, 160);
+    if (!e.titulo) e.titulo = e.nome.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim().slice(0, 120);
+    await saveConfig();
+    return json(res, 200, { ok: true, recebido: size });
+  }
+  if (m === 'DELETE' && upM) {
+    const n = +upM[1];
+    await fsp.rm(ebookFile(n), { force: true });
+    config.upsell.ebooks[n - 1] = { titulo: config.upsell.ebooks[n - 1].titulo || '' };
     await saveConfig();
     return json(res, 200, { ok: true });
   }
@@ -553,7 +725,8 @@ async function handleAdmin(req, res, p, m) {
           vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
           fonte: r.meta && r.meta.fonte, modelo: r.meta && r.meta.modelo, erro: r.meta && r.meta.erro, vip: r.vip || null,
           cobranca: r.cobranca ? { id: r.cobranca.id, status: r.cobranca.status, ambiente: r.cobranca.ambiente } : null,
-          pagamento: r.pagamento || null
+          pagamento: r.pagamento || null,
+          upsell: r.upsell ? { pago: !!r.upsell.pago, status: r.upsell.cobranca && r.upsell.cobranca.status } : null
         });
       } catch (_) { /* arquivo corrompido */ }
     }
