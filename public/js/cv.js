@@ -9,22 +9,20 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function list(arr) { return Array.isArray(arr) ? arr.filter(function (x) { return x && String(x).trim(); }) : []; }
-  function initials(nome) {
-    var p = String(nome || '').trim().split(/\s+/);
-    return ((p[0] || '')[0] || '').toUpperCase() + ((p.length > 1 ? p[p.length - 1][0] : '') || '').toUpperCase();
-  }
 
   function section(title, body) {
     if (!body) return '';
     return '<section class="cv__sec"><h3 class="cv__h">' + esc(title) + '</h3>' + body + '</section>';
   }
+  function sub() {
+    var xs = [].slice.call(arguments).filter(function (x) { return x && String(x).trim(); });
+    return xs.length ? '<div class="cv__org">' + xs.map(esc).join(' | ') + '</div>' : '';
+  }
   function experiencias(cv) {
     var xs = list(cv.experiencias);
     if (!xs.length) return '';
     return xs.map(function (x) {
-      var head = '<div class="cv__item-head"><strong>' + esc(x.cargo) + '</strong>' +
-        (x.periodo ? '<span class="cv__when">' + esc(x.periodo) + '</span>' : '') + '</div>' +
-        (x.empresa ? '<div class="cv__org">' + esc(x.empresa) + '</div>' : '');
+      var head = '<div class="cv__item-head"><strong>' + esc(x.cargo || x.empresa) + '</strong></div>' + sub(x.cargo ? x.empresa : '', x.periodo);
       var at = list(x.atividades);
       return '<div class="cv__item">' + head + (at.length ? '<ul class="cv__bul">' + at.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') + '</div>';
     }).join('');
@@ -33,18 +31,12 @@
     var xs = list(cv.formacao);
     if (!xs.length) return '';
     return xs.map(function (f) {
-      return '<div class="cv__item"><div class="cv__item-head"><strong>' + esc(f.curso) + '</strong>' +
-        (f.periodo ? '<span class="cv__when">' + esc(f.periodo) + '</span>' : '') + '</div>' +
-        (f.instituicao ? '<div class="cv__org">' + esc(f.instituicao) + '</div>' : '') + '</div>';
+      return '<div class="cv__item"><div class="cv__item-head"><strong>' + esc(f.curso) + '</strong></div>' + sub(f.instituicao, f.periodo) + '</div>';
     }).join('');
   }
   function plainList(arr) {
     var xs = list(arr);
     return xs.length ? '<ul class="cv__bul">' + xs.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '';
-  }
-  function chips(arr) {
-    var xs = list(arr);
-    return xs.length ? '<ul class="cv__chips">' + xs.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '';
   }
   function contatos(p) {
     var c = [];
@@ -55,25 +47,33 @@
     return c;
   }
 
+  function corpo(cv) {
+    var txt = function (a) { return list(a).length ? '<p>' + list(a).map(esc).join(', ') + '</p>' : ''; };
+    return section('Resumo profissional', cv.resumo ? '<p>' + esc(cv.resumo) + '</p>' : '') +
+      section('Objetivo', cv.objetivo ? '<p>' + esc(cv.objetivo) + '</p>' : '') +
+      section('Experiência profissional', experiencias(cv)) +
+      section('Formação acadêmica', formacao(cv)) +
+      section('Cursos', plainList(cv.cursos)) +
+      section('Habilidades', txt(cv.habilidades)) +
+      section('Competências', txt(cv.competencias)) +
+      section('Idiomas', txt(cv.idiomas)) +
+      section('Informações adicionais', plainList(cv.adicionais));
+  }
+  function contatoLinha(p) {
+    var c = contatos(p);
+    if (p.idade) c.push(esc(p.idade) + ' anos');
+    return '<p class="cv__contact">' + c.join(' | ') + '</p>';
+  }
+
+  /* Uma coluna, na mesma ordem do PDF (lido por sistemas de triagem/ATS). */
   function simples(d) {
     var p = d.pessoal || {}, cv = d.curriculo || {};
-    var extra = [];
-    if (p.idade) extra.push(esc(p.idade) + ' anos');
     return '<article class="cv cv--simples">' +
       '<header class="cv__top">' +
         '<h2 class="cv__name">' + esc(p.nome) + '</h2>' +
         (cv.titulo ? '<p class="cv__title">' + esc(cv.titulo) + '</p>' : '') +
-        '<p class="cv__contact">' + contatos(p).concat(extra).join('<span aria-hidden="true"> · </span>') + '</p>' +
-      '</header>' +
-      section('Objetivo', cv.objetivo ? '<p>' + esc(cv.objetivo) + '</p>' : '') +
-      section('Resumo profissional', cv.resumo ? '<p>' + esc(cv.resumo) + '</p>' : '') +
-      section('Experiência', experiencias(cv)) +
-      section('Formação', formacao(cv)) +
-      section('Cursos', plainList(cv.cursos)) +
-      section('Habilidades', '<p>' + list(cv.habilidades).map(esc).join(' · ') + '</p>') +
-      section('Competências', list(cv.competencias).length ? '<p>' + list(cv.competencias).map(esc).join(' · ') + '</p>' : '') +
-      section('Idiomas', list(cv.idiomas).length ? '<p>' + list(cv.idiomas).map(esc).join(', ') + '</p>' : '') +
-      section('Informações adicionais', plainList(cv.adicionais)) +
+        contatoLinha(p) +
+      '</header>' + corpo(cv) +
     '</article>';
   }
 
@@ -81,26 +81,14 @@
     var p = d.pessoal || {}, cv = d.curriculo || {};
     var photo = p.foto
       ? '<img class="cv__photo" src="' + esc(p.foto) + '" alt="Foto de ' + esc(p.nome) + '">'
-      : '<div class="cv__photo cv__photo--ini" aria-hidden="true">' + esc(initials(p.nome)) + '</div>';
-    var contact = contatos(p).map(function (c) { return '<li>' + c + '</li>'; }).join('');
-    if (p.idade) contact += '<li>' + esc(p.idade) + ' anos</li>';
+      : '<div class="cv__photo cv__photo--ini" aria-hidden="true"></div>';
     return '<article class="cv cv--foto">' +
-      '<aside class="cv__side">' + photo +
-        '<section class="cv__sec"><h3 class="cv__h">Contato</h3><ul class="cv__plain">' + contact + '</ul></section>' +
-        section('Habilidades', chips(cv.habilidades)) +
-        section('Competências', chips(cv.competencias)) +
-        section('Idiomas', list(cv.idiomas).length ? '<ul class="cv__plain">' + list(cv.idiomas).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
-      '</aside>' +
-      '<div class="cv__main">' +
-        '<header class="cv__top"><h2 class="cv__name">' + esc(p.nome) + '</h2>' +
-        (cv.titulo ? '<p class="cv__title">' + esc(cv.titulo) + '</p>' : '') + '</header>' +
-        section('Sobre mim', cv.resumo ? '<p>' + esc(cv.resumo) + '</p>' : '') +
-        section('Objetivo', cv.objetivo ? '<p>' + esc(cv.objetivo) + '</p>' : '') +
-        section('Experiência', experiencias(cv)) +
-        section('Formação', formacao(cv)) +
-        section('Cursos', plainList(cv.cursos)) +
-        section('Informações adicionais', plainList(cv.adicionais)) +
-      '</div>' +
+      '<header class="cv__band">' + photo +
+        '<div><h2 class="cv__name">' + esc(p.nome) + '</h2>' +
+        (cv.titulo ? '<p class="cv__title">' + esc(cv.titulo) + '</p>' : '') +
+        contatoLinha(p) + '</div>' +
+      '</header>' +
+      '<div class="cv__main">' + corpo(cv) + '</div>' +
     '</article>';
   }
 

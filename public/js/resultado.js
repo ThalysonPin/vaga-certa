@@ -17,7 +17,7 @@
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
 
   function watermark(code) {
-    // Duas camadas: azul aparece no papel branco, branca aparece na coluna azul-marinho.
+    // Duas camadas: azul aparece no papel branco, branca aparece na faixa azul-marinho.
     var mark = function (fill, op, dx) {
       return '<g transform="translate(' + dx + ' ' + dx + ') rotate(-24 150 95)" opacity="' + op + '">' +
         '<rect x="40" y="76" width="28" height="28" rx="7" fill="' + fill + '"/>' +
@@ -81,9 +81,9 @@
   }
 
   function sideText(paid) {
-    if (version === 'foto') return '<h3>Personalizado com foto</h3><p>Duas colunas, sua foto e as cores da Vaga Certa. Bom para comércio, atendimento e vagas em que a apresentação conta.</p>' +
+    if (version === 'foto') return '<h3>Personalizado com foto</h3><p>Sua foto numa faixa azul no topo e o texto em uma coluna, que os filtros ATS das empresas também leem. Bom para comércio, atendimento e vagas em que a apresentação conta.</p>' +
       (paid ? '<a class="vc-btn" href="/curriculo/' + R.id + '/foto.pdf" download>Baixar PDF desta versão</a>' : '<a class="vc-btn" href="#liberar">Liberar meu currículo</a>');
-    return '<h3>Profissional simples</h3><p>Sem foto e em uma coluna. É o formato que os sistemas de RH leem melhor e o mais pedido em empresas grandes.</p>' +
+    return '<h3>Profissional simples</h3><p>Sem foto e em uma coluna. É o formato que os filtros ATS leem melhor e o mais pedido em empresas grandes.</p>' +
       (paid ? '<a class="vc-btn" href="/curriculo/' + R.id + '/simples.pdf" download>Baixar PDF desta versão</a>' : '<a class="vc-btn" href="#liberar">Liberar meu currículo</a>');
   }
 

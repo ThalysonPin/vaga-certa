@@ -72,7 +72,7 @@ await admin.waitForTimeout(500); await admin.screenshot({ path: `${OUT}/${tag}-3
 await admin.click('label:has-text("Teste")'); await admin.waitForTimeout(400); console.log('admin:', await admin.textContent('#msg'));
 
 await page.click('#pay'); await page.waitForSelector('.unlocked', { timeout: 10000 }); await page.waitForTimeout(500);
-console.log('liberado. watermark presente:', await page.locator('.wm').count(), '| contato:', (await page.textContent('.cv__plain')));
+console.log('liberado. watermark presente:', await page.locator('.wm').count(), '| contato:', (await page.textContent('.cv--foto .cv__contact')));
 await page.fill('#ig', '@lucas.gomes'); await page.click('form[data-vip=instagram] button'); await page.waitForSelector('.vip-done');
 await page.locator('#liberar').screenshot({ path: `${OUT}/${tag}-40-liberado.png` });
 for (const v of ['simples', 'foto']) { const r = await page.request.get(`${BASE}/curriculo/${id}/${v}.pdf`); const b = await r.body(); fs.writeFileSync(`${OUT}/${tag}-${v}.pdf`, b); console.log('pdf', v, r.status(), r.headers()['content-type'], r.headers()['content-disposition'], b.slice(0, 5).toString(), b.length); }

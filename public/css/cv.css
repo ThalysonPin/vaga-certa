@@ -9,7 +9,7 @@
 .cv__name { margin: 0; font-family: "Outfit", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; }
 .cv__title { color: #1F4FD8; font-weight: 600; font-size: 14px; margin-top: 4px !important; }
 .cv__sec { margin-top: 20px; }
-.cv__h { margin: 0 0 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.cv__h { margin: 0 0 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
 .cv__item + .cv__item { margin-top: 11px; }
 .cv__item-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .cv__item-head strong { font-weight: 600; font-size: 13px; }
@@ -19,8 +19,6 @@
 .cv__bul li { position: relative; padding-left: 13px; }
 .cv__bul li::before { content: ""; position: absolute; left: 1px; top: 0.62em; width: 5px; height: 5px; border-radius: 50%; background: #1F4FD8; }
 .cv__plain { list-style: none; display: grid; gap: 5px; word-break: break-word; }
-.cv__chips { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; }
-.cv__chips li { padding: 3px 9px; border-radius: 99px; font-size: 11px; }
 
 /* Versão 1 · Profissional simples, sem foto */
 .cv--simples { padding: 64px 68px; }
@@ -29,16 +27,14 @@
 .cv--simples .cv__contact { margin-top: 8px !important; color: #4A5873; }
 .cv--simples .cv__h { color: #1F4FD8; padding-bottom: 5px; border-bottom: 1px solid #E2E8F2; }
 
-/* Versão 2 · Personalizado, com foto */
-.cv--foto { display: grid; grid-template-columns: 254px 1fr; }
-.cv__side { background: #0E2A66; color: #E9EFFC; padding: 46px 26px; }
-.cv__side .cv__h { color: #9DB5F2; }
-.cv__side .cv__chips li { background: rgb(255 255 255 / 0.1); color: #fff; }
-.cv__photo { display: block; width: 150px; height: 150px; border-radius: 50%; object-fit: cover; margin: 0 auto 8px; }
-.cv__photo--ini { box-shadow: 0 0 0 4px rgb(255 255 255 / 0.9); }
-.cv__photo--ini { display: grid; place-items: center; background: #1F4FD8; color: #fff; font: 600 46px/1 "Outfit", sans-serif; }
-.cv__main { padding: 52px 46px; }
-.cv--foto .cv__top { padding-bottom: 14px; border-bottom: 1px solid #E2E8F2; }
-.cv--foto .cv__name { font-size: 33px; }
-.cv--foto .cv__main .cv__h { color: #0E2A66; display: flex; align-items: center; gap: 8px; }
-.cv--foto .cv__main .cv__h::before { content: ""; width: 16px; height: 3px; border-radius: 3px; background: #1F4FD8; }
+/* Versão 2 · Personalizado, com foto: faixa no topo e corpo em uma coluna */
+.cv__band { display: flex; align-items: center; gap: 30px; background: #0E2A66; color: #E9EFFC; padding: 44px 58px 38px; }
+.cv__band .cv__name { color: #fff; font-size: 32px; }
+.cv__band .cv__title { color: #B9CBF7; }
+.cv__band .cv__contact { margin-top: 9px !important; font-size: 12px; }
+.cv__photo { flex: none; display: block; width: 122px; height: 122px; border-radius: 50%; object-fit: cover; }
+.cv__photo--ini { background: #1F4FD8 radial-gradient(circle at 50% 40%, #fff 0 17%, transparent 17.5%); position: relative; }
+.cv__photo--ini::after { content: ""; position: absolute; left: 24%; top: 62%; width: 52%; height: 20%; border-radius: 99px; background: #fff; }
+.cv__main { padding: 10px 58px 52px; }
+.cv--foto .cv__h { color: #0E2A66; display: flex; align-items: center; gap: 8px; }
+.cv--foto .cv__h::before { content: ""; width: 15px; height: 3px; border-radius: 3px; background: #1F4FD8; }
