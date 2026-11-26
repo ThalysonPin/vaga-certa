@@ -57,5 +57,11 @@ ok(cfg.oferta && cfg.oferta.vendidos === 4 && cfg.oferta.restam === 0, `painel m
 await adm('config', { promoLimite: 10 });
 v = await view(a);
 ok(v.preco.promo && v.preco.restam === 6, 'aumentar o lote para 10 reabre o desconto (restam 6)');
-await adm('config', { paymentMode: 'desligado', asaasEnv: 'sandbox', promoLimite: 50 });
+await adm('config', { vendasExternas: 4 });
+v = await view(a); const c2 = await adm('config');
+ok(v.preco.restam === 2 && c2.oferta.site === 4 && c2.oferta.externas === 4 && c2.oferta.vendidos === 8, 'vendas fora do site somam no contador (4 site + 4 fora = 8; restam 2)');
+ok(v.preco.site === undefined && v.preco.externas === undefined, 'página pública não mostra a divisão site/fora do site');
+await adm('config', { vendasExternas: 6 }); v = await view(a);
+ok(!v.preco.promo && Math.abs(v.preco.por - 64.5) < 0.01, 'com 10 vendidas de 10, o preço volta ao cheio');
+await adm('config', { paymentMode: 'desligado', asaasEnv: 'sandbox', promoLimite: 50, vendasExternas: 0 });
 process.exit(falhas ? 1 : 0);

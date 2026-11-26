@@ -31,7 +31,8 @@
       if (err && !$('asaasMsg').textContent) sayA('Último erro ao gerar Pix (' + dt(err.em) + '): ' + err.msg);
       var of = c.oferta || {};
       $('promoLimite').value = of.limite != null ? of.limite : 50;
-      $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + '. ' + (of.promo ? 'Restam ' + of.restam + ' com desconto.' : 'Lote esgotado: preço cheio.');
+      $('vendasExternas').value = of.externas || 0;
+      $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + ' (' + (of.site || 0) + ' pelo site + ' + (of.externas || 0) + ' fora do site). ' + (of.promo ? 'Restam ' + of.restam + ' com desconto.' : 'Lote esgotado: preço cheio.');
       renderUpsell(c.upsell || {}, c.upsellNoAr);
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
@@ -63,7 +64,7 @@
 
   $('savePromo').addEventListener('click', function () {
     var m = $('promoMsg');
-    api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value } }).then(loadConfig)
+    api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value, vendasExternas: $('vendasExternas').value || 0 } }).then(loadConfig)
       .then(function () { m.textContent = 'Oferta salva.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });

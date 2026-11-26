@@ -51,6 +51,7 @@ const DEFAULT_CONFIG = {
   asaasKey: '',
   asaasWebhookToken: '',
   promoLimite: 50, // oferta de lançamento: só as N primeiras vendas reais pagam o preço com desconto
+  vendasExternas: 0, // vendas feitas fora do site (informadas no painel), somadas ao contador
   // Upsell oferecido depois da compra: até 3 e-books em PDF enviados pelo painel.
   upsell: { ativo: false, titulo: 'Kit com 3 e-books para conseguir sua vaga', descricao: 'Guias práticos para usar junto com o seu currículo.', preco: 19.9, precoDe: 0, ebooks: [{}, {}, {}] },
   siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`
@@ -101,9 +102,11 @@ async function contarVendas() {
 const recontarVendas = () => { vendasCache.at = 0; };
 async function oferta() {
   const limite = Math.max(0, Math.floor(Number(config.promoLimite) || 0));
-  const vendidos = await contarVendas();
+  const site = await contarVendas();
+  const externas = Math.max(0, Math.floor(Number(config.vendasExternas) || 0));
+  const vendidos = site + externas;
   const restam = Math.max(0, limite - vendidos);
-  return { de: PRICE.de, por: restam > 0 ? PRICE.por : PRICE.de, promo: restam > 0, limite, vendidos, restam };
+  return { de: PRICE.de, por: restam > 0 ? PRICE.por : PRICE.de, promo: restam > 0, limite, vendidos, restam, site, externas };
 }
 
 function upsellView(r) {
@@ -120,7 +123,7 @@ async function publicView(r) {
   const p = r.pessoal || {};
   return {
     id: r.id, criadoEm: r.criadoEm, pago: paid, vipAte: r.vipAte || null,
-    preco: await oferta(), pagamento: config.paymentMode, carta: paid,
+    preco: (({ site, externas, ...o }) => o)(await oferta()), pagamento: config.paymentMode, carta: paid,
     pix: !paid && r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)
       ? { qr: r.cobranca.qr ? `data:image/png;base64,${r.cobranca.qr}` : '', copiaECola: r.cobranca.copiaECola, expira: r.cobranca.expira, valor: r.cobranca.valor }
       : undefined,
@@ -660,6 +663,7 @@ async function handleAdmin(req, res, p, m) {
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
     if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
+    if (b.vendasExternas != null && isFinite(+b.vendasExternas)) config.vendasExternas = Math.max(0, Math.min(100000, Math.round(+b.vendasExternas)));
     if (b.upsell && typeof b.upsell === 'object') {
       const u = b.upsell, cur = config.upsell;
       if (typeof u.ativo === 'boolean') cur.ativo = u.ativo;
