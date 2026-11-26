@@ -1,0 +1,75 @@
+{
+  "vagas": [
+    "aux-adm",
+    "caixa",
+    "recepcao"
+  ],
+  "vagaOutra": "",
+  "momento": "recolocacao",
+  "nome": "Joana Ribeiro Lima",
+  "cidade": "Dourados, MS",
+  "idade": "26",
+  "whatsapp": "(67) 99123-4567",
+  "email": "joana.lima@gmail.com",
+  "linkedin": "",
+  "escolaridade": {
+    "nivel": "Ensino médio",
+    "curso": "",
+    "instituicao": "E.E. Menodora Fialho",
+    "situacao": "Concluído",
+    "ano": "2016"
+  },
+  "cursos": [
+    {
+      "nome": "Excel básico",
+      "instituicao": "SENAI",
+      "ano": "2023"
+    },
+    {
+      "nome": "Atendimento ao cliente",
+      "instituicao": "SEBRAE online",
+      "ano": "2022"
+    }
+  ],
+  "temExperiencia": "sim",
+  "experiencias": [
+    {
+      "cargo": "Operadora de caixa",
+      "empresa": "Supermercado Avenida",
+      "inicio": "mar/2021",
+      "fim": "dez/2023",
+      "atual": false,
+      "atividades": "abria e fechava o caixa, atendia clientes, ajudava na reposição. treinei duas pessoas novas"
+    }
+  ],
+  "informal": "",
+  "habilidades": [
+    "Atendimento ao público",
+    "Caixa",
+    "Excel",
+    "Informática básica"
+  ],
+  "habilidadeOutra": "",
+  "competencias": [
+    "Pontualidade",
+    "Organização",
+    "Paciência",
+    "Aprender rápido"
+  ],
+  "idiomas": [
+    {
+      "idioma": "Espanhol",
+      "nivel": "Básico"
+    }
+  ],
+  "turnos": [
+    "Horário comercial",
+    "Escala 6x1"
+  ],
+  "inicioImediato": true,
+  "cnh": "B",
+  "veiculo": false,
+  "palavras": "calma, caprichosa, pontual",
+  "conquista": "Treinei duas pessoas novas no caixa e nunca tive diferença no fechamento",
+  "consentimento": true
+}

@@ -28,7 +28,14 @@
     return "url('data:image/svg+xml," + encodeURIComponent(svg) + "')";
   }
 
-  /* --------------------------------------------------------- render -- */
+  /* --------------------------------------------------------- render --
+     Pouco texto: frases curtas, números grandes e detalhes só para quem toca. */
+  function firstSentence(t, max) {
+    var s = String(t || '').trim(), m = s.match(/^.*?[.!?](\s|$)/);
+    s = m ? m[0].trim() : s;
+    return s.length > (max || 140) ? s.slice(0, (max || 140) - 1).replace(/\s+\S*$/, '') + '…' : s;
+  }
+
   function render() {
     var a = R.analise, p = R.pessoal, paid = R.pago;
     document.body.classList.toggle('is-paid', paid);
@@ -37,32 +44,31 @@
     var html = '';
 
     html += '<section class="rintro">' +
-      '<p class="rintro__hi">Pronto' + (nome ? ', ' + esc(nome) : '') + '. Este é o seu resultado.</p>' +
+      '<p class="rintro__hi">Pronto' + (nome ? ', ' + esc(nome) : '') + '! Seu resultado:</p>' +
       '<h1>' + esc(a.titulo_perfil) + '</h1>' +
-      (a.resumo_ia ? '<p class="rlead">' + esc(a.resumo_ia) + '</p>' : '') + '</section>';
+      (a.resumo_ia ? '<p class="rlead">' + esc(firstSentence(a.resumo_ia, 220)) + '</p>' : '') + '</section>';
 
     if (quals.length) {
-      html += '<section class="rsec" aria-labelledby="h-q"><div class="rsec__head"><h2 class="rh2" id="h-q">Suas melhores qualidades</h2>' +
-        '<p class="rlead">O que mais chama atenção no seu perfil, segundo as suas respostas.</p></div>' +
-        '<div class="quals"><article class="qual-main"><h3>' + esc(quals[0].nome) + '</h3><p>' + esc(quals[0].descricao) + '</p></article>' +
-        '<ul class="qual-list">' + quals.slice(1).map(function (q) { return '<li><h3>' + esc(q.nome) + '</h3><p>' + esc(q.descricao) + '</p></li>'; }).join('') + '</ul></div></section>';
+      html += '<section class="rsec" aria-labelledby="h-q"><h2 class="rh2" id="h-q">Seus pontos fortes</h2>' +
+        '<ul class="qchips">' + quals.map(function (q, i) {
+          return '<li><details' + (i === 0 ? ' open' : '') + '><summary>' + esc(q.nome) + '</summary><p>' + esc(firstSentence(q.descricao, 200)) + '</p></details></li>';
+        }).join('') + '</ul></section>';
     }
 
     if ((a.compatibilidade || []).length) {
-      html += '<section class="rsec" aria-labelledby="h-c"><div class="rsec__head"><h2 class="rh2" id="h-c">Sua compatibilidade com as vagas</h2>' +
-        '<p class="rlead">Quanto o seu perfil combina com o que essas vagas costumam pedir, e o que fazer para subir.</p></div>' +
+      html += '<section class="rsec" aria-labelledby="h-c"><h2 class="rh2" id="h-c">Onde você mais combina</h2>' +
         '<ul class="compat">' + a.compatibilidade.map(function (c) {
+          var tip = c.dica || c.motivo;
           return '<li class="cmp" style="--v:' + (c.percentual / 100) + '"><h3>' + esc(c.vaga) + '</h3><span class="cmp__pct">' + c.percentual + '%</span>' +
             '<span class="cmp__bar" role="img" aria-label="' + c.percentual + ' por cento"><i></i></span>' +
-            (c.motivo ? '<p class="cmp__why">' + esc(c.motivo) + '</p>' : '') + (c.dica ? '<p class="cmp__tip"><b>Dica:</b> ' + esc(c.dica) + '</p>' : '') + '</li>';
-        }).join('') + '</ul><p class="compat-note">Estimativa feita pela IA a partir das suas respostas. Não é garantia de contratação.</p></section>';
+            (tip ? '<details class="cmp__more"><summary>Como subir</summary><p>' + esc(firstSentence(tip, 200)) + '</p></details>' : '') + '</li>';
+        }).join('') + '</ul><p class="compat-note">Estimativa da IA. Não é garantia de contratação.</p></section>';
     }
 
-    html += '<section class="rsec" aria-labelledby="h-cv"><div class="rsec__head"><h2 class="rh2" id="h-cv">Seus dois currículos</h2>' +
-      '<p class="rlead">' + (paid ? 'Liberados. Baixe em PDF quando quiser.' : 'Esta é a prévia. Para baixar sem marca d’água e com seus contatos, libere abaixo.') + '</p></div>' +
+    html += '<section class="rsec" aria-labelledby="h-cv"><h2 class="rh2" id="h-cv">Seus currículos</h2>' +
       '<div class="tabs" role="tablist" aria-label="Versão do currículo">' +
-        '<button class="tab" role="tab" id="t-simples" aria-controls="cvpanel" aria-selected="' + (version === 'simples') + '" data-v="simples">Profissional simples</button>' +
-        '<button class="tab" role="tab" id="t-foto" aria-controls="cvpanel" aria-selected="' + (version === 'foto') + '" data-v="foto">Personalizado com foto</button></div>' +
+        '<button class="tab" role="tab" id="t-simples" aria-controls="cvpanel" aria-selected="' + (version === 'simples') + '" data-v="simples">Simples</button>' +
+        '<button class="tab" role="tab" id="t-foto" aria-controls="cvpanel" aria-selected="' + (version === 'foto') + '" data-v="foto">Com foto</button></div>' +
       '<div class="cvstage"><div class="cvframe' + (paid ? '' : ' protect') + '" id="cvpanel" role="tabpanel" aria-labelledby="t-' + version + '">' +
         '<div class="cvscale" id="cvscale"></div>' +
         (paid ? '' : '<div class="wm" style="--wm:' + watermark(R.id.slice(0, 8)) + '" aria-hidden="true"><span class="wm__stamp"><img src="/img/logo.svg" alt="">PRÉVIA · VAGA CERTA</span></div>' +
@@ -81,44 +87,66 @@
   }
 
   function sideText(paid) {
-    if (version === 'foto') return '<h3>Personalizado com foto</h3><p>Sua foto numa faixa azul no topo e o texto em uma coluna, que os filtros ATS das empresas também leem. Bom para comércio, atendimento e vagas em que a apresentação conta.</p>' +
-      (paid ? '<a class="vc-btn" href="/curriculo/' + R.id + '/foto.pdf" download>Baixar PDF desta versão</a>' : '<a class="vc-btn" href="#liberar">Liberar meu currículo</a>');
-    return '<h3>Profissional simples</h3><p>Sem foto e em uma coluna. É o formato que os filtros ATS leem melhor e o mais pedido em empresas grandes.</p>' +
-      (paid ? '<a class="vc-btn" href="/curriculo/' + R.id + '/simples.pdf" download>Baixar PDF desta versão</a>' : '<a class="vc-btn" href="#liberar">Liberar meu currículo</a>');
+    var foto = version === 'foto';
+    return '<h3>' + (foto ? 'Com foto' : 'Simples') + '</h3>' +
+      '<p>' + (foto ? 'Foto no topo. Ótimo para comércio e atendimento.' : 'Sem foto. O que os filtros ATS leem melhor.') + '</p>' +
+      (paid ? '<a class="vc-btn" href="/curriculo/' + R.id + '/' + version + '.pdf" download>Baixar PDF</a>'
+        : '<p class="cvside__lock">Prévia com marca d’água. Libere para baixar.</p><a class="vc-btn" href="#liberar">Liberar agora</a>');
+  }
+
+  var BONUS = [
+    ['2 currículos em PDF', 'Simples e com foto, prontos para ATS'],
+    ['Carta de apresentação', 'Escrita pela IA, junto com os currículos'],
+    ['Análise do seu LinkedIn', 'Chega no seu WhatsApp em até 48 h'],
+    ['Close Friends @vagas.de.emprego.dourados', 'Vagas exclusivas por 1 mês'],
+    ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']
+  ];
+
+  function scarcity(pr) {
+    if (!pr.promo) return '';
+    var pct = pr.limite ? Math.min(100, Math.round((pr.vendidos / pr.limite) * 100)) : 0;
+    return '<div class="scarce" role="status">' +
+      '<p class="scarce__left">' + (pr.restam === 1 ? 'Resta <b>1 vaga</b>' : 'Restam <b>' + pr.restam + ' vagas</b>') + ' com desconto</p>' +
+      '<span class="scarce__bar" aria-hidden="true"><i style="--p:' + Math.max(4, pct) + '%"></i></span>' +
+      '<p class="scarce__txt">Só os ' + pr.limite + ' primeiros pagam ' + money(pr.por) + ' com todos os bônus.</p></div>';
   }
 
   function offerBlock() {
     var pr = R.preco;
     return '<section class="offer" id="liberar" aria-labelledby="h-o"><div class="offer__left">' +
-      '<h2 class="rh2" id="h-o">Libere seus dois currículos</h2>' +
-      '<p class="offer__price"><span class="vc-price-old">' + money(pr.de) + '</span><strong>' + money(pr.por) + '</strong><span class="offer__off">80% de desconto</span></p>' +
-      '<p class="rlead">Pagamento único. Você baixa as duas versões em PDF, sem marca d’água e com seus contatos.</p>' +
-      '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Liberar meu currículo</button>') + '</div>' +
-      '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p></div>' +
-      '<div class="offer__box"><h3>Bônus: 1 mês de VIP</h3><ul class="ticks">' +
-        '<li>Close Friends do @vagas.de.emprego.dourados<small>Vagas exclusivas e pouco divulgadas</small></li>' +
-        '<li>Acesso antecipado ao grupo secreto de vagas no WhatsApp<small>Lançamento em 2027</small></li>' +
-        '<li>Análise do seu perfil no LinkedIn<small>Você envia o link depois de liberar</small></li>' +
+      '<h2 class="rh2" id="h-o">Libere tudo agora</h2>' +
+      '<p class="offer__price">' + (pr.promo ? '<span class="vc-price-old">' + money(pr.de) + '</span>' : '') + '<strong>' + money(pr.por) + '</strong>' +
+        (pr.promo ? '<span class="offer__off">-80%</span>' : '') + '</p>' +
+      scarcity(pr) +
+      '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Quero liberar por ' + money(pr.por) + '</button>') + '</div>' +
+      '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +
+      '<p class="vc-note">Pagamento único via Pix. Liberação na hora.</p></div>' +
+      '<div class="offer__box"><h3>Você recebe</h3><ul class="ticks">' +
+        BONUS.map(function (b) { return '<li>' + esc(b[0]) + '<small>' + esc(b[1]) + '</small></li>'; }).join('') +
       '</ul></div></section>';
   }
 
   function unlockedBlock() {
     var v = R.vip || {};
     var ate = R.vipAte ? new Date(R.vipAte).toLocaleDateString('pt-BR') : '';
+    var zap = R.pessoal && R.pessoal.whatsapp ? ' ' + esc(R.pessoal.whatsapp) : '';
     return '<section class="unlocked" id="liberar" aria-labelledby="h-u">' +
-      '<p class="unlocked__ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.3l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Currículos liberados</p>' +
-      '<h2 class="rh2" id="h-u">Baixe e ative seu VIP' + (ate ? ' (válido até ' + ate + ')' : '') + '</h2>' +
-      '<div class="downloads"><a class="vc-btn" href="/curriculo/' + R.id + '/simples.pdf" download>Baixar PDF simples</a>' +
-      '<a class="vc-btn vc-btn--ghost" href="/curriculo/' + R.id + '/foto.pdf" download>Baixar PDF com foto</a></div>' +
-      '<p class="vc-note">No iPhone, o arquivo fica no app Arquivos, na pasta Downloads. No Android, na pasta Downloads.</p>' +
+      '<p class="unlocked__ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.3l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Tudo liberado</p>' +
+      '<h2 class="rh2" id="h-u">Baixe seus arquivos</h2>' +
+      '<div class="downloads"><a class="vc-btn" href="/curriculo/' + R.id + '/simples.pdf" download>Currículo simples</a>' +
+      '<a class="vc-btn" href="/curriculo/' + R.id + '/foto.pdf" download>Currículo com foto</a>' +
+      '<a class="vc-btn vc-btn--ghost" href="/curriculo/' + R.id + '/carta.pdf" download>Carta de apresentação</a></div>' +
+      '<p class="vc-note">iPhone: app Arquivos › Downloads. Android: pasta Downloads.</p>' +
+      '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
+      '<h2 class="rh2 rh2--sm">Ative seu VIP' + (ate ? ' <span>até ' + ate + '</span>' : '') + '</h2>' +
       '<div class="vip">' +
-        '<div class="vipcard"><h3>Close Friends do Instagram</h3><p>Informe seu @ para entrarmos com você no Close Friends do <a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a>.</p>' +
-          (v.instagram ? '<p class="vip-done">Pedido enviado para @' + esc(v.instagram.usuario) + '. A liberação é feita pela equipe.</p>' : '') +
-          '<form data-vip="instagram"><label class="sr-only" for="ig">Seu @ do Instagram</label><input class="vc-input" id="ig" name="instagram" placeholder="@seu.usuario" maxlength="31" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
-        '<div class="vipcard"><h3>Análise do LinkedIn</h3><p>Cole o link do seu perfil. A análise chega pelo contato que você informou.</p>' +
-          (v.linkedin ? '<p class="vip-done">Recebemos seu perfil. Análise em andamento.</p>' : '') +
+        '<div class="vipcard"><h3>LinkedIn</h3><p>Cole o link do seu perfil.</p>' +
+          (v.linkedin ? '<p class="vip-done">Recebido! A análise chega no seu WhatsApp em até 48 h.</p>' : '') +
           '<form data-vip="linkedin"><label class="sr-only" for="li">Link do LinkedIn</label><input class="vc-input" id="li" name="linkedin" placeholder="linkedin.com/in/seu-nome" maxlength="200" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
-        '<div class="vipcard" style="grid-column:1/-1"><h3>Grupo secreto de vagas no WhatsApp</h3><p>Você já está na lista de acesso antecipado. O grupo abre em 2027 e o convite vai para o seu WhatsApp.</p></div>' +
+        '<div class="vipcard"><h3>Close Friends</h3><p>Seu @ para entrar no <a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a>.</p>' +
+          (v.instagram ? '<p class="vip-done">Pedido enviado para @' + esc(v.instagram.usuario) + '.</p>' : '') +
+          '<form data-vip="instagram"><label class="sr-only" for="ig">Seu @ do Instagram</label><input class="vc-input" id="ig" name="instagram" placeholder="@seu.usuario" maxlength="31" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
+        '<div class="vipcard" style="grid-column:1/-1"><h3>Grupo secreto no WhatsApp</h3><p>Você está na lista. O convite chega no seu WhatsApp quando o grupo abrir, em 2027.</p></div>' +
       '</div></section>';
   }
 
@@ -200,9 +228,9 @@
       .then(function (j) {
         if (j.pago) { return load().then(function () { document.getElementById('liberar').scrollIntoView({ block: 'start' }); }); }
         payMsg(j.mensagem || j.erro || 'Não foi possível abrir o pagamento.', true);
-        btn.disabled = false; btn.textContent = 'Liberar meu currículo';
+        btn.disabled = false; btn.textContent = 'Quero liberar por ' + money(R.preco.por);
       })
-      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Liberar meu currículo'; });
+      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Quero liberar por ' + money(R.preco.por); });
   }
 
   /* ------------------------------------------------------------ Pix -- */
@@ -211,7 +239,7 @@
     area.innerHTML = '<form class="cpf-form" id="cpfForm" novalidate>' +
       '<div class="vc-field"><label for="cpf">CPF de quem vai pagar</label>' +
       '<input class="vc-input" id="cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" enterkeyhint="go" required>' +
-      '<p class="vc-hint">O banco exige o CPF para gerar o Pix. Não usamos para mais nada.</p></div>' +
+      '<p class="vc-hint">Exigido pelo banco para o Pix.</p></div>' +
       '<button class="vc-btn vc-btn--lg" type="submit" id="genPix">Gerar Pix de ' + money(R.preco.por) + '</button></form>';
     document.getElementById('cpf').focus();
   }
@@ -245,8 +273,8 @@
       '<div class="pix__head"><span class="pix__dot" aria-hidden="true"></span><strong>Aguardando o pagamento de ' + money(+px.valor || R.preco.por) + '</strong></div>' +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
-        '<ol class="pix__steps"><li>Abra o app do seu banco e escolha <b>Pix copia e cola</b>' + (px.qr ? ' ou aponte a câmera para o QR Code' : '') + '.</li>' +
-        '<li>Cole o código e confira o valor.</li><li>Pague. Esta página libera seus currículos sozinha em alguns segundos.</li></ol>' +
+        '<ol class="pix__steps"><li>Copie o código' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +
+        '<li>No app do banco: <b>Pix copia e cola</b>.</li><li>Pagou? Libera sozinho aqui.</li></ol>' +
       '</div>' +
       '<label class="sr-only" for="pixCode">Código Pix copia e cola</label>' +
       '<textarea class="pix__code" id="pixCode" readonly rows="3">' + esc(px.copiaECola) + '</textarea>' +

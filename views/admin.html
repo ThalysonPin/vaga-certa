@@ -117,6 +117,15 @@
       <label><input type="radio" name="pm" value="asaas"> Asaas (Pix)</label>
     </div>
     <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. Asaas gera um Pix de verdade e libera quando o pagamento é confirmado.</p>
+    <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta de lançamento</h3>
+    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
+      <div class="vc-field" style="max-width:12rem"><label for="promoLimite">Vagas com 80% de desconto</label>
+        <input class="vc-input" id="promoLimite" type="number" min="0" max="100000" step="1"></div>
+      <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
+    </div>
+    <p class="small" id="promoInfo"></p>
+    <p class="small">O contador da página conta só vendas reais (Pix pago no Asaas em produção). Quando acabam as vagas, o preço volta a R$ 69,50. Para abrir um novo lote, aumente o número.</p>
+    <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
   </section>
 
   <section class="panel" aria-labelledby="h-as">

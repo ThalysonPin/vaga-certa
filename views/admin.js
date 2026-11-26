@@ -29,6 +29,9 @@
       warn.textContent = 'A chave salva é de ' + (c.asaasKeyAmbiente === 'producao' ? 'produção' : 'sandbox') + ', mas o ambiente escolhido é ' + (c.asaasEnv === 'producao' ? 'produção' : 'sandbox') + '.';
       var err = c.asaasUltimoErro;
       if (err && !$('asaasMsg').textContent) sayA('Último erro ao gerar Pix (' + dt(err.em) + '): ' + err.msg);
+      var of = c.oferta || {};
+      $('promoLimite').value = of.limite != null ? of.limite : 50;
+      $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + '. ' + (of.promo ? 'Restam ' + of.restam + ' com desconto.' : 'Lote esgotado: preço cheio.');
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
   }
@@ -55,6 +58,13 @@
   });
   document.querySelectorAll('input[name=pm]').forEach(function (r) {
     r.addEventListener('change', function () { api('config', { method: 'POST', body: { paymentMode: r.value } }).then(function () { say('Modo de pagamento: ' + r.value + '.', true); }).catch(function (e) { say(e.message); }); });
+  });
+
+  $('savePromo').addEventListener('click', function () {
+    var m = $('promoMsg');
+    api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value } }).then(loadConfig)
+      .then(function () { m.textContent = 'Oferta salva.'; m.className = 'msg ok'; })
+      .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });
 
   function sayA(t, ok) { var m = $('asaasMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }

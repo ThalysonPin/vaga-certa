@@ -48,6 +48,7 @@ const DEFAULT_CONFIG = {
   asaasEnv: process.env.ASAAS_ENV === 'producao' ? 'producao' : 'sandbox',
   asaasKey: '',
   asaasWebhookToken: '',
+  promoLimite: 50, // oferta de lançamento: só as N primeiras vendas reais pagam o preço com desconto
   siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`
 };
 let config = { ...DEFAULT_CONFIG };
@@ -75,12 +76,36 @@ function maskEmail(s) {
   const m = String(s || '').match(/^(.)([^@]*)@(.)([^.]*)(.*)$/);
   return m ? `${m[1]}•••@${m[3]}•••${m[5]}` : (s ? '•••@•••' : '');
 }
-function publicView(r) {
+/* ------------------------------------------------- oferta de lançamento --
+   Escassez de verdade: conta as vendas reais (Pix pago no Asaas em produção).
+   Enquanto houver vagas no lote, o preço é o promocional; depois, o cheio.
+   O valor fica travado na cobrança Pix gerada, então quem gerou o Pix paga o que viu. */
+let vendasCache = { n: 0, at: 0 };
+const vendaReal = r => !!(r && r.pago && r.pagamento && r.pagamento.modo === 'asaas' && r.cobranca && r.cobranca.ambiente === 'producao');
+async function contarVendas() {
+  if (Date.now() - vendasCache.at < 30000) return vendasCache.n;
+  let n = 0;
+  for (const f of await fsp.readdir(RESULTS)) {
+    if (!f.endsWith('.json')) continue;
+    try { if (vendaReal(JSON.parse(await fsp.readFile(path.join(RESULTS, f), 'utf8')))) n++; } catch (_) { /* ignora */ }
+  }
+  vendasCache = { n, at: Date.now() };
+  return n;
+}
+const recontarVendas = () => { vendasCache.at = 0; };
+async function oferta() {
+  const limite = Math.max(0, Math.floor(Number(config.promoLimite) || 0));
+  const vendidos = await contarVendas();
+  const restam = Math.max(0, limite - vendidos);
+  return { de: PRICE.de, por: restam > 0 ? PRICE.por : PRICE.de, promo: restam > 0, limite, vendidos, restam };
+}
+
+async function publicView(r) {
   const paid = !!r.pago;
   const p = r.pessoal || {};
   return {
     id: r.id, criadoEm: r.criadoEm, pago: paid, vipAte: r.vipAte || null,
-    preco: PRICE, pagamento: config.paymentMode,
+    preco: await oferta(), pagamento: config.paymentMode, carta: paid,
     pix: !paid && r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)
       ? { qr: r.cobranca.qr ? `data:image/png;base64,${r.cobranca.qr}` : '', copiaECola: r.cobranca.copiaECola, expira: r.cobranca.expira, valor: r.cobranca.valor }
       : undefined,
@@ -100,14 +125,35 @@ function liberar(r, info) {
   r.pago = true; r.pagoEm = new Date().toISOString();
   r.vipAte = new Date(Date.now() + 30 * 864e5).toISOString();
   r.pagamento = { ...(r.pagamento || {}), ...info };
+  recontarVendas();
+  // Bônus: a carta de apresentação é gerada logo após o pagamento (o resultado é salvo pelo chamador).
+  setTimeout(() => { prepararCarta(r.id).catch(err => console.error('[carta]', r.id, err.message)); }, 1500);
   return true;
 }
 /* Confere uma cobrança do Asaas contra o resultado antes de liberar. */
 function confere(r, pay) {
   return pay && r.cobranca && pay.id === r.cobranca.id && pay.externalReference === r.id &&
-    Number(pay.value) + 0.001 >= PRICE.por && asaas.PAID.has(pay.status);
+    Number(pay.value) + 0.001 >= Number(r.cobranca.valor || PRICE.por) && asaas.PAID.has(pay.status);
 }
 const lastCheck = new Map();
+
+/* ---------------------------------------------- carta de apresentação -- */
+const cartasEmAndamento = new Map();
+function prepararCarta(id) {
+  if (cartasEmAndamento.has(id)) return cartasEmAndamento.get(id);
+  const job = (async () => {
+    const r = await readResult(id);
+    if (!r || !r.pago) return null;
+    if (r.carta && r.carta.paragrafos && r.carta.paragrafos.length) return r;
+    const carta = await ai.coverLetter(r, effective());
+    const atual = (await readResult(id)) || r; // relê para não sobrescrever o que mudou enquanto a IA escrevia
+    atual.carta = carta;
+    await writeResult(atual);
+    return atual;
+  })().finally(() => cartasEmAndamento.delete(id));
+  cartasEmAndamento.set(id, job);
+  return job;
+}
 
 /* ------------------------------------------------------------ helpers -- */
 const SEC_HEADERS = {
@@ -260,6 +306,18 @@ async function handle(req, res) {
   if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
+  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/carta\.pdf$/))) {
+    let r = await readResult(mm[1]);
+    if (!r) return notFound(res);
+    if (!r.pago) return redirect(res, `/resultado/${r.id}#liberar`);
+    if (!(r.carta && r.carta.paragrafos && r.carta.paragrafos.length)) r = await prepararCarta(r.id);
+    const buf = await PDF.buildCarta(r.pessoal, r.analise.curriculo, r.carta);
+    const name = PDF.fileName(r.pessoal.nome, 'carta');
+    return send(res, 200, buf, {
+      'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Cache-Control': 'private, no-store',
+      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`
+    });
+  }
   if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)\.pdf$/))) {
     const r = await readResult(mm[1]);
     if (!r) return notFound(res);
@@ -296,14 +354,14 @@ async function handle(req, res) {
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)$/))) {
     const r = await readResult(mm[1]);
-    return r ? json(res, 200, publicView(r)) : json(res, 404, { erro: 'Resultado não encontrado.' });
+    return r ? json(res, 200, await publicView(r)) : json(res, 404, { erro: 'Resultado não encontrado.' });
   }
   if (m === 'POST' && (mm = p.match(/^\/api\/checkout\/([A-Za-z0-9_-]+)$/))) {
     const r = await readResult(mm[1]);
     if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
     if (r.pago) return json(res, 200, { pago: true });
     if (config.paymentMode === 'teste') {
-      liberar(r, { modo: 'teste', valor: PRICE.por });
+      liberar(r, { modo: 'teste', valor: (await oferta()).por });
       await writeResult(r);
       return json(res, 200, { pago: true, modo: 'teste' });
     }
@@ -321,7 +379,8 @@ async function handle(req, res) {
     try {
       const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
       const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
-      const c = await asaas.createPixCharge(cfg, { customer, valor: PRICE.por, descricao: 'Vaga Certa: 2 currículos em PDF + 1 mês de VIP', ref: r.id });
+      const of = await oferta();
+      const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e 1 mês de VIP', ref: r.id });
       r.cobranca = { ...c, customer, criadaEm: new Date().toISOString(), ambiente: cfg.env };
       await writeResult(r);
       return json(res, 200, pixOut(r.cobranca));
@@ -367,7 +426,7 @@ async function handle(req, res) {
         liberar(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook', evento: ev.id || '' });
       }
       if (asaas.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
-        r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
+        r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() }; recontarVendas();
       }
       await writeResult(r);
     } catch (err) { console.error('[asaas] webhook', err.message); }
@@ -452,7 +511,8 @@ async function handleAdmin(req, res, p, m) {
       asaasUltimoErro: ultimoErroAsaas,
       asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
       asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
-      defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL
+      defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL,
+      oferta: await oferta()
     });
   }
   if (m === 'POST' && p === '/admin-secret/api/config') {
@@ -470,6 +530,7 @@ async function handleAdmin(req, res, p, m) {
     if (b.clearAsaasKey === true) config.asaasKey = '';
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
+    if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
     await saveConfig();
     return json(res, 200, { ok: true });
   }
