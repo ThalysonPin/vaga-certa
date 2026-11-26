@@ -29,8 +29,9 @@ main { position: relative; z-index: 1; }
 .divider__tag { position: absolute; top: 1.15rem; left: 0; height: 44px; }
 .divider__half {
   position: absolute; top: 0; height: 44px; display: inline-flex; align-items: center;
-  white-space: nowrap; pointer-events: auto;
+  width: max-content; white-space: nowrap; pointer-events: auto;
 }
+.divider__half > * { flex-shrink: 0; }
 .divider__half--antes {
   right: 0; padding: 0 0.95rem 0 1.15rem;
   border-radius: 999px 0 0 999px;
