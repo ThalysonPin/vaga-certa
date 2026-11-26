@@ -114,8 +114,11 @@ const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  // Navegadores ignoram em http (localhost); em produção força sempre https.
+  'Strict-Transport-Security': 'max-age=31536000'
 };
+let ultimoErroAsaas = null; // mostrado no painel para não depender dos logs
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { ...SEC_HEADERS, ...headers });
   res.end(body);
@@ -324,6 +327,7 @@ async function handle(req, res) {
       return json(res, 200, pixOut(r.cobranca));
     } catch (err) {
       console.error('[asaas] checkout', r.id, err.message);
+      ultimoErroAsaas = { msg: String(err.message || err), em: new Date().toISOString() };
       return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
     }
   }
@@ -445,6 +449,7 @@ async function handleAdmin(req, res, p, m) {
       apiKeyMasked: maskKey(e.apiKey), apiKeyFonte: config.apiKey ? 'painel' : (process.env.OPENROUTER_API_KEY ? '.env' : 'nenhuma'),
       asaasEnv: asaasCfg().env, asaasKeyMasked: maskKey(asaasCfg().apiKey),
       asaasKeyFonte: config.asaasKey ? 'painel' : (process.env.ASAAS_API_KEY ? '.env' : 'nenhuma'),
+      asaasUltimoErro: ultimoErroAsaas,
       asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
       asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
       defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL
@@ -469,7 +474,7 @@ async function handleAdmin(req, res, p, m) {
     return json(res, 200, { ok: true });
   }
   if (m === 'POST' && p === '/admin-secret/api/asaas/testar') {
-    try { return json(res, 200, await asaas.testConnection(asaasCfg())); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+    try { const t = await asaas.testConnection(asaasCfg()); ultimoErroAsaas = null; return json(res, 200, t); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
   }
   if (m === 'POST' && p === '/admin-secret/api/testar') {
     const e = effective();

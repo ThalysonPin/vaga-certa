@@ -27,6 +27,8 @@
       var warn = $('asaasWarn');
       warn.hidden = !(c.asaasKeyAmbiente && c.asaasKeyAmbiente !== c.asaasEnv);
       warn.textContent = 'A chave salva é de ' + (c.asaasKeyAmbiente === 'producao' ? 'produção' : 'sandbox') + ', mas o ambiente escolhido é ' + (c.asaasEnv === 'producao' ? 'produção' : 'sandbox') + '.';
+      var err = c.asaasUltimoErro;
+      if (err && !$('asaasMsg').textContent) sayA('Último erro ao gerar Pix (' + dt(err.em) + '): ' + err.msg);
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
   }
@@ -66,7 +68,11 @@
   $('testAsaas').addEventListener('click', function () {
     sayA('Testando…', true);
     saveAsaas().then(function () { return api('asaas/testar', { method: 'POST' }); })
-      .then(function (r) { sayA('Conectado ao Asaas (' + (r.ambiente === 'producao' ? 'produção' : 'sandbox') + ') em ' + r.ms + ' ms.', true); })
+      .then(function (r) {
+        var amb = r.ambiente === 'producao' ? 'produção' : 'sandbox';
+        if (r.chavesPix === 0) return sayA('Conectado ao Asaas (' + amb + '), mas a conta não tem chave Pix ativa. Cadastre uma em Pix → Minhas chaves no Asaas, senão o Pix não é gerado.');
+        sayA('Conectado ao Asaas (' + amb + ') em ' + r.ms + ' ms' + (r.chavesPix ? '. Chave Pix ativa: ok.' : '.'), true);
+      })
       .catch(function (e) { sayA('Falhou: ' + e.message); });
   });
   $('clearAsaas').addEventListener('click', function () {
