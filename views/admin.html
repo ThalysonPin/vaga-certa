@@ -128,16 +128,28 @@
       <label><input type="radio" name="pm" value="asaas"> Asaas (Pix)</label>
     </div>
     <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. Asaas gera um Pix de verdade e libera quando o pagamento é confirmado.</p>
+    <h3 style="margin:0.6rem 0 0;font-size:1rem">Preço do currículo</h3>
+    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
+      <div class="vc-field" style="max-width:11rem"><label for="precoPor">Valor (R$)</label>
+        <input class="vc-input" id="precoPor" type="number" min="5" max="10000" step="0.01" inputmode="decimal"></div>
+      <div class="vc-field" style="max-width:13rem"><label for="precoDe">Preço de comparação (R$)</label>
+        <input class="vc-input" id="precoDe" type="number" min="5" max="10000" step="0.01" inputmode="decimal"></div>
+      <div class="vc-field" style="max-width:9rem"><label for="precoPct">Desconto (%)</label>
+        <input class="vc-input" id="precoPct" type="number" min="0" max="95" step="1" inputmode="numeric"></div>
+      <button class="vc-btn vc-btn--sm" id="savePreco" type="button">Salvar preço</button>
+    </div>
+    <p class="small">Os três campos andam juntos: mudar o valor ou o preço de comparação recalcula o desconto; mudar o desconto recalcula o valor a partir do preço de comparação. O preço de comparação aparece riscado na oferta. Mínimo de R$ 5,00 (exigência do Asaas). Quem já gerou um Pix paga o valor daquele Pix.</p>
+    <p class="msg" id="precoMsg" role="status" aria-live="polite"></p>
     <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta de lançamento</h3>
     <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
-      <div class="vc-field" style="max-width:15rem"><label for="promoLimite">Vagas com 80% de desconto</label>
+      <div class="vc-field" style="max-width:15rem"><label for="promoLimite">Vagas com desconto</label>
         <input class="vc-input" id="promoLimite" type="number" min="0" max="100000" step="1"></div>
-      <div class="vc-field" style="max-width:14rem"><label for="vendasExternas">Vendas fora do site</label>
-        <input class="vc-input" id="vendasExternas" type="number" min="0" max="100000" step="1"></div>
+      <div class="vc-field" style="max-width:14rem"><label for="vendidas">Vendidas</label>
+        <input class="vc-input" id="vendidas" type="number" min="0" max="100000" step="1"></div>
       <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
     </div>
     <p class="small" id="promoInfo"></p>
-    <p class="small">O contador soma as vendas pagas pelo site (Pix no Asaas em produção, contadas sozinhas) com as vendas fora do site que você informar aqui (WhatsApp, Pix direto, dinheiro). Informe o total acumulado, não só as de hoje. Quando acabam as vagas, o preço volta a R$ 64,50. Para abrir um novo lote, aumente o número de vagas.</p>
+    <p class="small">O contador é manual: o site não soma as vendas sozinho. Atualize "Vendidas" com o total acumulado (site, WhatsApp, Pix direto, dinheiro). A página mostra "Restam N vagas" com base nesse número. Quando as vagas acabam, o preço volta ao preço de comparação. Para abrir um novo lote, aumente o número de vagas.</p>
     <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
   </section>
 

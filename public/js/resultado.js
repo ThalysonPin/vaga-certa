@@ -117,7 +117,7 @@
     return '<section class="offer" id="liberar" aria-labelledby="h-o"><div class="offer__left">' +
       '<h2 class="rh2" id="h-o">Libere tudo agora</h2>' +
       '<p class="offer__price">' + (pr.promo ? '<span class="vc-price-old">' + money(pr.de) + '</span>' : '') + '<strong>' + money(pr.por) + '</strong>' +
-        (pr.promo ? '<span class="offer__off">-80%</span>' : '') + '</p>' +
+        (pr.promo && pr.desconto ? '<span class="offer__off">-' + pr.desconto + '%</span>' : '') + '</p>' +
       scarcity(pr) +
       '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Quero liberar por ' + money(pr.por) + '</button>') + '</div>' +
       '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +

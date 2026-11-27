@@ -25,7 +25,6 @@ const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.jo
 const RESULTS = path.join(DATA, 'results');
 const CONFIG_FILE = path.join(DATA, 'config.json');
 const EBOOKS = path.join(DATA, 'ebooks');
-const PRICE = { de: 64.5, por: 12.9 }; // 80% de desconto
 fs.mkdirSync(RESULTS, { recursive: true });
 fs.mkdirSync(EBOOKS, { recursive: true });
 
@@ -50,17 +49,35 @@ const DEFAULT_CONFIG = {
   asaasEnv: process.env.ASAAS_ENV === 'producao' ? 'producao' : 'sandbox',
   asaasKey: '',
   asaasWebhookToken: '',
-  promoLimite: 50, // oferta de lançamento: só as N primeiras vendas reais pagam o preço com desconto
-  vendasExternas: 0, // vendas feitas fora do site (informadas no painel), somadas ao contador
+  // Preço do produto principal (editável no painel). "de" é o preço de comparação, riscado na oferta.
+  preco: { por: 12.9, de: 64.5 },
+  promoLimite: 50, // oferta de lançamento: só as N primeiras vendas pagam o preço com desconto
+  vendidas: 0, // vendas da oferta de lançamento, informadas à mão no painel
   // Upsell oferecido depois da compra: até 3 e-books em PDF enviados pelo painel.
   upsell: { ativo: false, titulo: 'Kit com 3 e-books para conseguir sua vaga', descricao: 'Guias práticos para usar junto com o seu currículo.', preco: 19.9, precoDe: 0, ebooks: [{}, {}, {}] },
   siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`
 };
 let config = { ...DEFAULT_CONFIG };
-try { config = { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) }; } catch (_) { /* primeira vez */ }
+let salvo = null;
+try { salvo = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); config = { ...DEFAULT_CONFIG, ...salvo }; } catch (_) { /* primeira vez */ }
 if (config.paymentMode === 'gateway') config.paymentMode = 'asaas';
 config.upsell = { ...DEFAULT_CONFIG.upsell, ...(config.upsell || {}) };
 config.upsell.ebooks = [0, 1, 2].map(i => (config.upsell.ebooks || [])[i] || {});
+config.preco = { ...DEFAULT_CONFIG.preco, ...(config.preco || {}) };
+// Antes o contador somava sozinho as vendas pagas no Asaas + as de fora do site.
+// Agora é só manual: na primeira vez, o total que já existia vira o ponto de partida.
+if (salvo && salvo.vendidas == null) {
+  let site = 0;
+  try {
+    for (const f of fs.readdirSync(RESULTS)) {
+      if (!f.endsWith('.json')) continue;
+      try { const r = JSON.parse(fs.readFileSync(path.join(RESULTS, f), 'utf8')); if (r.pago && r.pagamento && r.pagamento.modo === 'asaas' && r.cobranca && r.cobranca.ambiente === 'producao') site++; } catch (_) { /* ignora */ }
+    }
+  } catch (_) { /* sem resultados ainda */ }
+  config.vendidas = site + Math.max(0, Math.floor(Number(config.vendasExternas) || 0));
+  delete config.vendasExternas;
+  try { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); } catch (_) { /* grava no próximo save */ }
+}
 const effective = () => ({ ...config, apiKey: config.apiKey || process.env.OPENROUTER_API_KEY || '' });
 const asaasCfg = () => ({
   env: config.asaasEnv === 'producao' ? 'producao' : 'sandbox',
@@ -84,29 +101,17 @@ function maskEmail(s) {
   return m ? `${m[1]}•••@${m[3]}•••${m[5]}` : (s ? '•••@•••' : '');
 }
 /* ------------------------------------------------- oferta de lançamento --
-   Escassez de verdade: conta as vendas reais (Pix pago no Asaas em produção).
-   Enquanto houver vagas no lote, o preço é o promocional; depois, o cheio.
-   O valor fica travado na cobrança Pix gerada, então quem gerou o Pix paga o que viu. */
-let vendasCache = { n: 0, at: 0 };
-const vendaReal = r => !!(r && r.pago && r.pagamento && r.pagamento.modo === 'asaas' && r.cobranca && r.cobranca.ambiente === 'producao');
-async function contarVendas() {
-  if (Date.now() - vendasCache.at < 30000) return vendasCache.n;
-  let n = 0;
-  for (const f of await fsp.readdir(RESULTS)) {
-    if (!f.endsWith('.json')) continue;
-    try { if (vendaReal(JSON.parse(await fsp.readFile(path.join(RESULTS, f), 'utf8')))) n++; } catch (_) { /* ignora */ }
-  }
-  vendasCache = { n, at: Date.now() };
-  return n;
-}
-const recontarVendas = () => { vendasCache.at = 0; };
-async function oferta() {
+   O contador de vendas é manual (painel). Enquanto houver vagas no lote, vale o
+   preço com desconto; depois, o preço de comparação (cheio). O valor fica travado
+   na cobrança Pix gerada, então quem gerou o Pix paga o que viu. */
+const descontoPct = (por, de) => de > por && por > 0 ? Math.round((1 - por / de) * 100) : 0;
+function oferta() {
+  const por = Number(config.preco.por), de = Math.max(Number(config.preco.de) || 0, por);
   const limite = Math.max(0, Math.floor(Number(config.promoLimite) || 0));
-  const site = await contarVendas();
-  const externas = Math.max(0, Math.floor(Number(config.vendasExternas) || 0));
-  const vendidos = site + externas;
+  const vendidos = Math.max(0, Math.floor(Number(config.vendidas) || 0));
   const restam = Math.max(0, limite - vendidos);
-  return { de: PRICE.de, por: restam > 0 ? PRICE.por : PRICE.de, promo: restam > 0, limite, vendidos, restam, site, externas };
+  const promo = restam > 0 && de > por;
+  return { de, por: promo ? por : de, desconto: promo ? descontoPct(por, de) : 0, promo, limite, vendidos, restam };
 }
 
 function upsellView(r) {
@@ -123,7 +128,7 @@ async function publicView(r) {
   const p = r.pessoal || {};
   return {
     id: r.id, criadoEm: r.criadoEm, pago: paid, vipAte: r.vipAte || null,
-    preco: (({ site, externas, ...o }) => o)(await oferta()), pagamento: config.paymentMode, carta: paid,
+    preco: oferta(), pagamento: config.paymentMode, carta: paid,
     pix: !paid && r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)
       ? { qr: r.cobranca.qr ? `data:image/png;base64,${r.cobranca.qr}` : '', copiaECola: r.cobranca.copiaECola, expira: r.cobranca.expira, valor: r.cobranca.valor }
       : undefined,
@@ -144,7 +149,6 @@ function liberar(r, info) {
   r.pago = true; r.pagoEm = new Date().toISOString();
   r.vipAte = new Date(Date.now() + 30 * 864e5).toISOString();
   r.pagamento = { ...(r.pagamento || {}), ...info };
-  recontarVendas();
   // Bônus: a carta de apresentação é gerada logo após o pagamento (o resultado é salvo pelo chamador).
   setTimeout(() => { prepararCarta(r.id).catch(err => console.error('[carta]', r.id, err.message)); }, 1500);
   return true;
@@ -152,7 +156,7 @@ function liberar(r, info) {
 /* Confere uma cobrança do Asaas contra o resultado antes de liberar. */
 function confere(r, pay) {
   return pay && r.cobranca && pay.id === r.cobranca.id && pay.externalReference === r.id &&
-    Number(pay.value) + 0.001 >= Number(r.cobranca.valor || PRICE.por) && asaas.PAID.has(pay.status);
+    Number(pay.value) + 0.001 >= Number(r.cobranca.valor || oferta().por) && asaas.PAID.has(pay.status);
 }
 const lastCheck = new Map();
 
@@ -442,7 +446,7 @@ async function handle(req, res) {
     if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
     if (r.pago) return json(res, 200, { pago: true });
     if (config.paymentMode === 'teste') {
-      liberar(r, { modo: 'teste', valor: (await oferta()).por });
+      liberar(r, { modo: 'teste', valor: oferta().por });
       await writeResult(r);
       return json(res, 200, { pago: true, modo: 'teste' });
     }
@@ -460,7 +464,7 @@ async function handle(req, res) {
     try {
       const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
       const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
-      const of = await oferta();
+      const of = oferta();
       const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e 1 mês de VIP', ref: r.id });
       r.cobranca = { ...c, customer, criadaEm: new Date().toISOString(), ambiente: cfg.env };
       await writeResult(r);
@@ -521,7 +525,7 @@ async function handle(req, res) {
         liberar(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook', evento: ev.id || '' });
       }
       if (asaas.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
-        r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() }; recontarVendas();
+        r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
       }
       await writeResult(r);
     } catch (err) { console.error('[asaas] webhook', err.message); }
@@ -661,7 +665,8 @@ async function handleAdmin(req, res, p, m) {
       asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
       asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
       defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL,
-      oferta: await oferta(),
+      oferta: oferta(),
+      preco: config.preco,
       upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
       upsellNoAr: !!upsellOferta(),
       upsellImagem: capaUrl()
@@ -683,7 +688,14 @@ async function handleAdmin(req, res, p, m) {
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
     if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
-    if (b.vendasExternas != null && isFinite(+b.vendasExternas)) config.vendasExternas = Math.max(0, Math.min(100000, Math.round(+b.vendasExternas)));
+    if (b.vendidas != null && isFinite(+b.vendidas)) config.vendidas = Math.max(0, Math.min(100000, Math.round(+b.vendidas)));
+    if (b.preco && typeof b.preco === 'object') {
+      const por = Math.round(+b.preco.por * 100) / 100, de = Math.round(+b.preco.de * 100) / 100;
+      // O Asaas não aceita cobrança abaixo de R$ 5,00.
+      if (!(por >= 5 && por <= 10000)) return json(res, 400, { erro: 'O valor precisa ficar entre R$ 5,00 e R$ 10.000,00 (o Asaas não cobra menos de R$ 5,00).' });
+      if (!(de >= por && de <= 10000)) return json(res, 400, { erro: 'O preço de comparação precisa ser igual ou maior que o valor.' });
+      config.preco = { por, de };
+    }
     if (b.upsell && typeof b.upsell === 'object') {
       const u = b.upsell, cur = config.upsell;
       if (typeof u.ativo === 'boolean') cur.ativo = u.ativo;
@@ -793,7 +805,7 @@ async function handleAdmin(req, res, p, m) {
     if (!r) return json(res, 404, { erro: 'Não encontrado' });
     const b = await readJSON(req);
     r.pago = !!b.pago;
-    if (r.pago) { r.pagoEm = r.pagoEm || new Date().toISOString(); r.vipAte = r.vipAte || new Date(Date.now() + 30 * 864e5).toISOString(); r.pagamento = r.pagamento || { modo: 'manual', valor: PRICE.por }; }
+    if (r.pago) { r.pagoEm = r.pagoEm || new Date().toISOString(); r.vipAte = r.vipAte || new Date(Date.now() + 30 * 864e5).toISOString(); r.pagamento = r.pagamento || { modo: 'manual', valor: oferta().por }; }
     await writeResult(r);
     return json(res, 200, { ok: true, pago: r.pago });
   }

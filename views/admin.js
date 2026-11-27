@@ -31,8 +31,12 @@
       if (err && !$('asaasMsg').textContent) sayA('Último erro ao gerar Pix (' + dt(err.em) + '): ' + err.msg);
       var of = c.oferta || {};
       $('promoLimite').value = of.limite != null ? of.limite : 50;
-      $('vendasExternas').value = of.externas || 0;
-      $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + ' (' + (of.site || 0) + ' pelo site + ' + (of.externas || 0) + ' fora do site). ' + (of.promo ? 'Restam ' + of.restam + ' com desconto.' : 'Lote esgotado: preço cheio.');
+      $('vendidas').value = of.vendidos || 0;
+      $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + '. ' + (of.promo ? 'Restam ' + of.restam + ' com desconto. A página cobra ' + brl(of.por) + '.' : 'Lote esgotado (ou sem desconto): a página cobra ' + brl(of.por) + '.');
+      var pr = c.preco || {};
+      $('precoPor').value = pr.por != null ? Number(pr.por).toFixed(2) : '';
+      $('precoDe').value = pr.de != null ? Number(pr.de).toFixed(2) : '';
+      calcPct();
       renderUpsell(c.upsell || {}, c.upsellNoAr);
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
@@ -62,9 +66,29 @@
     r.addEventListener('change', function () { api('config', { method: 'POST', body: { paymentMode: r.value } }).then(function () { say('Modo de pagamento: ' + r.value + '.', true); }).catch(function (e) { say(e.message); }); });
   });
 
+  /* ------------------------------------------------------------- preço -- */
+  function brl(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+  function num(id) { var v = parseFloat($(id).value); return isFinite(v) ? v : NaN; }
+  function calcPct() {
+    var por = num('precoPor'), de = num('precoDe');
+    $('precoPct').value = por > 0 && de > por ? Math.round((1 - por / de) * 100) : (por > 0 && de > 0 ? 0 : '');
+  }
+  $('precoPor').addEventListener('input', calcPct);
+  $('precoDe').addEventListener('input', calcPct);
+  $('precoPct').addEventListener('input', function () {
+    var de = num('precoDe'), pct = num('precoPct');
+    if (de > 0 && pct >= 0 && pct < 100) $('precoPor').value = (Math.round(de * (1 - pct / 100) * 100) / 100).toFixed(2);
+  });
+  $('savePreco').addEventListener('click', function () {
+    var m = $('precoMsg');
+    api('config', { method: 'POST', body: { preco: { por: num('precoPor'), de: num('precoDe') } } }).then(loadConfig)
+      .then(function () { m.textContent = 'Preço salvo: ' + brl(num('precoPor')) + ' (de ' + brl(num('precoDe')) + ', ' + ($('precoPct').value || 0) + '% de desconto).'; m.className = 'msg ok'; })
+      .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
+  });
+
   $('savePromo').addEventListener('click', function () {
     var m = $('promoMsg');
-    api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value, vendasExternas: $('vendasExternas').value || 0 } }).then(loadConfig)
+    api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value, vendidas: $('vendidas').value || 0 } }).then(loadConfig)
       .then(function () { m.textContent = 'Oferta salva.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });
