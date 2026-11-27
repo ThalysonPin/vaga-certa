@@ -160,11 +160,23 @@ const lastCheck = new Map();
    Oferecido só depois da compra principal. Cobrança Pix própria, com
    externalReference "<id>.up" para o webhook saber que é o upsell. */
 const ebookFile = n => path.join(EBOOKS, `ebook-${n}.pdf`);
+/* Arte da oferta: uma imagem só, enviada pelo painel (já reduzida no navegador). */
+const IMG_TIPOS = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const capaFile = ext => path.join(EBOOKS, `capa.${ext}`);
+function tipoImagem(b) {
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'jpg';
+  if (b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))) return 'png';
+  if (b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  return null;
+}
+const capaPronta = () => { const im = config.upsell.imagem; return im && IMG_TIPOS[im.ext] && fs.existsSync(capaFile(im.ext)) ? im : null; };
+const capaUrl = () => { const im = capaPronta(); return im ? `/upsell/arte.${im.ext}?v=${im.v}` : null; };
 const ebooksProntos = () => config.upsell.ebooks.map((e, i) => ({ n: i + 1, titulo: e.titulo || `E-book ${i + 1}`, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })).filter(e => e.ok);
 function upsellOferta() {
   const u = config.upsell, livros = ebooksProntos();
   if (!u.ativo || !livros.length || !(Number(u.preco) > 0)) return null;
-  return { titulo: u.titulo, descricao: u.descricao, preco: Number(u.preco), precoDe: Number(u.precoDe) || 0, ebooks: livros.map(e => ({ n: e.n, titulo: e.titulo })) };
+  const im = capaPronta();
+  return { titulo: u.titulo, descricao: u.descricao, preco: Number(u.preco), precoDe: Number(u.precoDe) || 0, imagem: im ? { url: capaUrl(), largura: im.largura, altura: im.altura } : null, ebooks: livros.map(e => ({ n: e.n, titulo: e.titulo })) };
 }
 function liberarUpsell(r, info) {
   r.upsell = r.upsell || {};
@@ -367,6 +379,13 @@ async function handle(req, res) {
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'private, no-store',
       'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}` });
     return fs.createReadStream(ebookFile(n)).pipe(res);
+  }
+  if (m === 'GET' && (mm = p.match(/^\/upsell\/arte\.(jpg|png|webp)$/))) {
+    const im = capaPronta();
+    if (!im || im.ext !== mm[1]) return notFound(res);
+    const st = await fsp.stat(capaFile(im.ext));
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': IMG_TIPOS[im.ext], 'Content-Length': st.size, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    return fs.createReadStream(capaFile(im.ext)).pipe(res);
   }
   if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/carta\.pdf$/))) {
     let r = await readResult(mm[1]);
@@ -644,7 +663,8 @@ async function handleAdmin(req, res, p, m) {
       defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL,
       oferta: await oferta(),
       upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
-      upsellNoAr: !!upsellOferta()
+      upsellNoAr: !!upsellOferta(),
+      upsellImagem: capaUrl()
     });
   }
   if (m === 'POST' && p === '/admin-secret/api/config') {
@@ -709,6 +729,30 @@ async function handleAdmin(req, res, p, m) {
     config.upsell.ebooks[n - 1] = { titulo: config.upsell.ebooks[n - 1].titulo || '' };
     await saveConfig();
     return json(res, 200, { ok: true });
+  }
+  if (p === '/admin-secret/api/upsell/imagem') {
+    if (m === 'POST') {
+      const buf = await readRaw(req, 1.6 * 1024 * 1024);
+      const ext = tipoImagem(buf);
+      if (!ext) return json(res, 400, { erro: 'Envie uma imagem JPG, PNG ou WebP.' });
+      const q = new URL(req.url, 'http://x').searchParams;
+      const antiga = config.upsell.imagem;
+      await fsp.writeFile(capaFile(ext) + '.part', buf);
+      await fsp.rename(capaFile(ext) + '.part', capaFile(ext));
+      if (antiga && antiga.ext && antiga.ext !== ext) await fsp.rm(capaFile(antiga.ext), { force: true });
+      config.upsell.imagem = { ext, v: Date.now().toString(36), tamanho: buf.length,
+        largura: Math.max(0, Math.min(10000, Math.round(+q.get('w') || 0))), altura: Math.max(0, Math.min(10000, Math.round(+q.get('h') || 0))),
+        nome: String(q.get('nome') || '').slice(0, 160), enviadoEm: new Date().toISOString() };
+      await saveConfig();
+      return json(res, 200, { ok: true, url: capaUrl() });
+    }
+    if (m === 'DELETE') {
+      const im = config.upsell.imagem;
+      if (im && im.ext) await fsp.rm(capaFile(im.ext), { force: true });
+      delete config.upsell.imagem;
+      await saveConfig();
+      return json(res, 200, { ok: true });
+    }
   }
   if (m === 'POST' && p === '/admin-secret/api/asaas/testar') {
     try { const t = await asaas.testConnection(asaasCfg()); ultimoErroAsaas = null; return json(res, 200, t); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }

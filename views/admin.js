@@ -79,6 +79,11 @@
     var prontos = (u.ebooks || []).filter(function (e) { return e.ok; }).length;
     st.textContent = noAr ? 'No ar' : (!u.ativo ? 'Desligado' : (!prontos ? 'Falta enviar os PDFs' : 'Falta o preço'));
     st.className = 'tag ' + (noAr ? 'tag--pago' : 'tag--off');
+    var im = u.imagem, url = defaults.upsellImagem;
+    $('upImgPrev').innerHTML = url ? '<img src="' + esc(url) + '" alt="Arte da oferta">' : '<span class="small">Sem imagem</span>';
+    $('upImgInfo').textContent = url ? 'Enviada: ' + (im.nome || 'imagem') + ' (' + (im.largura && im.altura ? im.largura + ' × ' + im.altura + ', ' : '') + kb(im.tamanho || 0) + ').' : 'Aparece no topo da oferta. Use uma imagem horizontal, como 1200 × 675 (16:9). JPG, PNG ou WebP.';
+    $('upImgBtn').textContent = url ? 'Trocar imagem' : 'Enviar imagem';
+    $('upImgDel').hidden = !url;
     $('ebooks').innerHTML = (u.ebooks || []).map(function (e, i) {
       var n = i + 1;
       return '<div class="ebook"><span class="ebook__n">' + n + '</span>' +
@@ -109,6 +114,42 @@
     }
     next().catch(function (e) { bar.hidden = true; sayU('Falhou: ' + e.message); });
   }
+  /* A imagem é reduzida no navegador (máx. 1600 px) para caber no limite de 2 MB do servidor. */
+  function prepararImagem(file) {
+    return new Promise(function (ok, falha) {
+      var img = new Image(), src = URL.createObjectURL(file);
+      img.onload = function () {
+        URL.revokeObjectURL(src);
+        var MAX = 1600, s = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+        var w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+        if (s === 1 && file.size <= 1.4 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) return ok({ blob: file, w: w, h: h });
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        var tenta = function (tipo, q, depois) {
+          c.toBlob(function (b) { if (b && b.type === tipo && b.size <= 1.5 * 1024 * 1024) ok({ blob: b, w: w, h: h }); else depois(); }, tipo, q);
+        };
+        tenta('image/webp', 0.86, function () { tenta('image/jpeg', 0.85, function () { tenta('image/jpeg', 0.7, function () { falha(new Error('A imagem ficou grande demais. Tente uma menor.')); }); }); });
+      };
+      img.onerror = function () { URL.revokeObjectURL(src); falha(new Error('Não consegui abrir essa imagem. Use JPG, PNG ou WebP.')); };
+      img.src = src;
+    });
+  }
+  $('upImg').addEventListener('change', function (ev) {
+    var file = ev.target.files[0]; ev.target.value = '';
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { sayU('Envie uma imagem JPG, PNG ou WebP.'); return; }
+    sayU('Enviando a imagem…', true);
+    prepararImagem(file).then(function (r) {
+      return fetch('/admin-secret/api/upsell/imagem?w=' + r.w + '&h=' + r.h + '&nome=' + encodeURIComponent(file.name), {
+        method: 'POST', headers: { 'X-VC-Admin': '1', 'Content-Type': 'application/octet-stream' }, body: r.blob, credentials: 'same-origin'
+      }).then(function (res) { return res.json().then(function (j) { if (!res.ok) throw new Error(j.erro || ('Erro ' + res.status)); return j; }); });
+    }).then(loadConfig).then(function () { sayU('Imagem enviada. Ela já aparece na oferta.', true); })
+      .catch(function (e) { sayU('Falhou: ' + e.message); });
+  });
+  $('upImgDel').addEventListener('click', function () {
+    if (!confirm('Remover a arte da oferta?')) return;
+    api('upsell/imagem', { method: 'DELETE' }).then(loadConfig).then(function () { sayU('Imagem removida.', true); }).catch(function (e) { sayU(e.message); });
+  });
   $('ebooks').addEventListener('change', function (ev) {
     var n = ev.target.dataset.up; if (n && ev.target.files[0]) uploadEbook(n, ev.target.files[0]);
   });

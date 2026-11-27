@@ -108,6 +108,7 @@ body.vc-result { background: var(--sc-surface); }
 .downloads { display: flex; gap: 0.8rem; flex-wrap: wrap; }
 .upsell { display: grid; gap: var(--sc-4); padding: clamp(1.25rem, 3vw, 1.75rem); border-radius: 22px; background: var(--vc-navy); color: #fff; }
 .upsell h3 { margin: 0; font-family: var(--sc-font-display); font-weight: 600; font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.7rem); letter-spacing: -0.02em; line-height: 1.15; }
+.upsell__img { display: block; width: 100%; height: auto; max-height: 26rem; object-fit: cover; border-radius: 14px; background: rgb(255 255 255 / 0.08); }
 .upsell__tag { margin: 0; justify-self: start; padding: 0.3rem 0.75rem; border-radius: 999px; background: #FFB547; color: #3B2500; font-weight: 600; font-size: 0.82rem; }
 .upsell__desc { margin: 0; color: #CFDAF5; }
 .upsell .ticks li { color: #fff; }

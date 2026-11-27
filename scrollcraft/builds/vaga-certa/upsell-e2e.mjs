@@ -36,6 +36,20 @@ await admin.fill('#ebT1', 'Guia da entrevista de emprego'); await admin.fill('#e
 await admin.check('#upAtivo'); await admin.fill('#upPreco', '9.90'); await admin.fill('#upPrecoDe', '47');
 await admin.click('#saveUp'); await admin.waitForTimeout(600);
 ok((await admin.textContent('#upStatus')).includes('No ar'), 'upsell no ar depois de salvar');
+
+// Arte da oferta: imagem grande (3000 px, ~5 MB em PNG) é reduzida no navegador e enviada
+const png = await admin.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 1688; const g = c.getContext('2d'); const d = g.createImageData(3000, 1688); for (let i = 0; i < d.data.length; i++) d.data[i] = (i % 4 === 3) ? 255 : (Math.random() * 255) | 0; g.putImageData(d, 0, 0); g.fillStyle = '#1D3B8B'; g.fillRect(200, 200, 2600, 1288); return c.toDataURL('image/png').split(',')[1]; });
+fs.writeFileSync('lab/upsell/arte-grande.png', Buffer.from(png, 'base64'));
+ok(fs.statSync('lab/upsell/arte-grande.png').size > 2 * 1024 * 1024, 'imagem de teste maior que o limite do servidor (' + Math.round(fs.statSync('lab/upsell/arte-grande.png').size / 1048576) + ' MB)');
+await admin.setInputFiles('#upImg', 'lab/upsell/arte-grande.png');
+await admin.waitForFunction(() => /Imagem enviada/.test(document.getElementById('upMsg').textContent) || /Falhou/.test(document.getElementById('upMsg').textContent), null, { timeout: 20000 });
+ok(/Imagem enviada/.test(await admin.textContent('#upMsg')), 'arte enviada pelo painel: ' + await admin.textContent('#upMsg'));
+ok(await admin.locator('#upImgPrev img').evaluate(i => i.complete && i.naturalWidth === 1600), 'prévia no painel, reduzida a 1600 px');
+ok(/1600 × 900/.test(await admin.textContent('#upImgInfo')) && !(await admin.locator('#upImgDel').isHidden()), 'painel mostra o tamanho e o botão Remover');
+const naoImg = await admin.evaluate(() => fetch('/admin-secret/api/upsell/imagem', { method: 'POST', headers: { 'X-VC-Admin': '1' }, body: '<svg onload=alert(1)>' }).then(r => r.status));
+ok(naoImg === 400, 'servidor recusa arquivo que não é JPG/PNG/WebP (SVG)');
+const semLogin = await fetch(`${BASE}/admin-secret/api/upsell/imagem`, { method: 'POST', headers: { 'X-VC-Admin': '1' }, body: 'x' });
+ok(semLogin.status === 401 || semLogin.status === 403, 'upload sem login é bloqueado (' + semLogin.status + ')');
 await admin.screenshot({ path: 'lab/upsell/admin.png', fullPage: true });
 
 // Pagamento via Asaas simulado
@@ -65,6 +79,11 @@ await page.waitForSelector('.unlocked', { timeout: 20000 });
 await page.waitForSelector('#upBuy');
 ok(/Quero os e-books por R\$\s12,90|9,90/.test(await page.textContent('#upBuy')), 'oferta aparece depois da compra: ' + await page.textContent('#upBuy'));
 ok((await page.locator('.upsell .ticks li').count()) === 2, 'lista mostra só os e-books com PDF enviado (2)');
+await page.waitForFunction(() => { const i = document.querySelector('.upsell__img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 });
+const arte = await page.locator('.upsell__img').evaluate(i => ({ src: i.getAttribute('src'), w: i.getBoundingClientRect().width, card: i.closest('.upsell').getBoundingClientRect().width }));
+ok(/^\/upsell\/arte\.(webp|jpg|png)\?v=/.test(arte.src) && arte.w > 200 && arte.w <= arte.card, 'arte aparece no topo da oferta, dentro do card (' + Math.round(arte.w) + ' px)');
+const ra = await fetch(BASE + arte.src);
+ok(ra.status === 200 && /^image\//.test(ra.headers.get('content-type')) && /immutable/.test(ra.headers.get('cache-control')), 'arte servida como ' + ra.headers.get('content-type') + ' com cache longo');
 await page.locator('.upsell').screenshot({ path: 'lab/upsell/oferta.png' });
 const dlAntes = await fetch(`${BASE}/ebook/${id}/1.pdf`, { redirect: 'manual' });
 ok(dlAntes.status === 303, 'download do e-book bloqueado antes de comprar');
@@ -96,5 +115,12 @@ ok((await fetch(`${BASE}/ebook/${id2}/1.pdf`, { redirect: 'manual' })).status ==
 ok(!errs.length, 'sem erros de JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await admin.reload(); await admin.waitForSelector('#rows tr td'); await admin.waitForTimeout(300);
 ok((await admin.locator('#rows .tag--pago:has-text("E-books")').count()) >= 1, 'lista do painel marca quem comprou os e-books');
+admin.on('dialog', d => d.accept());
+const arteUrl = await admin.locator('#upImgPrev img').getAttribute('src');
+await admin.click('#upImgDel'); await admin.waitForFunction(() => /Imagem removida/.test(document.getElementById('upMsg').textContent));
+ok((await fetch(BASE + arteUrl)).status === 404 && await admin.locator('#upImgPrev img').count() === 0, 'remover a arte tira a imagem do ar');
+const id3 = await novo(); const r3 = rec(id3); r3.pago = true; fs.writeFileSync(`${process.env.DATA_DIR}/results/${id3}.json`, JSON.stringify(r3));
+const v3 = await (await fetch(`${BASE}/api/resultado/${id3}`)).json();
+ok(v3.upsell && v3.upsell.oferta && v3.upsell.oferta.imagem === null, 'oferta continua no ar sem a arte');
 await browser.close();
 process.exit(falhas ? 1 : 0);

@@ -162,7 +162,10 @@
         '</div></div>';
     }
     var of = u.oferta;
-    return '<div class="upsell" id="upsell"><p class="upsell__tag">Oferta só para quem acabou de comprar</p>' +
+    var im = of.imagem;
+    return '<div class="upsell" id="upsell">' +
+      (im && im.url ? '<img class="upsell__img" src="' + esc(im.url) + '" alt=""' + (im.largura && im.altura ? ' width="' + im.largura + '" height="' + im.altura + '"' : '') + ' decoding="async">' : '') +
+      '<p class="upsell__tag">Oferta só para quem acabou de comprar</p>' +
       '<h3>' + esc(of.titulo) + '</h3>' + (of.descricao ? '<p class="upsell__desc">' + esc(of.descricao) + '</p>' : '') +
       '<ul class="ticks">' + of.ebooks.map(function (e) { return '<li>' + esc(e.titulo) + '</li>'; }).join('') + '</ul>' +
       '<p class="upsell__price">' + (of.precoDe > of.preco ? '<span class="vc-price-old">' + money(of.precoDe) + '</span>' : '') + '<strong>' + money(of.preco) + '</strong></p>' +

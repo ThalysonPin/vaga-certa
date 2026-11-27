@@ -49,6 +49,12 @@
   .ebook__n { font-family: var(--sc-font-display); font-weight: 600; font-size: 1.2rem; color: var(--sc-accent); }
   .ebook__file { grid-column: 2 / -1; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
   .ebook progress { width: 10rem; }
+  .arte { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: 1rem; align-items: center; padding: 0.9rem 1rem; border-radius: 14px; background: var(--sc-surface); }
+  .arte__prev { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: #fff; border: 1px dashed rgb(0 0 0 / 0.18); }
+  .arte__prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .arte__info { display: grid; gap: 0.4rem; }
+  .arte__info p { margin: 0; }
+  @media (max-width: 560px) { .arte { grid-template-columns: 1fr; } }
   .tag--off { background: #F1F3F7; color: #5B6577; }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 </style>
@@ -144,6 +150,17 @@
       <div class="vc-field"><label for="upDescricao">Frase curta</label><input class="vc-input" id="upDescricao" maxlength="300"></div>
       <div class="vc-field"><label for="upPreco">Preço (R$)</label><input class="vc-input" id="upPreco" type="number" min="0" step="0.01" inputmode="decimal"></div>
       <div class="vc-field"><label for="upPrecoDe">Preço "de" riscado (R$, opcional)</label><input class="vc-input" id="upPrecoDe" type="number" min="0" step="0.01" inputmode="decimal"></div>
+    </div>
+    <div class="arte">
+      <div class="arte__prev" id="upImgPrev"><span class="small">Sem imagem</span></div>
+      <div class="arte__info">
+        <strong>Arte da oferta</strong>
+        <p class="small" id="upImgInfo">Aparece no topo da oferta. Use uma imagem horizontal, como 1200 × 675 (16:9). JPG, PNG ou WebP.</p>
+        <div class="row">
+          <label class="vc-btn vc-btn--sm" style="cursor:pointer"><span id="upImgBtn">Enviar imagem</span><input type="file" id="upImg" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="upImgDel" hidden>Remover imagem</button>
+        </div>
+      </div>
     </div>
     <div id="ebooks" style="display:grid;gap:0.7rem"></div>
     <div class="row"><button class="vc-btn" id="saveUp" type="button">Salvar upsell</button></div>
