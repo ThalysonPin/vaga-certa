@@ -38,9 +38,9 @@
     o = o || {};
     var id = 'f-' + name.replace(/\W/g, '-');
     var input;
-    if (o.type === 'textarea') input = '<textarea class="vc-textarea" id="' + id + '" name="' + name + '" placeholder="' + esc(o.ph || '') + '" maxlength="' + (o.max || 600) + '">' + esc(value) + '</textarea>';
+    if (o.type === 'textarea') input = '<textarea data-clarity-mask="true" class="vc-textarea" id="' + id + '" name="' + name + '" placeholder="' + esc(o.ph || '') + '" maxlength="' + (o.max || 600) + '">' + esc(value) + '</textarea>';
     else if (o.type === 'select') input = '<select class="vc-select" id="' + id + '" name="' + name + '">' + o.options.map(function (x) { return '<option' + (x === value ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>';
-    else input = '<input class="vc-input" id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value) + '" placeholder="' + esc(o.ph || '') + '"' + (o.auto ? ' autocomplete="' + o.auto + '"' : '') + (o.mode ? ' inputmode="' + o.mode + '"' : '') + (o.attrs || '') + ' enterkeyhint="next" maxlength="' + (o.max || 120) + '">';
+    else input = '<input data-clarity-mask="true" class="vc-input" id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value) + '" placeholder="' + esc(o.ph || '') + '"' + (o.auto ? ' autocomplete="' + o.auto + '"' : '') + (o.mode ? ' inputmode="' + o.mode + '"' : '') + (o.attrs || '') + ' enterkeyhint="next" maxlength="' + (o.max || 120) + '">';
     return '<div class="vc-field' + (o.full ? ' qfull' : '') + '"><label for="' + id + '">' + esc(label) + (o.opt ? ' <span class="vc-hint" style="display:inline;font-weight:400">(opcional)</span>' : '') + '</label>' + input + (o.hint ? '<p class="vc-hint">' + esc(o.hint) + '</p>' : '') + '</div>';
   }
   function head(kicker, h, sub) {
@@ -221,7 +221,7 @@
       id: 'foto',
       render: function () {
         return head('', 'Quer uma foto no currículo personalizado?', 'Ela só aparece na versão com foto. A versão simples fica sem foto. Pode pular.') +
-          '<div class="photo"><div class="photo__preview" id="pv"' + (S.foto ? ' style="background-image:url(' + S.foto + ')"' : '') + '>' + (S.foto ? '' : 'Sem foto') + '</div>' +
+          '<div class="photo"><div class="photo__preview" data-clarity-mask="true" id="pv"' + (S.foto ? ' style="background-image:url(' + S.foto + ')"' : '') + '>' + (S.foto ? '' : 'Sem foto') + '</div>' +
           '<div class="photo__actions"><div class="photo__btns"><label class="vc-btn" for="camFoto">Tirar foto agora</label>' +
           '<label class="vc-btn vc-btn--ghost" for="fileFoto">' + (S.foto ? 'Trocar pela galeria' : 'Escolher da galeria') + '</label></div>' +
           '<input type="file" id="camFoto" accept="image/*" capture="user">' +
@@ -240,7 +240,7 @@
         var exp = S.temExperiencia === 'sim' ? S.experiencias.filter(function (x) { return x.cargo; }).map(function (x) { return x.cargo + (x.empresa ? ' em ' + x.empresa : ''); }).join('; ') : 'Primeiro emprego';
         var row = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v || '·') + '</dd></div>'; };
         return head('Tudo certo?', 'Confira antes de gerar', 'Se algo estiver errado, volte e corrija.') +
-          '<dl class="review">' + row('Nome', S.nome) + row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) +
+          '<dl class="review" data-clarity-mask="true">' + row('Nome', S.nome) + row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) +
           row('Vagas', vagas.join(', ')) + row('Escolaridade', [S.escolaridade.nivel, S.escolaridade.situacao].filter(Boolean).join(' · ')) +
           row('Experiência', exp) + row('Qualidades', S.competencias.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
           '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar minhas respostas para gerar meu currículo e minha análise. Meus dados não são vendidos.</span></label>';

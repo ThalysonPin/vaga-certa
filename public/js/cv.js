@@ -68,7 +68,7 @@
   /* Uma coluna, na mesma ordem do PDF (lido por sistemas de triagem/ATS). */
   function simples(d) {
     var p = d.pessoal || {}, cv = d.curriculo || {};
-    return '<article class="cv cv--simples">' +
+    return '<article class="cv cv--simples" data-clarity-mask="true">' +
       '<header class="cv__top">' +
         '<h2 class="cv__name">' + esc(p.nome) + '</h2>' +
         (cv.titulo ? '<p class="cv__title">' + esc(cv.titulo) + '</p>' : '') +
@@ -82,7 +82,7 @@
     var photo = p.foto
       ? '<img class="cv__photo" src="' + esc(p.foto) + '" alt="Foto de ' + esc(p.nome) + '">'
       : '<div class="cv__photo cv__photo--ini" aria-hidden="true"></div>';
-    return '<article class="cv cv--foto">' +
+    return '<article class="cv cv--foto" data-clarity-mask="true">' +
       '<header class="cv__band">' + photo +
         '<div><h2 class="cv__name">' + esc(p.nome) + '</h2>' +
         (cv.titulo ? '<p class="cv__title">' + esc(cv.titulo) + '</p>' : '') +

@@ -44,7 +44,7 @@
     var html = '';
 
     html += '<section class="rintro">' +
-      '<p class="rintro__hi">Pronto' + (nome ? ', ' + esc(nome) : '') + '! Seu resultado:</p>' +
+      '<p class="rintro__hi">Pronto' + (nome ? ', <span data-clarity-mask="true">' + esc(nome) + '</span>' : '') + '! Seu resultado:</p>' +
       '<h1>' + esc(a.titulo_perfil) + '</h1>' +
       (a.resumo_ia ? '<p class="rlead">' + esc(firstSentence(a.resumo_ia, 220)) + '</p>' : '') + '</section>';
 
@@ -130,7 +130,7 @@
   function unlockedBlock() {
     var v = R.vip || {};
     var ate = R.vipAte ? new Date(R.vipAte).toLocaleDateString('pt-BR') : '';
-    var zap = R.pessoal && R.pessoal.whatsapp ? ' ' + esc(R.pessoal.whatsapp) : '';
+    var zap = R.pessoal && R.pessoal.whatsapp ? ' <span data-clarity-mask="true">' + esc(R.pessoal.whatsapp) + '</span>' : '';
     return '<section class="unlocked" id="liberar" aria-labelledby="h-u">' +
       '<p class="unlocked__ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.3l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Tudo liberado</p>' +
       '<h2 class="rh2" id="h-u">Baixe seus arquivos</h2>' +
@@ -144,10 +144,10 @@
       '<div class="vip">' +
         '<div class="vipcard"><h3>LinkedIn</h3><p>Cole o link do seu perfil.</p>' +
           (v.linkedin ? '<p class="vip-done">Recebido! A análise chega no seu WhatsApp em até 48 h.</p>' : '') +
-          '<form data-vip="linkedin"><label class="sr-only" for="li">Link do LinkedIn</label><input class="vc-input" id="li" name="linkedin" placeholder="linkedin.com/in/seu-nome" maxlength="200" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
+          '<form data-vip="linkedin"><label class="sr-only" for="li">Link do LinkedIn</label><input class="vc-input" id="li" data-clarity-mask="true" name="linkedin" placeholder="linkedin.com/in/seu-nome" maxlength="200" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
         '<div class="vipcard"><h3>Close Friends</h3><p>Seu @ para entrar no <a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a>.</p>' +
           (v.instagram ? '<p class="vip-done">Pedido enviado para @' + esc(v.instagram.usuario) + '.</p>' : '') +
-          '<form data-vip="instagram"><label class="sr-only" for="ig">Seu @ do Instagram</label><input class="vc-input" id="ig" name="instagram" placeholder="@seu.usuario" maxlength="31" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
+          '<form data-vip="instagram"><label class="sr-only" for="ig">Seu @ do Instagram</label><input class="vc-input" id="ig" data-clarity-mask="true" name="instagram" placeholder="@seu.usuario" maxlength="31" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
         '<div class="vipcard" style="grid-column:1/-1"><h3>Grupo secreto no WhatsApp</h3><p>Você está na lista. O convite chega no seu WhatsApp quando o grupo abrir, em 2027.</p></div>' +
       '</div></section>';
   }
@@ -180,7 +180,7 @@
         if (j.pago) return load().then(function () { var e = document.querySelector('.upsell'); if (e) e.scrollIntoView({ block: 'center' }); });
         if (j.precisaCpf) {
           document.getElementById('upArea').innerHTML = '<form class="cpf-form" id="upCpfForm" novalidate><div class="vc-field"><label for="upCpf">CPF de quem vai pagar</label>' +
-            '<input class="vc-input" id="upCpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" required><p class="vc-hint">Exigido pelo banco para o Pix.</p></div>' +
+            '<input class="vc-input" id="upCpf" data-clarity-mask="true" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" required><p class="vc-hint">Exigido pelo banco para o Pix.</p></div>' +
             '<button class="vc-btn vc-btn--lg" type="submit" id="upGen">Gerar Pix de ' + money(R.upsell.oferta.preco) + '</button></form>';
           if (j.erro && cpf) upMsg(j.erro, true);
           document.getElementById('upCpf').focus(); return;
@@ -300,7 +300,7 @@
     var area = document.getElementById('payArea');
     area.innerHTML = '<form class="cpf-form" id="cpfForm" novalidate>' +
       '<div class="vc-field"><label for="cpf">CPF de quem vai pagar</label>' +
-      '<input class="vc-input" id="cpf" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" enterkeyhint="go" required>' +
+      '<input class="vc-input" id="cpf" data-clarity-mask="true" name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" enterkeyhint="go" required>' +
       '<p class="vc-hint">Exigido pelo banco para o Pix.</p></div>' +
       '<button class="vc-btn vc-btn--lg" type="submit" id="genPix">Gerar Pix de ' + money(R.preco.por) + '</button></form>';
     document.getElementById('cpf').focus();
@@ -331,7 +331,7 @@
   }
 
   function pixPanel(px) {
-    return '<div class="pix">' +
+    return '<div class="pix" data-clarity-mask="true">' +
       '<div class="pix__head"><span class="pix__dot" aria-hidden="true"></span><strong>Aguardando o pagamento de ' + money(+px.valor || R.preco.por) + '</strong></div>' +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
