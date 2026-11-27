@@ -334,7 +334,15 @@ function cleanAnswers(b) {
 }
 
 /* ------------------------------------------------------ download (pago) -- */
-function downloadPage(r, versao) {
+// iPhone e iPad: o Safari antigo e os navegadores internos (Instagram, Facebook)
+// não baixam anexos. Neles o PDF abre na tela e a pessoa salva pelo Compartilhar.
+const IOS_UA = /iPhone|iPad|iPod/i;
+const isIOS = req => IOS_UA.test(req.headers['user-agent'] || '');
+function pdfDisposition(req, url, name) {
+  const inline = url.searchParams.has('abrir') || isIOS(req);
+  return `${inline ? 'inline' : 'attachment'}; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+function downloadPage(r, versao, ios) {
   const cvHtml = CV.render({ pessoal: r.pessoal, curriculo: r.analise.curriculo }, versao);
   const nome = CV.esc(r.pessoal.nome || 'Currículo');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
@@ -356,8 +364,8 @@ function downloadPage(r, versao) {
   @page{size:A4;margin:0}
   @media print{body{background:#fff}.bar{display:none}.wrap{padding:0;display:block}.cv{box-shadow:none}}
 </style></head><body>
-<div class="bar"><p>O arquivo PDF vai para a pasta de downloads (no iPhone: app Arquivos, pasta Downloads).</p>
-<div style="display:flex;gap:8px"><a href="/resultado/${r.id}">Voltar</a><a class="pdf" href="/curriculo/${r.id}/${versao}.pdf" download>Baixar PDF</a></div></div>
+<div class="bar"><p>${ios ? 'O PDF abre na tela. Para guardar, toque em Compartilhar e escolha Salvar em Arquivos ou mande pelo WhatsApp.' : 'O arquivo PDF vai para a pasta de downloads.'}</p>
+<div style="display:flex;gap:8px"><a href="/resultado/${r.id}">Voltar</a><a class="pdf" href="/curriculo/${r.id}/${versao}.pdf${ios ? '?abrir=1"' : '" download'}>${ios ? 'Abrir PDF' : 'Baixar PDF'}</a></div></div>
 <div class="wrap">${cvHtml}</div>
 <script>(function(){var cv=document.querySelector('.cv');function fit(){cv.style.zoom=matchMedia('print').matches?'':String(Math.min(1,(innerWidth-24)/794));}fit();addEventListener('resize',fit);addEventListener('beforeprint',function(){cv.style.zoom='';});addEventListener('afterprint',fit);})();</script></body></html>`;
 }
@@ -381,7 +389,7 @@ async function handle(req, res) {
     let st; try { st = await fsp.stat(ebookFile(n)); } catch (_) { return notFound(res); }
     const name = (PDF.fileName(e.titulo || `ebook-${n}`, 'ebook'));
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/pdf', 'Content-Length': st.size, 'Cache-Control': 'private, no-store',
-      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}` });
+      'Content-Disposition': pdfDisposition(req, url, name) });
     return fs.createReadStream(ebookFile(n)).pipe(res);
   }
   if (m === 'GET' && (mm = p.match(/^\/upsell\/arte\.(jpg|png|webp)$/))) {
@@ -400,7 +408,7 @@ async function handle(req, res) {
     const name = PDF.fileName(r.pessoal.nome, 'carta');
     return send(res, 200, buf, {
       'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Cache-Control': 'private, no-store',
-      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`
+      'Content-Disposition': pdfDisposition(req, url, name)
     });
   }
   if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)\.pdf$/))) {
@@ -411,14 +419,14 @@ async function handle(req, res) {
     const name = PDF.fileName(r.pessoal.nome, mm[2]);
     return send(res, 200, buf, {
       'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Cache-Control': 'private, no-store',
-      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`
+      'Content-Disposition': pdfDisposition(req, url, name)
     });
   }
   if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)$/))) {
     const r = await readResult(mm[1]);
     if (!r) return notFound(res);
     if (!r.pago) return redirect(res, `/resultado/${r.id}#liberar`);
-    return send(res, 200, downloadPage(r, mm[2]), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' });
+    return send(res, 200, downloadPage(r, mm[2], isIOS(req)), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' });
   }
 
   // API pública

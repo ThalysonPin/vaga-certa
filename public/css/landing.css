@@ -357,8 +357,9 @@ main { position: relative; z-index: 1; }
   .divider { left: 0; right: 0; bottom: auto; width: auto; height: 3.6rem; transform: none;
     background: color-mix(in oklab, #fff 92%, transparent); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
     box-shadow: 0 1px 0 #E3E8F0; }
-  .divider__tag { top: 0.55rem; left: 50%; height: 40px; }
-  .divider__half { height: 40px; }
+  /* No celular não há linha divisória: a pílula inteira fica no centro da tela. */
+  .divider__tag { top: 0.55rem; left: 50%; height: 40px; display: flex; transform: translateX(-50%); }
+  .divider__half { position: static; height: 40px; }
   .divider__half--antes { font-size: 0.82rem; padding: 0 0.75rem 0 0.9rem; }
   .divider__half--depois img { width: 22px; height: 22px; }
   .divider__half--depois span { font-size: 1rem; }

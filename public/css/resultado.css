@@ -122,6 +122,8 @@ body.vc-result { background: var(--sc-surface); }
 .upsell .pay-msg.bad { color: #FFB4A8; }
 .upsell--ok { background: #E8F7EF; color: var(--sc-ink); }
 .upsell--ok h3 { font-size: 1.25rem; }
+.support { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem 1.2rem; padding: 0.9rem 1.1rem; border-radius: 14px; background: var(--sc-surface); }
+.support p { margin: 0; }
 .li-alert { margin: 0; padding: 0.9rem 1.1rem; border-radius: 14px; background: #E8F7EF; color: #0B5A3D; font-size: 0.97rem; }
 .rh2--sm { font-size: clamp(1.3rem, 1rem + 0.9vw, 1.7rem); }
 .rh2--sm span { font-size: 0.6em; font-weight: 500; color: var(--sc-ink-soft); letter-spacing: 0; }

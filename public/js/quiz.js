@@ -5,6 +5,10 @@
   'use strict';
   var DATA = window.VC_VAGAS;
   var KEY = 'vc_quiz_v1';
+  /* Navegador interno do Instagram/Facebook: ele oferece "Salvar as informações"
+     sempre que vê um formulário ser enviado com nome, cidade, telefone etc. Por isso
+     o quiz não usa <form>/submit e, nesses apps, desliga o preenchimento automático. */
+  var IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger|musical_ly|TikTok|BytedanceWebview/i.test(navigator.userAgent);
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
@@ -38,9 +42,9 @@
     o = o || {};
     var id = 'f-' + name.replace(/\W/g, '-');
     var input;
-    if (o.type === 'textarea') input = '<textarea data-clarity-mask="true" class="vc-textarea" id="' + id + '" name="' + name + '" placeholder="' + esc(o.ph || '') + '" maxlength="' + (o.max || 600) + '">' + esc(value) + '</textarea>';
+    if (o.type === 'textarea') input = '<textarea data-clarity-mask="true" class="vc-textarea" id="' + id + '" name="' + name + '"' + (IN_APP ? ' autocomplete="off"' : '') + ' placeholder="' + esc(o.ph || '') + '" maxlength="' + (o.max || 600) + '">' + esc(value) + '</textarea>';
     else if (o.type === 'select') input = '<select class="vc-select" id="' + id + '" name="' + name + '">' + o.options.map(function (x) { return '<option' + (x === value ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>';
-    else input = '<input data-clarity-mask="true" class="vc-input" id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value) + '" placeholder="' + esc(o.ph || '') + '"' + (o.auto ? ' autocomplete="' + o.auto + '"' : '') + (o.mode ? ' inputmode="' + o.mode + '"' : '') + (o.attrs || '') + ' enterkeyhint="next" maxlength="' + (o.max || 120) + '">';
+    else input = '<input data-clarity-mask="true" class="vc-input" id="' + id + '" name="' + name + '" type="' + (o.type || 'text') + '" value="' + esc(value) + '" placeholder="' + esc(o.ph || '') + '"' + (IN_APP ? ' autocomplete="off"' : o.auto ? ' autocomplete="' + o.auto + '"' : '') + (o.mode ? ' inputmode="' + o.mode + '"' : '') + (o.attrs || '') + ' enterkeyhint="next" maxlength="' + (o.max || 120) + '">';
     return '<div class="vc-field' + (o.full ? ' qfull' : '') + '"><label for="' + id + '">' + esc(label) + (o.opt ? ' <span class="vc-hint" style="display:inline;font-weight:400">(opcional)</span>' : '') + '</label>' + input + (o.hint ? '<p class="vc-hint">' + esc(o.hint) + '</p>' : '') + '</div>';
   }
   function head(kicker, h, sub) {
@@ -357,25 +361,27 @@
     if (ev.key !== 'Enter' || t.tagName !== 'INPUT' || /checkbox|radio|file/.test(t.type)) return;
     var fields = [].slice.call(stepEl.querySelectorAll('input.vc-input, select.vc-select, textarea.vc-textarea'));
     var nx = fields[fields.indexOf(t) + 1];
-    if (nx) { ev.preventDefault(); nx.focus(); }
+    ev.preventDefault();
+    if (nx) nx.focus(); else goNext();
   });
   var autoTimer = null;
   stepEl.addEventListener('change', function (ev) {
     if (STEPS[at].auto && ev.target.type === 'radio') {
       clearTimeout(autoTimer);
-      autoTimer = setTimeout(function () { $('#quiz').requestSubmit ? $('#quiz').requestSubmit() : next.click(); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
+      autoTimer = setTimeout(goNext, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
     }
   });
 
   back.addEventListener('click', function () { collect(); if (at > 0) { at--; persist(); show(true); } });
-  $('#quiz').addEventListener('submit', function (ev) {
-    ev.preventDefault();
+  next.addEventListener('click', goNext);
+  function goNext() {
+    clearTimeout(autoTimer);
     collect();
     var msg = STEPS[at].check();
     if (msg) { fail(msg); return; }
     if (STEPS[at].last) { submit(); return; }
     at++; persist(); show(true);
-  });
+  }
 
   /* --------------------------------------------------------- envio -- */
   function submit() {

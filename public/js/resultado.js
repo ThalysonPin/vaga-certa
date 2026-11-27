@@ -13,6 +13,24 @@
   var esc = VC_CV.esc;
   var R = null, version = 'simples';
 
+  /* iPhone (Safari antigo) e navegadores internos (Instagram, Facebook) não baixam
+     anexos: neles o PDF abre na tela (?abrir=1) e a pessoa guarda pelo Compartilhar. */
+  var UA = navigator.userAgent;
+  var IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var IN_APP = /Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger|musical_ly|TikTok|BytedanceWebview/i.test(UA);
+  function pdfLink(href, cls, label) { return '<a class="' + cls + '" href="' + href + (IOS ? '?abrir=1"' : '" download') + '>' + label + '</a>'; }
+  function saveHint() {
+    if (IOS) return 'No iPhone o arquivo abre na tela. Para guardar, toque em <b>Compartilhar</b> e escolha <b>Salvar em Arquivos</b> (ou mande pelo WhatsApp).' +
+      (IN_APP ? ' Se estiver pelo Instagram, também dá para tocar em <b>•••</b> e em <b>Abrir no navegador</b>.' : '');
+    return 'Os arquivos vão para a pasta Downloads do aparelho.' + (IN_APP ? ' Se o download não começar, toque em <b>⋮</b> e em <b>Abrir no navegador</b>.' : '');
+  }
+
+  /* Suporte (WhatsApp) mostrado depois da compra e enquanto o Pix aguarda. */
+  var SUPORTE = { numero: '5567981728232', rotulo: '(67) 98172-8232' };
+  function suporteUrl() {
+    return 'https://wa.me/' + SUPORTE.numero + '?text=' + encodeURIComponent('Olá! Comprei na Vaga Certa e preciso de ajuda. Código do pedido: ' + id);
+  }
+
   function money(v) { return 'R$\u00a0' + v.toFixed(2).replace('.', ','); }
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
 
@@ -91,7 +109,7 @@
     var foto = version === 'foto';
     return '<h3>' + (foto ? 'Com foto' : 'Simples') + '</h3>' +
       '<p>' + (foto ? 'Foto no topo. Ótimo para comércio e atendimento.' : 'Sem foto. O que os filtros ATS leem melhor.') + '</p>' +
-      (paid ? '<a class="vc-btn" href="/curriculo/' + R.id + '/' + version + '.pdf" download>Baixar PDF</a>'
+      (paid ? pdfLink('/curriculo/' + R.id + '/' + version + '.pdf', 'vc-btn', IOS ? 'Abrir PDF' : 'Baixar PDF')
         : '<p class="cvside__lock">Prévia com marca d’água. Libere para baixar.</p><a class="vc-btn" href="#liberar">Liberar agora</a>');
   }
 
@@ -134,10 +152,12 @@
     return '<section class="unlocked" id="liberar" aria-labelledby="h-u">' +
       '<p class="unlocked__ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.3l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Tudo liberado</p>' +
       '<h2 class="rh2" id="h-u">Baixe seus arquivos</h2>' +
-      '<div class="downloads"><a class="vc-btn" href="/curriculo/' + R.id + '/simples.pdf" download>Currículo simples</a>' +
-      '<a class="vc-btn" href="/curriculo/' + R.id + '/foto.pdf" download>Currículo com foto</a>' +
-      '<a class="vc-btn vc-btn--ghost" href="/curriculo/' + R.id + '/carta.pdf" download>Carta de apresentação</a></div>' +
-      '<p class="vc-note">iPhone: app Arquivos › Downloads. Android: pasta Downloads.</p>' +
+      '<div class="downloads">' + pdfLink('/curriculo/' + R.id + '/simples.pdf', 'vc-btn', 'Currículo simples') +
+      pdfLink('/curriculo/' + R.id + '/foto.pdf', 'vc-btn', 'Currículo com foto') +
+      pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
+      '<p class="vc-note">' + saveHint() + '</p>' +
+      '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
+        '<a class="vc-btn vc-btn--ghost" href="' + suporteUrl() + '" target="_blank" rel="noopener">WhatsApp ' + SUPORTE.rotulo + '</a></div>' +
       '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
       upsellBlock() +
       '<h2 class="rh2 rh2--sm">Ative seu VIP' + (ate ? ' <span>até ' + ate + '</span>' : '') + '</h2>' +
@@ -158,7 +178,7 @@
     if (!u) return '';
     if (u.pago) {
       return '<div class="upsell upsell--ok"><h3>Seus e-books</h3><div class="downloads">' +
-        (u.ebooks || []).map(function (e) { return '<a class="vc-btn vc-btn--ghost" href="/ebook/' + R.id + '/' + e.n + '.pdf" download>' + esc(e.titulo) + '</a>'; }).join('') +
+        (u.ebooks || []).map(function (e) { return pdfLink('/ebook/' + R.id + '/' + e.n + '.pdf', 'vc-btn vc-btn--ghost', esc(e.titulo)); }).join('') +
         '</div></div>';
     }
     var of = u.oferta;
@@ -345,6 +365,7 @@
       '<textarea class="pix__code" id="pixCode" readonly rows="3">' + esc(px.copiaECola) + '</textarea>' +
       '<button class="vc-btn vc-btn--lg vc-btn--block" id="copyPix" type="button">Copiar código Pix</button>' +
       (px.expira ? '<p class="vc-note">Válido até ' + esc(fmtDate(px.expira)) + '.</p>' : '') +
+      '<p class="vc-note">Pagou e não liberou em alguns minutos? Chame o suporte no WhatsApp: <a href="' + suporteUrl() + '" target="_blank" rel="noopener">' + SUPORTE.rotulo + '</a>.</p>' +
     '</div>';
   }
   function fmtDate(s) {
