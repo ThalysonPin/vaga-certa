@@ -64,22 +64,14 @@ const phone = async ua => {
   await pg.close();
 }
 
-// 2 · Pílula Antes / Vaga Certa centrada no celular
-for (const w of [375, 390, 430]) {
+// 2 · Página inicial simples: sem scripts de rolagem, sem rolagem lateral, botão visível
+for (const w of [375, 390, 430, 1280]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 800 } });
   const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
-  await pg.goto(`${BASE}/`); await pg.waitForTimeout(400);
-  const b = await pg.evaluate(() => { const a = document.querySelector('.divider__half--antes').getBoundingClientRect(), d = document.querySelector('.divider__half--depois').getBoundingClientRect(); return { l: a.left, r: d.right, gap: d.left - a.right }; });
-  const centro = (b.l + b.r) / 2;
-  ok(Math.abs(centro - w / 2) < 1 && Math.abs(b.gap) < 1, `celular ${w}px: pílula centrada (centro ${centro.toFixed(1)} de ${w / 2}, metades encostadas)`);
-  if (w === 390) await pg.screenshot({ path: 'lab/ajustes/topo-390.png', clip: { x: 0, y: 0, width: 390, height: 120 } });
-  await ctx.close();
-}
-{
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const pg = await ctx.newPage(); await pg.goto(`${BASE}/`); await pg.waitForTimeout(400);
-  const seam = await pg.evaluate(() => document.querySelector('.divider__half--depois').getBoundingClientRect().left);
-  ok(Math.abs(seam - 640) < 2, `computador: a emenda da pílula continua na linha divisória (${seam.toFixed(1)} de 640)`);
+  await pg.goto(`${BASE}/`); await pg.waitForTimeout(300);
+  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms')).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
+  ok(r.sw <= w && r.scripts.length === 0 && r.btn < 800, `inicial ${w}px: sem rolagem lateral, sem scripts de efeito, botão na primeira tela (${Math.round(r.btn)}px)`);
+  await pg.screenshot({ path: `lab/ajustes/lp-${w}.png`, fullPage: true });
   await ctx.close();
 }
 
