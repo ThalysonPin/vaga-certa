@@ -91,7 +91,10 @@ const ID_RE = /^[A-Za-z0-9_-]{12,32}$/;
 const resultPath = id => path.join(RESULTS, `${id}.json`);
 async function readResult(id) {
   if (!ID_RE.test(id)) return null;
-  try { return JSON.parse(await fsp.readFile(resultPath(id), 'utf8')); } catch (_) { return null; }
+  let r; try { r = JSON.parse(await fsp.readFile(resultPath(id), 'utf8')); } catch (_) { return null; }
+  // Currículos gerados antes do preenchimento obrigatório também saem completos.
+  if (r && r.analise && r.respostas) { try { ai.fillGaps(r.analise, r.respostas); } catch (_) { /* mantém como está */ } }
+  return r;
 }
 async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); }
 
