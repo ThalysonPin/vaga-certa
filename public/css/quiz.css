@@ -164,3 +164,13 @@ body.vc-quiz { min-height: 100svh; background: linear-gradient(180deg, #fff 0%, 
   .qbar__track span { transition: none; }
 }
 .qnav #next { margin-left: auto; }
+
+/* Enviar meu currículo */
+.upl { display: grid; gap: 1rem; padding: 1.25rem; border: 2px dashed #C9D5EA; border-radius: 18px; background: #F8FAFE; }
+.upl--ok { border-style: solid; border-color: var(--vc-ok); background: #F1FAF5; }
+.upl__file { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; margin: 0; word-break: break-word; }
+.upl__file span, .upl__ph { color: var(--sc-ink-soft); }
+.upl__ph { margin: 0; }
+.upl input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.upl__alt { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--sc-ink-soft); }
+.upl__alt a, .vc-error a { color: var(--sc-accent); font-weight: 600; }

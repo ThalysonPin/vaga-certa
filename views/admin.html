@@ -153,6 +153,19 @@
     <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
   </section>
 
+  <section class="panel" aria-labelledby="h-site">
+    <h2 id="h-site">Site e suporte</h2>
+    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
+      <div class="vc-field" style="max-width:16rem"><label for="suporteWhatsapp">WhatsApp do suporte</label>
+        <input class="vc-input" id="suporteWhatsapp" type="tel" inputmode="tel" placeholder="(67) 98172-8232" maxlength="20"></div>
+      <label class="switch" style="margin-bottom:0.9rem"><input type="checkbox" id="importarAtivo"> Mostrar “Enviar meu currículo”</label>
+      <button class="vc-btn vc-btn--sm" id="saveSite" type="button">Salvar</button>
+    </div>
+    <p class="small" id="siteInfo"></p>
+    <p class="small">O WhatsApp aparece depois da compra e enquanto o Pix aguarda pagamento. Deixe vazio para esconder. “Enviar meu currículo” deixa a pessoa mandar o currículo que já tem (PDF, Word ou foto) em vez de responder o quiz inteiro. Esse caminho precisa da IA ligada e com saldo na OpenRouter; sem isso, o botão some sozinho e todos vão para o quiz.</p>
+    <p class="msg" id="siteMsg" role="status" aria-live="polite"></p>
+  </section>
+
   <section class="panel" aria-labelledby="h-up">
     <div class="row" style="justify-content:space-between"><h2 id="h-up">Upsell: e-books</h2><span class="tag" id="upStatus"></span></div>
     <p class="small">Aparece para quem acabou de liberar o currículo, com um Pix separado. Depois de pago, a pessoa baixa os e-books na mesma página.</p>

@@ -38,6 +38,10 @@
       $('precoDe').value = pr.de != null ? Number(pr.de).toFixed(2) : '';
       calcPct();
       renderUpsell(c.upsell || {}, c.upsellNoAr);
+      var w = String(c.suporteWhatsapp || '').replace(/^55/, '');
+      $('suporteWhatsapp').value = w.length >= 10 ? '(' + w.slice(0, 2) + ') ' + w.slice(2, w.length - 4) + '-' + w.slice(-4) : w;
+      $('importarAtivo').checked = !!c.importarAtivo;
+      $('siteInfo').textContent = c.importarNoAr ? '“Enviar meu currículo” está no ar.' : (c.importarPausa ? '“Enviar meu currículo” pausado até ' + dt(c.importarPausa.ate) + ' (' + c.importarPausa.motivo + '). Coloque crédito e clique em Salvar para religar.' : c.importarAtivo ? '“Enviar meu currículo” está ligado, mas fora do ar: a IA está desligada ou sem chave.' : '“Enviar meu currículo” está desligado: todos vão para o quiz.');
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
   }
@@ -83,6 +87,13 @@
     var m = $('precoMsg');
     api('config', { method: 'POST', body: { preco: { por: num('precoPor'), de: num('precoDe') } } }).then(loadConfig)
       .then(function () { m.textContent = 'Preço salvo: ' + brl(num('precoPor')) + ' (de ' + brl(num('precoDe')) + ', ' + ($('precoPct').value || 0) + '% de desconto).'; m.className = 'msg ok'; })
+      .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
+  });
+
+  $('saveSite').addEventListener('click', function () {
+    var m = $('siteMsg');
+    api('config', { method: 'POST', body: { suporteWhatsapp: $('suporteWhatsapp').value, importarAtivo: $('importarAtivo').checked } }).then(loadConfig)
+      .then(function () { m.textContent = 'Salvo.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });
 

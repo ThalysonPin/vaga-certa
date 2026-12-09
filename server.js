@@ -17,6 +17,7 @@ const ai = require('./lib/ai');
 const CV = require('./public/js/cv.js');
 const PDF = require('./lib/pdf');
 const asaas = require('./lib/asaas');
+const importador = require('./lib/importar');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -55,7 +56,11 @@ const DEFAULT_CONFIG = {
   vendidas: 0, // vendas da oferta de lançamento, informadas à mão no painel
   // Upsell oferecido depois da compra: até 3 e-books em PDF enviados pelo painel.
   upsell: { ativo: false, titulo: 'Kit com 3 e-books para conseguir sua vaga', descricao: 'Guias práticos para usar junto com o seu currículo.', preco: 19.9, precoDe: 0, ebooks: [{}, {}, {}] },
-  siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`
+  siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`,
+  // WhatsApp do suporte (só números, com 55 e DDD), mostrado depois da compra e no Pix.
+  suporteWhatsapp: '5567981728232',
+  // Caminho "Enviar meu currículo" (precisa da IA para ler o arquivo).
+  importarAtivo: true
 };
 let config = { ...DEFAULT_CONFIG };
 let salvo = null;
@@ -93,7 +98,9 @@ async function readResult(id) {
   if (!ID_RE.test(id)) return null;
   let r; try { r = JSON.parse(await fsp.readFile(resultPath(id), 'utf8')); } catch (_) { return null; }
   // Currículos gerados antes do preenchimento obrigatório também saem completos.
-  if (r && r.analise && r.respostas) { try { ai.fillGaps(r.analise, r.respostas); } catch (_) { /* mantém como está */ } }
+  if (r && r.analise && r.respostas) {
+    try { ai.fillGaps(r.analise, r.respostas); if (!r.analise.pontuacao) r.analise.pontuacao = ai.pontuacao(r.analise, r.respostas); } catch (_) { /* mantém como está */ }
+  }
   return r;
 }
 async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); }
@@ -138,8 +145,33 @@ async function publicView(r) {
     pessoal: paid ? p : { ...p, whatsapp: maskPhone(p.whatsapp), email: maskEmail(p.email), linkedin: p.linkedin ? 'linkedin.com/in/•••' : '' },
     analise: r.analise,
     vip: paid ? (r.vip || {}) : undefined,
-    upsell: paid ? upsellView(r) : undefined
+    upsell: paid ? upsellView(r) : undefined,
+    suporte: suporteView()
   };
+}
+function suporteView() {
+  const d = String(config.suporteWhatsapp || '').replace(/\D/g, '');
+  if (d.length < 12) return null;
+  const n = d.slice(2);
+  return { numero: d, rotulo: `(${n.slice(0, 2)}) ${n.slice(2, n.length - 4)}-${n.slice(-4)}` };
+}
+// Sem crédito na OpenRouter (402/401/403), o botão "Enviar" some por 1 hora e todos vão para o quiz.
+let importarPausaAte = 0, importarPausaMotivo = '';
+const importarNoAr = () => config.importarAtivo !== false && config.aiEnabled !== false && !!effective().apiKey && Date.now() > importarPausaAte;
+
+/* Página inicial: preço, oferta e entradas vêm do painel (sem JavaScript na página). */
+let lpCache = null;
+async function landingHtml() {
+  if (!lpCache || process.env.NODE_ENV !== 'production') lpCache = await fsp.readFile(path.join(PUBLIC, 'index.html'), 'utf8');
+  const of = oferta();
+  const brl = v => 'R$\u00a0' + Number(v).toFixed(2).replace('.', ',');
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return lpCache
+    .replace(/\{\{PRECO_POR\}\}/g, brl(of.por))
+    .replace(/\{\{PRECO_DE\}\}/g, of.promo ? `<s class="price__old">${brl(of.de)}</s>` : '')
+    .replace(/\{\{DESCONTO\}\}/g, of.promo && of.desconto ? `<span class="price__off">-${of.desconto}%</span>` : '')
+    .replace(/\{\{ESCASSEZ\}\}/g, of.promo ? esc(of.restam === 1 ? 'Resta 1 vaga com o preço de lançamento' : `Restam ${of.restam} vagas com o preço de lançamento`) : '')
+    .replace(/<!--IMPORTAR-->([\s\S]*?)<!--\/IMPORTAR-->/g, (_, bloco) => importarNoAr() ? bloco : '');
 }
 
 /* ----------------------------------------------------------- pagamento -- */
@@ -380,7 +412,11 @@ async function handle(req, res) {
   const m = req.method;
 
   // Páginas
-  if (m === 'GET' && (p === '/' || p === '/index.html')) return serveFile(res, path.join(PUBLIC, 'index.html'), 'no-cache');
+  if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, await landingHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  if (m === 'GET' && p === '/enviar') {
+    if (!importarNoAr()) return redirect(res, '/quiz');
+    return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
+  }
   if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
@@ -444,6 +480,34 @@ async function handle(req, res) {
       id, criadoEm: new Date().toISOString(), pago: false,
       pessoal: { nome: a.nome, cidade: a.cidade, idade: a.idade, whatsapp: a.whatsapp, email: a.email, linkedin: a.linkedin, foto },
       respostas: a, analise: result, meta
+    };
+    await writeResult(rec);
+    return json(res, 200, { id });
+  }
+  if (m === 'POST' && p === '/api/importar') {
+    if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz: leva poucos minutos.', usarQuiz: true });
+    if (rateLimited(`an:${clientIp(req)}`, 8, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
+    let body;
+    try { body = await readJSON(req, 1.95 * 1024 * 1024); } catch (_) { return json(res, 413, { erro: 'Arquivo grande demais. Envie um PDF menor ou uma foto do currículo.' }); }
+    const { a: form, foto, erros } = cleanAnswers(body);
+    if (erros.length) return json(res, 400, { erro: erros.join(' ') });
+    const entrada = await importador.extrair(body.arquivo);
+    if (entrada.erro) return json(res, 400, { erro: entrada.erro });
+    const contato = { vagas: form.vagas, vagaOutra: form.vagaOutra, nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, consentimento: true };
+    let out;
+    try {
+      out = await ai.importar(form, entrada, effective(), extraido => cleanAnswers({ ...extraido, ...contato }).a);
+    } catch (err) {
+      console.error('[importar]', err.code, err.status || '', err.message);
+      if ([401, 402, 403].includes(err.status)) { importarPausaAte = Date.now() + 60 * 60 * 1000; importarPausaMotivo = err.status === 402 ? 'sem crédito na OpenRouter' : 'chave da OpenRouter recusada'; }
+      if (err.code === 'nao_e_curriculo') return json(res, 422, { erro: 'Não encontramos um currículo nesse arquivo. Confira o arquivo ou faça pelo quiz.', usarQuiz: true });
+      return json(res, 502, { erro: 'Não conseguimos ler seu currículo agora. Faça pelo quiz: leva poucos minutos e suas respostas viram o mesmo currículo.', usarQuiz: true });
+    }
+    const id = crypto.randomBytes(12).toString('base64url');
+    const rec = {
+      id, criadoEm: new Date().toISOString(), pago: false, origem: 'importado',
+      pessoal: { nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, foto },
+      respostas: out.a, analise: out.result, meta: out.meta
     };
     await writeResult(rec);
     return json(res, 200, { id });
@@ -680,7 +744,9 @@ async function handleAdmin(req, res, p, m) {
       preco: config.preco,
       upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
       upsellNoAr: !!upsellOferta(),
-      upsellImagem: capaUrl()
+      upsellImagem: capaUrl(),
+      suporteWhatsapp: config.suporteWhatsapp || '', importarAtivo: config.importarAtivo !== false, importarNoAr: importarNoAr(),
+      importarPausa: Date.now() < importarPausaAte ? { ate: new Date(importarPausaAte).toISOString(), motivo: importarPausaMotivo } : null
     });
   }
   if (m === 'POST' && p === '/admin-secret/api/config') {
@@ -698,6 +764,13 @@ async function handleAdmin(req, res, p, m) {
     if (b.clearAsaasKey === true) config.asaasKey = '';
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
+    if (typeof b.suporteWhatsapp === 'string') {
+      let d = b.suporteWhatsapp.replace(/\D/g, '');
+      if (d && d.length <= 11) d = '55' + d;
+      if (d && (d.length < 12 || d.length > 13)) return json(res, 400, { erro: 'Confira o WhatsApp do suporte: DDD e número, ex.: (67) 98172-8232.' });
+      config.suporteWhatsapp = d;
+    }
+    if (typeof b.importarAtivo === 'boolean') { config.importarAtivo = b.importarAtivo; if (b.importarAtivo) importarPausaAte = 0; }
     if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
     if (b.vendidas != null && isFinite(+b.vendidas)) config.vendidas = Math.max(0, Math.min(100000, Math.round(+b.vendidas)));
     if (b.preco && typeof b.preco === 'object') {

@@ -22,6 +22,35 @@ body.vc-result { background: var(--sc-surface); }
 .rintro p.rlead { font-size: var(--sc-t-lg); line-height: 1.5; color: var(--sc-ink); max-width: 46ch; }
 
 /* Pontos fortes: chips que abrem ao tocar */
+/* Pontuação do currículo */
+.score { display: grid; gap: var(--sc-5); }
+.score__card { display: grid; gap: 1.4rem; padding: clamp(1.25rem, 3vw, 1.8rem); border-radius: 22px; background: #fff; box-shadow: inset 0 0 0 1px #E1E7F1; max-width: 46rem; }
+.score__top { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2rem 1.6rem; }
+.score__pair { display: flex; align-items: center; gap: 0.9rem; }
+.score__arrow { font-size: 1.5rem; color: var(--sc-ink-soft); }
+.ring {
+  --c: var(--vc-ok); position: relative; display: grid; place-items: center; align-content: center; width: 104px; height: 104px; border-radius: 50%; flex: none;
+  background: radial-gradient(closest-side, #fff 78%, transparent 79%), conic-gradient(var(--c) calc(var(--p) * 1%), #E8EDF5 0);
+}
+.ring--antes { --c: #D9480F; width: 84px; height: 84px; }
+.ring__n { font-family: var(--sc-font-display); font-weight: 600; font-size: 2rem; line-height: 1; letter-spacing: -0.03em; }
+.ring--antes .ring__n { font-size: 1.6rem; color: #B4410B; }
+.ring__l { font-size: 0.68rem; color: var(--sc-ink-soft); margin-top: 0.2rem; text-align: center; max-width: 70%; line-height: 1.15; }
+.score__verdict { flex: 1 1 14rem; }
+.score__verdict p { margin: 0; color: var(--sc-ink-soft); }
+.score__verdict .score__lvl { color: var(--sc-ink); font-weight: 600; font-size: 1.2rem; margin-bottom: 0.2rem; }
+.score__bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.score__bars li { display: grid; grid-template-columns: 1fr auto; row-gap: 0.35rem; font-size: 0.95rem; }
+.score__bars b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.score__bars i { position: relative; grid-column: 1 / -1; height: 8px; border-radius: 8px; background: #E8EDF5; }
+.score__bars i::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--v); border-radius: 8px; background: var(--vc-ok); }
+.score__bars em { position: absolute; top: -3px; bottom: -3px; left: var(--o); width: 3px; border-radius: 2px; background: #8A96AA; }
+.score__issues { padding: 1rem 1.1rem; border-radius: 14px; background: #FFF4EC; }
+.score__issues h3 { margin: 0 0 0.55rem; font-size: 1rem; font-weight: 600; color: #7A2E0B; }
+.score__issues ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+.score__issues li { display: flex; gap: 0.5rem; font-size: 0.95rem; color: #5B2A10; }
+.score__issues li::before { content: "✓"; color: var(--vc-ok); font-weight: 700; }
+
 .qchips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; }
 .qchips li { max-width: 100%; }
 .qchips details { border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1px #DCE4F1; }

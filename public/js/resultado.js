@@ -26,9 +26,9 @@
   }
 
   /* Suporte (WhatsApp) mostrado depois da compra e enquanto o Pix aguarda. */
-  var SUPORTE = { numero: '5567981728232', rotulo: '(67) 98172-8232' };
+  /* Número vem do painel (R.suporte); sem número, os blocos de suporte não aparecem. */
   function suporteUrl() {
-    return 'https://wa.me/' + SUPORTE.numero + '?text=' + encodeURIComponent('Olá! Comprei na Vaga Certa e preciso de ajuda. Código do pedido: ' + id);
+    return 'https://wa.me/' + R.suporte.numero + '?text=' + encodeURIComponent('Olá! Comprei na Vaga Certa e preciso de ajuda. Código do pedido: ' + id);
   }
 
   function money(v) { return 'R$\u00a0' + v.toFixed(2).replace('.', ','); }
@@ -65,6 +65,8 @@
       '<p class="rintro__hi">Pronto' + (nome ? ', <span data-clarity-mask="true">' + esc(nome) + '</span>' : '') + '! Seu resultado:</p>' +
       '<h1>' + esc(a.titulo_perfil) + '</h1>' +
       (a.resumo_ia ? '<p class="rlead">' + esc(firstSentence(a.resumo_ia, 220)) + '</p>' : '') + '</section>';
+
+    html += scoreBlock(a);
 
     if (quals.length) {
       html += '<section class="rsec" aria-labelledby="h-q"><h2 class="rh2" id="h-q">Seus pontos fortes</h2>' +
@@ -103,6 +105,32 @@
     observeBars();
     if (!paid && R.pix) startPolling(); else stopPolling();
     if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
+  }
+
+  /* Pontuação do currículo: mesma régua para o currículo enviado e para o novo. */
+  function nivel(n) { return n >= 90 ? 'Excelente' : n >= 75 ? 'Muito bom' : n >= 55 ? 'Bom' : 'Precisa melhorar'; }
+  function ring(n, rot, mod) {
+    return '<div class="ring' + (mod ? ' ring--' + mod : '') + '" style="--p:' + n + '"><span class="ring__n">' + n + '</span><span class="ring__l">' + esc(rot) + '</span></div>';
+  }
+  function scoreBlock(a) {
+    var sc = a.pontuacao;
+    if (!sc || !sc.depois) return '';
+    var d = sc.depois, an = sc.antes;
+    var crit = [['Estrutura', 'estrutura'], ['Conteúdo', 'conteudo'], ['Palavras-chave das vagas', 'keywords'], ['Clareza', 'clareza']];
+    var probs = a.problemas || [];
+    return '<section class="score" aria-labelledby="h-s"><h2 class="rh2" id="h-s">Pontuação do currículo</h2>' +
+      '<div class="score__card"><div class="score__top">' +
+        (an ? '<div class="score__pair">' + ring(an.total, 'Seu currículo', 'antes') + '<span class="score__arrow" aria-hidden="true">→</span>' + ring(d.total, 'Vaga Certa') + '</div>'
+            : ring(d.total, 'de 100')) +
+        '<div class="score__verdict"><p class="score__lvl">' + nivel(d.total) + '</p><p>' +
+          (an ? 'Seu currículo subiu de ' + an.total + ' para ' + d.total + ' pontos com a reescrita da IA.' : 'Seu novo currículo já sai pronto para os filtros das empresas.') + '</p></div></div>' +
+        '<ul class="score__bars">' + crit.map(function (c) {
+          var v = d.criterios[c[1]], o = an ? an.criterios[c[1]] : null;
+          return '<li><span>' + c[0] + '</span><b>' + v + '%</b><i style="--v:' + v + '%"' + (o != null ? ' data-antes="' + o + '"' : '') + '>' + (o != null ? '<em style="--o:' + o + '%"></em>' : '') + '</i></li>';
+        }).join('') + '</ul>' +
+        (probs.length ? '<div class="score__issues"><h3>O que corrigimos no currículo que você enviou</h3><ul>' + probs.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '') +
+        '<p class="compat-note">Régua da Vaga Certa: estrutura, conteúdo, palavras-chave das vagas escolhidas e clareza' + (an ? '. A marca cinza na barra é o seu currículo antes.' : '.') + '</p>' +
+      '</div></section>';
   }
 
   function sideText(paid) {
@@ -156,8 +184,8 @@
       pdfLink('/curriculo/' + R.id + '/foto.pdf', 'vc-btn', 'Currículo com foto') +
       pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
       '<p class="vc-note">' + saveHint() + '</p>' +
-      '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
-        '<a class="vc-btn vc-btn--ghost" href="' + suporteUrl() + '" target="_blank" rel="noopener">WhatsApp ' + SUPORTE.rotulo + '</a></div>' +
+      (R.suporte ? '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
+        '<a class="vc-btn vc-btn--ghost" href="' + suporteUrl() + '" target="_blank" rel="noopener">WhatsApp ' + R.suporte.rotulo + '</a></div>' : '') +
       '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
       upsellBlock() +
       '<h2 class="rh2 rh2--sm">Ative seu VIP' + (ate ? ' <span>até ' + ate + '</span>' : '') + '</h2>' +
@@ -365,7 +393,7 @@
       '<textarea class="pix__code" id="pixCode" readonly rows="3">' + esc(px.copiaECola) + '</textarea>' +
       '<button class="vc-btn vc-btn--lg vc-btn--block" id="copyPix" type="button">Copiar código Pix</button>' +
       (px.expira ? '<p class="vc-note">Válido até ' + esc(fmtDate(px.expira)) + '.</p>' : '') +
-      '<p class="vc-note">Pagou e não liberou em alguns minutos? Chame o suporte no WhatsApp: <a href="' + suporteUrl() + '" target="_blank" rel="noopener">' + SUPORTE.rotulo + '</a>.</p>' +
+      (R.suporte ? '<p class="vc-note">Pagou e não liberou em alguns minutos? Chame o suporte no WhatsApp: <a href="' + suporteUrl() + '" target="_blank" rel="noopener">' + R.suporte.rotulo + '</a>.</p>' : '') +
     '</div>';
   }
   function fmtDate(s) {
