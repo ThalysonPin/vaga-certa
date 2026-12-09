@@ -174,3 +174,65 @@ body.vc-quiz { min-height: 100svh; background: linear-gradient(180deg, #fff 0%, 
 .upl input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .upl__alt { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--sc-ink-soft); }
 .upl__alt a, .vc-error a { color: var(--sc-accent); font-weight: 600; }
+
+/* Parte 1 · Seu plano: barras deslizantes */
+.qslider { display: grid; gap: 1rem; padding: 1.4rem 1.2rem 1.1rem; border-radius: 20px; background: #F6F9FF; box-shadow: inset 0 0 0 1px #E3EAF6; }
+.qslider__val { justify-self: center; font-family: var(--sc-font-display); font-weight: 600; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); letter-spacing: -0.02em; color: var(--sc-accent); text-align: center; }
+.qrange { --f: 50%; -webkit-appearance: none; appearance: none; width: 100%; height: 34px; margin: 0; background: transparent; cursor: pointer; }
+.qrange::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--sc-accent) var(--f), #D9E2F1 var(--f)); }
+.qrange::-moz-range-track { height: 8px; border-radius: 8px; background: #D9E2F1; }
+.qrange::-moz-range-progress { height: 8px; border-radius: 8px; background: var(--sc-accent); }
+.qrange::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: #fff; border: 3px solid var(--sc-accent); box-shadow: 0 4px 12px -4px hsl(var(--sc-shadow-color) / 0.5); }
+.qrange::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid var(--sc-accent); }
+.qrange:focus-visible { outline: none; }
+.qrange:focus-visible::-webkit-slider-thumb { outline: 3px solid color-mix(in oklab, var(--sc-accent) 35%, transparent); outline-offset: 2px; }
+.qslider__ticks { display: flex; justify-content: space-between; font-size: 0.88rem; color: var(--sc-ink-soft); }
+.qslider__ticks span { display: grid; justify-items: center; gap: 0.2rem; text-align: center; }
+.qslider__ticks span:first-child { justify-items: start; }
+.qslider__ticks span:last-child { justify-items: end; }
+.qslider__ticks em { font-style: normal; font-size: 0.72rem; font-weight: 600; color: var(--vc-ok); background: #E8F7EF; padding: 0.1rem 0.45rem; border-radius: 999px; }
+.qslider__ticks--n { padding-inline: 8px; }
+.qslider__ticks--n span, .qslider__ticks--n span:first-child, .qslider__ticks--n span:last-child { width: 14px; justify-items: center; }
+/* duas barras sobrepostas para a faixa de salário */
+.qdual { --a: 10%; --b: 30%; position: relative; height: 34px; }
+.qdual::before { content: ""; position: absolute; left: 0; right: 0; top: 13px; height: 8px; border-radius: 8px; background: linear-gradient(90deg, #D9E2F1 var(--a), var(--sc-accent) var(--a), var(--sc-accent) var(--b), #D9E2F1 var(--b)); }
+.qdual .qrange { position: absolute; inset: 0; pointer-events: none; }
+.qdual .qrange::-webkit-slider-runnable-track { background: transparent; }
+.qdual .qrange::-moz-range-track, .qdual .qrange::-moz-range-progress { background: transparent; }
+.qdual .qrange::-webkit-slider-thumb { pointer-events: auto; position: relative; z-index: 1; }
+.qdual .qrange::-moz-range-thumb { pointer-events: auto; }
+
+/* Telas de transição e plano */
+.qinter, .qplan { display: grid; gap: 1.1rem; }
+.qcompare { display: flex; justify-content: center; align-items: flex-end; gap: clamp(1.5rem, 8vw, 3.5rem); height: 13rem; padding: 1.2rem 1rem 0; border-radius: 20px; background: #F6F9FF; box-shadow: inset 0 0 0 1px #E3EAF6; }
+.qcompare__col { display: grid; justify-items: center; align-content: end; gap: 0.5rem; height: 100%; }
+.qcompare__col p { margin: 0 0 0.9rem; font-size: 0.9rem; font-weight: 600; color: var(--sc-ink-soft); text-align: center; }
+.qcompare__bar { display: grid; justify-items: center; align-content: start; width: 4.6rem; height: calc(var(--h) * 0.72); min-height: 2.6rem; padding-top: 0.5rem; border-radius: 12px 12px 4px 4px; background: var(--vc-ok); color: #fff; transform-origin: bottom; animation: q-grow 700ms var(--sc-ease-out) both 150ms; }
+.qcompare__bar--bad { background: #E8590C; }
+.qcompare__bar b { font-family: var(--sc-font-display); font-size: 1.3rem; font-weight: 600; }
+@keyframes q-grow { from { transform: scaleY(0.05); } }
+.qsum { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.qsum li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.85rem 1rem; border-radius: 14px; background: #F6F9FF; box-shadow: inset 0 0 0 1px #E3EAF6; }
+.qsum span { color: var(--sc-ink-soft); }
+.qsum b { font-weight: 600; text-align: right; }
+.qgen { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.9rem; }
+.qgen li { display: flex; align-items: center; gap: 0.7rem; font-size: 1.05rem; color: var(--sc-ink-soft); opacity: 0.45; transition: opacity 250ms; }
+.qgen li::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid #D2DCEC; }
+.qgen li.is-on { opacity: 1; color: var(--sc-ink); }
+.qgen li.is-on::before { border-color: var(--sc-accent) transparent var(--sc-accent) var(--sc-accent); animation: q-spin 800ms linear infinite; }
+.qgen li.is-done { opacity: 1; color: var(--sc-ink); }
+.qgen li.is-done::before { border: 0; background: var(--vc-ok) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.3l2.6 2.6L14 7.4' stroke='%23fff' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat; }
+@keyframes q-spin { to { transform: rotate(360deg); } }
+.qplan__line { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.7rem; font-size: 0.82rem; font-weight: 600; color: var(--sc-ink-soft); }
+.qplan__line i { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--sc-accent) 6%, #D9E2F1 6%); position: relative; }
+.qplan__line i::after { content: "🏁"; position: absolute; right: -4px; top: -14px; font-size: 1rem; font-style: normal; }
+.qplan__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.7rem; counter-reset: p; }
+.qplan__steps li { position: relative; display: grid; gap: 0.25rem; padding: 1rem 1rem 1rem 3.3rem; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px #E1E7F1; counter-increment: p; }
+.qplan__steps li::before { content: counter(p); position: absolute; left: 1rem; top: 1rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #EEF2F8; color: var(--sc-ink-soft); font-weight: 600; font-size: 0.85rem; }
+.qplan__steps li.is-next { box-shadow: inset 0 0 0 2px var(--sc-accent); background: var(--vc-blue-50); }
+.qplan__steps li.is-next::before { background: var(--sc-accent); color: #fff; }
+.qplan__steps b { font-weight: 600; }
+.qplan__steps span { color: var(--sc-ink-soft); font-size: 0.94rem; line-height: 1.45; }
+.qplan__steps em { justify-self: start; margin-top: 0.3rem; font-style: normal; font-size: 0.75rem; font-weight: 600; color: #fff; background: var(--sc-accent); padding: 0.15rem 0.55rem; border-radius: 999px; }
+.qplan__pct { margin: 0; font-size: 0.85rem; color: var(--sc-ink-soft); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .qcompare__bar { animation: none; } .qgen li.is-on::before { animation: none; } }

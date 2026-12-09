@@ -66,6 +66,7 @@
       '<h1>' + esc(a.titulo_perfil) + '</h1>' +
       (a.resumo_ia ? '<p class="rlead">' + esc(firstSentence(a.resumo_ia, 220)) + '</p>' : '') + '</section>';
 
+    html += planBlock(R.plano, paid);
     html += scoreBlock(a);
 
     if (quals.length) {
@@ -105,6 +106,21 @@
     observeBars();
     if (!paid && R.pix) startPolling(); else stopPolling();
     if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
+  }
+
+  /* Plano personalizado (respostas do começo do quiz). O passo 1 conclui com o pagamento. */
+  function planBlock(pl, paid) {
+    if (!pl) return '';
+    var ate = new Date(pl.ate).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+    var pct = paid ? 33 : 0;
+    return '<section class="plan" aria-labelledby="h-pl"><p class="plan__k">Seu plano de ' + pl.semanas + ' semanas</p>' +
+      '<h2 class="rh2" id="h-pl">Conquiste uma vaga de ' + esc(pl.cargo) + ' até ' + esc(ate) + '</h2>' +
+      '<div class="plan__bar" style="--v:' + pct + '%"><i></i><span>' + pct + '% concluído</span></div>' +
+      '<ol class="plan__steps">' +
+        '<li class="' + (paid ? 'is-done' : 'is-next') + '"><b>Crie um currículo que se destaque</b><span>' + (paid ? 'Feito: seus currículos estão prontos para baixar.' : 'Seu currículo está pronto. Libere para baixar os PDFs.') + '</span></li>' +
+        '<li class="' + (paid ? 'is-next' : '') + '"><b>Candidate-se às vagas certas</b><span>' + esc(pl.candidaturas) + ' candidaturas por semana, para chegar perto da sua meta de ' + pl.entrevistas + ' entrevista' + (pl.entrevistas > 1 ? 's' : '') + ' por semana.</span></li>' +
+        '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e vagas antecipadas no Close Friends.</span></li>' +
+      '</ol></section>';
   }
 
   /* Pontuação do currículo: mesma régua para o currículo enviado e para o novo. */

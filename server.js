@@ -18,6 +18,7 @@ const CV = require('./public/js/cv.js');
 const PDF = require('./lib/pdf');
 const asaas = require('./lib/asaas');
 const importador = require('./lib/importar');
+const lp = require('./lib/lp');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -104,6 +105,9 @@ async function readResult(id) {
   return r;
 }
 async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); }
+// Contador real de currículos gerados, mostrado na página inicial (só aparece a partir de 50).
+let totalCurriculos = 0;
+try { totalCurriculos = fs.readdirSync(RESULTS).filter(f => f.endsWith('.json')).length; } catch (_) { /* pasta vazia */ }
 
 function maskPhone(s) { const d = String(s || '').replace(/\D/g, ''); return d.length < 4 ? (s ? '••••' : '') : `(${d.slice(0, 2)}) •••••-••${d.slice(-2)}`; }
 function maskEmail(s) {
@@ -146,7 +150,8 @@ async function publicView(r) {
     analise: r.analise,
     vip: paid ? (r.vip || {}) : undefined,
     upsell: paid ? upsellView(r) : undefined,
-    suporte: suporteView()
+    suporte: suporteView(),
+    plano: planoView(r)
   };
 }
 function suporteView() {
@@ -171,6 +176,9 @@ async function landingHtml() {
     .replace(/\{\{PRECO_DE\}\}/g, of.promo ? `<s class="price__old">${brl(of.de)}</s>` : '')
     .replace(/\{\{DESCONTO\}\}/g, of.promo && of.desconto ? `<span class="price__off">-${of.desconto}%</span>` : '')
     .replace(/\{\{ESCASSEZ\}\}/g, of.promo ? esc(of.restam === 1 ? 'Resta 1 vaga com o preço de lançamento' : `Restam ${of.restam} vagas com o preço de lançamento`) : '')
+    .replace('{{SCANNER}}', lp.scannerHtml())
+    .replace(/<!--CONTADOR-->([\s\S]*?)<!--\/CONTADOR-->/g, (_, bloco) => totalCurriculos >= 50 ? bloco.replace('{{TOTAL}}', totalCurriculos.toLocaleString('pt-BR')) : '')
+    .replace(/<!--SEMIMPORTAR-->([\s\S]*?)<!--\/SEMIMPORTAR-->/g, (_, bloco) => importarNoAr() ? '' : bloco)
     .replace(/<!--IMPORTAR-->([\s\S]*?)<!--\/IMPORTAR-->/g, (_, bloco) => importarNoAr() ? bloco : '');
 }
 
@@ -334,6 +342,37 @@ function maskKey(k) { return k ? `${k.slice(0, 8)}…${k.slice(-4)}` : ''; }
 /* ------------------------------------------------------- validação quiz -- */
 const str = (v, max = 200) => (typeof v === 'string' ? v : '').trim().slice(0, max);
 const arr = (v, n, max = 80) => (Array.isArray(v) ? v : []).map(x => str(x, max)).filter(Boolean).slice(0, n);
+/* Primeira parte do quiz (o plano): prazo, entrevistas, obstáculo, setores, nível, tipo, modelo, salário e objetivo. */
+const PLANO_OPCOES = {
+  prazo: ['1m', '3m', '6m'],
+  obstaculo: ['convites', 'profissional', 'mudando', 'primeiro'],
+  nivel: ['primeiro', 'estagio', 'junior', 'pleno', 'senior', 'lideranca'],
+  tipo: ['integral', 'meio', 'temporario', 'estagio', 'naosei'],
+  modelo: ['presencial', 'hibrido', 'remoto', 'qualquer'],
+  objetivo: ['empolgue', 'entrevistas', 'salario', 'rapido']
+};
+function cleanPlano(b) {
+  const pick = k => (PLANO_OPCOES[k].includes(b[k]) ? b[k] : '');
+  const n = (v, min, max) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : null; };
+  const p = {
+    prazo: pick('prazo'), entrevistas: n(b.entrevistas, 1, 7), obstaculo: pick('obstaculo'), setores: arr(b.setores, 8, 40),
+    nivel: pick('nivel'), tipo: pick('tipo'), modelo: pick('modelo'), salMin: n(b.salMin, 0, 20000), salMax: n(b.salMax, 0, 20000), objetivo: pick('objetivo')
+  };
+  if (!p.prazo && !p.nivel && !p.objetivo) return null;
+  if (p.salMin != null && p.salMax != null && p.salMin > p.salMax) [p.salMin, p.salMax] = [p.salMax, p.salMin];
+  return p;
+}
+const PRAZO_SEMANAS = { '1m': 4, '3m': 13, '6m': 26 };
+function planoView(r) {
+  const p = r.respostas && r.respostas.plano;
+  if (!p || !p.prazo) return null;
+  const semanas = PRAZO_SEMANAS[p.prazo] || 13;
+  const ate = new Date(new Date(r.criadoEm).getTime() + semanas * 7 * 864e5);
+  const e = p.entrevistas || 3;
+  const cand = e <= 2 ? '4 a 6' : e <= 4 ? '6 a 8' : '10 a 12';
+  return { cargo: ai.vagaNomes(r.respostas)[0] || 'emprego', ate: ate.toISOString(), semanas, entrevistas: e, candidaturas: cand };
+}
+
 function cleanAnswers(b) {
   const a = {
     vagas: arr(b.vagas, 3, 40), vagaOutra: str(b.vagaOutra, 80), momento: str(b.momento, 20),
@@ -358,6 +397,8 @@ function cleanAnswers(b) {
     palavras: str(b.palavras, 120), conquista: str(b.conquista, 400),
     consentimento: b.consentimento === true
   };
+  const plano = cleanPlano(b);
+  if (plano) a.plano = plano;
   let foto = '';
   if (typeof b.foto === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.foto) && b.foto.length < 900 * 1024) foto = b.foto;
   const erros = [];
@@ -481,7 +522,7 @@ async function handle(req, res) {
       pessoal: { nome: a.nome, cidade: a.cidade, idade: a.idade, whatsapp: a.whatsapp, email: a.email, linkedin: a.linkedin, foto },
       respostas: a, analise: result, meta
     };
-    await writeResult(rec);
+    await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
   }
   if (m === 'POST' && p === '/api/importar') {
@@ -509,7 +550,7 @@ async function handle(req, res) {
       pessoal: { nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, foto },
       respostas: out.a, analise: out.result, meta: out.meta
     };
-    await writeResult(rec);
+    await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)$/))) {

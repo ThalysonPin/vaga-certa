@@ -3,6 +3,7 @@
 // Uso: BASE=http://localhost:3002 DATA_DIR=... node ajustes-e2e.mjs fixtures/sample.json
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { passarPlano } from './fixtures/plano.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4600';
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -40,11 +41,9 @@ const phone = async ua => {
   await pg.goto(`${BASE}/quiz`); await pg.evaluate(() => localStorage.clear()); await pg.reload();
   await pg.evaluate(() => { window.__submits = 0; document.addEventListener('submit', () => window.__submits++, true); });
   ok(await pg.locator('form').count() === 0, 'quiz sem nenhum <form> na página');
-  await pg.click('text=Auxiliar administrativo'); await pg.click('#next'); await pg.waitForTimeout(250);
-  await pg.click('label:has-text("Primeiro emprego")');
-  await pg.waitForSelector('[name=nome]', { timeout: 3000 });
-  ok(true, 'escolha única ainda avança sozinha');
-  ok(await pg.getAttribute('[name=nome]', 'autocomplete') === 'off' && await pg.getAttribute('[name=cidade]', 'autocomplete') === 'off', 'no Instagram: nome e cidade com autocomplete="off"');
+  const vis = await passarPlano(pg);
+  ok(vis.auto, 'escolha única ainda avança sozinha');
+  ok(await pg.getAttribute('[name=nome]', 'autocomplete') === 'off' && vis.cidadeAuto === 'off', 'no Instagram: nome e cidade com autocomplete="off"');
   await pg.fill('[name=nome]', 'Lucas Pereira'); await pg.fill('[name=idade]', '19');
   await pg.focus('[name=idade]'); await pg.keyboard.press('Enter'); await pg.waitForSelector('[name=whatsapp]', { timeout: 3000 });
   ok(true, 'Enter (Continuar do teclado) no último campo vai para a próxima pergunta');
@@ -52,14 +51,13 @@ const phone = async ua => {
   await pg.fill('[name=whatsapp]', '67998887766'); await pg.fill('[name=email]', 'lucas@gmail.com'); await pg.click('#next'); await pg.waitForSelector('[name="escolaridade.nivel"]', { timeout: 3000 });
   await pg.click('#back'); await pg.waitForSelector('[name=whatsapp]');
   ok(await pg.inputValue('[name=email]') === 'lucas@gmail.com', 'Voltar mantém as respostas');
-  ok(await pg.evaluate(() => window.__submits) === 0, 'nenhum evento de envio de formulário em 4 telas (é o que dispara o popup do Instagram)');
+  ok(await pg.evaluate(() => window.__submits) === 0, 'nenhum evento de envio de formulário em 17 telas (é o que dispara o popup do Instagram)');
   await pg.close();
 }
 {
   const pg = await phone(ANDROID);
   await pg.goto(`${BASE}/quiz`); await pg.evaluate(() => localStorage.clear()); await pg.reload();
-  await pg.click('text=Auxiliar administrativo'); await pg.click('#next'); await pg.waitForTimeout(250);
-  await pg.click('label:has-text("Primeiro emprego")'); await pg.waitForSelector('[name=nome]');
+  await passarPlano(pg);
   ok(await pg.getAttribute('[name=nome]', 'autocomplete') === 'name', 'fora do Instagram o preenchimento automático continua (autocomplete="name")');
   await pg.close();
 }

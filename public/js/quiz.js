@@ -6,7 +6,7 @@
   var DATA = window.VC_VAGAS;
   /* Dois caminhos: /quiz (criar do zero) e /enviar (a pessoa manda o currículo que já tem). */
   var ENVIAR = location.pathname === '/enviar';
-  var KEY = ENVIAR ? 'vc_enviar_v1' : 'vc_quiz_v1';
+  var KEY = ENVIAR ? 'vc_enviar_v1' : 'vc_quiz_v2';
   var FILE = null; // currículo enviado: fica só na memória (não vai para o rascunho)
   if (ENVIAR) document.title = 'Enviar currículo · Vaga Certa';
   /* Navegador interno do Instagram/Facebook: ele oferece "Salvar as informações"
@@ -24,13 +24,20 @@
     temExperiencia: '', experiencias: [{ cargo: '', empresa: '', inicio: '', fim: '', atual: false, atividades: '' }], informal: '',
     habilidades: [], habilidadeOutra: '', competencias: [],
     idiomas: [], turnos: [], inicioImediato: false, cnh: 'Não tenho', veiculo: false,
-    palavras: '', conquista: '', foto: '', consentimento: false
+    palavras: '', conquista: '', foto: '', consentimento: false,
+    // Primeira parte: o plano (perguntas no estilo das plataformas de otimização de currículo)
+    prazo: '3m', entrevistas: 3, obstaculo: '', setores: ['Aberto a todos os setores'], nivel: '', tipo: 'integral', modelo: 'qualquer',
+    salMin: 1800, salMax: 3000, objetivo: ''
   };
   var S = JSON.parse(JSON.stringify(blank));
   var at = 0;
   try {
     var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (saved && saved.s) { S = Object.assign(S, saved.s); at = Math.max(0, saved.at | 0); }
+    else if (!ENVIAR) { // rascunho do quiz antigo: aproveita as respostas e recomeça do início
+      var old = JSON.parse(localStorage.getItem('vc_quiz_v1') || 'null');
+      if (old && old.s) S = Object.assign(S, old.s);
+    }
   } catch (_) { /* sem armazenamento: começa do zero */ }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify({ s: S, at: at })); } catch (_) { /* cheio ou bloqueado */ } }
 
@@ -55,39 +62,43 @@
     return (kicker ? '<p class="qkicker">' + esc(kicker) + '</p>' : '') + '<h1 class="qh" tabindex="-1">' + esc(h) + '</h1>' + (sub ? '<p class="qsub">' + esc(sub) + '</p>' : '');
   }
   function firstName() { return (S.nome || '').trim().split(/\s+/)[0] || ''; }
+  function brl(n) { return 'R$ ' + Number(n).toLocaleString('pt-BR') + (n >= 10000 ? '+' : ''); }
+  var PRAZOS = [['1m', '1 mês'], ['3m', '3 meses'], ['6m', '6+ meses']];
+  var PRAZO_SEM = { '1m': 4, '3m': 13, '6m': 26 };
+  function cargo() {
+    var v = (DATA.VAGAS.filter(function (x) { return x.id === S.vagas[0]; })[0] || {}).nome;
+    return v || S.vagaOutra || 'emprego';
+  }
+  function dataAlvo() {
+    var d = new Date(Date.now() + (PRAZO_SEM[S.prazo] || 13) * 7 * 864e5);
+    return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
+  }
+  function candidaturas() { var e = +S.entrevistas || 3; return e <= 2 ? '4 a 6' : e <= 4 ? '6 a 8' : '10 a 12'; }
+  // Barra deslizante sem name: o valor vai para S[data-key] no evento input (ver abaixo).
+  function range(key, min, max, step, val, label) {
+    return '<input class="qrange" type="range" data-key="' + key + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + val + '" aria-label="' + esc(label) + '" style="--f:' + ((val - min) / (max - min) * 100) + '%">';
+  }
 
   /* --------------------------------------------------------- telas -- */
-  var STEPS = [
-    {
+  var VAGAS_STEP =     {
       id: 'vagas',
       render: function () {
         var n = S.vagas.length;
-        return head('Vamos começar', 'Em quais vagas você quer entrar?', 'Escolha até 3. A IA vai medir sua compatibilidade com cada uma.') +
+        return head(ENVIAR ? 'Vagas' : '', 'Qual cargo você está procurando?', 'Seja específico: escolha até 3. A IA mede sua compatibilidade com cada um.') +
           '<fieldset class="chips"><legend class="sr-only">Vagas</legend>' + DATA.VAGAS.map(function (v) {
             var on = S.vagas.indexOf(v.id) > -1; return chip('vagas[]', v.id, v.nome, on, !on && n >= 3);
           }).join('') + '</fieldset>' + field('vagaOutra', 'Outra vaga que não está na lista', S.vagaOutra, { opt: true, ph: 'Ex.: Auxiliar de farmácia' });
       },
       check: function () { return S.vagas.length || S.vagaOutra.trim() ? '' : 'Escolha pelo menos uma vaga.'; },
       live: true
-    },
-    {
-      id: 'momento',
-      render: function () {
-        return head('', 'Qual é o seu momento agora?') + '<fieldset class="opts">' +
-          opt('momento', 'primeiro', 'Primeiro emprego', 'Nunca trabalhei de carteira assinada', S.momento === 'primeiro') +
-          opt('momento', 'recolocacao', 'Voltando ao mercado', 'Estou sem emprego e quero voltar', S.momento === 'recolocacao') +
-          opt('momento', 'mudar', 'Mudar de área', 'Quero trabalhar com outra coisa', S.momento === 'mudar') +
-          opt('momento', 'crescer', 'Crescer na minha área', 'Quero um cargo ou salário melhor', S.momento === 'crescer') + '</fieldset>';
-      },
-      check: function () { return S.momento ? '' : 'Escolha uma opção.'; },
-      auto: true
-    },
+    };
+
+  var CV_STEPS = [
     {
       id: 'pessoal',
       render: function () {
-        return head('Sobre você', 'Como você se chama?', 'Do jeito que deve aparecer no currículo.') + '<div class="qgrid">' +
+        return head('Seu currículo', 'Como você se chama?', 'Do jeito que deve aparecer no currículo.') + '<div class="qgrid">' +
           field('nome', 'Nome completo', S.nome, { full: true, auto: 'name', ph: 'Ex.: Maria Aparecida dos Santos', max: 90, attrs: ' autocapitalize="words"' }) +
-          field('cidade', 'Cidade e estado', S.cidade, { auto: 'address-level2', ph: 'Dourados, MS', attrs: ' autocapitalize="words"' }) +
           field('idade', 'Idade', S.idade, { opt: true, mode: 'numeric', max: 3, ph: 'Ex.: 24' }) + '</div>';
       },
       check: function () { return S.nome.trim().split(/\s+/).length >= 2 ? '' : 'Escreva seu nome e sobrenome.'; }
@@ -258,6 +269,168 @@
     }
   ];
 
+  /* Parte 1 · Seu plano. Mesma sequência das plataformas de otimização de currículo,
+     adaptada para quem procura emprego em Dourados e região. */
+  var none = function () { return ''; };
+  var CIDADE_STEP = {
+    id: 'cidade',
+    render: function () {
+      return head('', 'Em qual cidade você está procurando emprego?', 'Vamos usar isso no seu currículo e no seu plano.') +
+        field('cidade', 'Cidade e estado', S.cidade, { auto: 'address-level2', ph: 'Dourados, MS', attrs: ' autocapitalize="words"' });
+    },
+    check: function () { return S.cidade.trim().length >= 3 ? '' : 'Informe sua cidade.'; }
+  };
+  var SETORES = ['Aberto a todos os setores', 'Comércio e varejo', 'Indústria e frigoríficos', 'Agronegócio', 'Saúde', 'Escritório e administração', 'Alimentação e restaurantes', 'Logística e transporte', 'Educação', 'Construção', 'Beleza e estética', 'Tecnologia'];
+  var PLANO = [
+    {
+      id: 'prazo',
+      render: function () {
+        var i = Math.max(0, PRAZOS.map(function (p) { return p[0]; }).indexOf(S.prazo));
+        return head('Vamos montar seu plano', 'Em quanto tempo você quer conseguir um emprego?') +
+          '<div class="qslider"><output class="qslider__val" id="out-prazo">' + PRAZOS[i][1] + '</output>' + range('prazo', 0, 2, 1, i, 'Prazo') +
+          '<div class="qslider__ticks">' + PRAZOS.map(function (p, k) { return '<span>' + p[1] + (k === 1 ? '<em>Recomendado</em>' : '') + '</span>'; }).join('') + '</div></div>';
+      },
+      check: none
+    },
+    {
+      id: 'entrevistas',
+      render: function () {
+        return head('', 'Quantas entrevistas por semana você gostaria de conseguir?') +
+          '<div class="qslider"><output class="qslider__val" id="out-entrevistas">' + S.entrevistas + (S.entrevistas > 1 ? ' entrevistas' : ' entrevista') + ' por semana</output>' +
+          range('entrevistas', 1, 7, 1, S.entrevistas, 'Entrevistas por semana') +
+          '<div class="qslider__ticks qslider__ticks--n">' + [1, 2, 3, 4, 5, 6, 7].map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div></div>';
+      },
+      check: none
+    },
+    {
+      id: 'obstaculo',
+      render: function () {
+        return head('', 'O que mais te impede de ser chamado para entrevistas?') + '<fieldset class="opts">' +
+          opt('obstaculo', 'convites', 'Não recebo convites', 'Mando currículo e ninguém responde', S.obstaculo === 'convites') +
+          opt('obstaculo', 'profissional', 'Meu currículo não parece profissional', 'Não sei deixar bonito e organizado', S.obstaculo === 'profissional') +
+          opt('obstaculo', 'mudando', 'Estou mudando de área', 'Não sei como apresentar minha experiência', S.obstaculo === 'mudando') +
+          opt('obstaculo', 'primeiro', 'Nunca tive um currículo', 'É meu primeiro emprego', S.obstaculo === 'primeiro') + '</fieldset>';
+      },
+      check: function () { return S.obstaculo ? '' : 'Escolha uma opção.'; },
+      auto: true
+    },
+    {
+      id: 'i-filtros', inter: true,
+      render: function () {
+        return '<div class="qinter">' + head('Você não está sozinho', 'Com a Vaga Certa, seu currículo chega pronto para os filtros') +
+          '<p class="qsub">Muitas empresas usam sistemas que leem o currículo antes do RH. Currículo fora do padrão nem chega a ser visto.</p>' +
+          '<div class="qcompare">' +
+            '<div class="qcompare__col"><span class="qcompare__bar qcompare__bar--bad" style="--h:31%"><b>31</b></span><p>Currículo comum</p></div>' +
+            '<div class="qcompare__col"><span class="qcompare__bar" style="--h:96%"><b>96</b></span><p>Com a Vaga Certa</p></div>' +
+          '</div><p class="vc-note">Exemplo com a régua de pontuação da Vaga Certa: estrutura, conteúdo, palavras-chave e clareza.</p></div>';
+      },
+      check: none
+    },
+    CIDADE_STEP,
+    VAGAS_STEP,
+    {
+      id: 'setores',
+      render: function () {
+        return head('', 'Em quais setores você quer trabalhar?', 'Pode escolher mais de um.') +
+          '<fieldset class="chips"><legend class="sr-only">Setores</legend>' + SETORES.map(function (t) { return chip('setores[]', t, t, S.setores.indexOf(t) > -1); }).join('') + '</fieldset>';
+      },
+      check: function () { return S.setores.length ? '' : 'Escolha pelo menos um setor, ou "Aberto a todos os setores".'; },
+      live: true
+    },
+    {
+      id: 'nivel',
+      render: function () {
+        return head('', 'Qual o seu nível de carreira?') + '<fieldset class="opts">' +
+          opt('nivel', 'primeiro', 'Primeiro emprego', 'Ainda não trabalhei de carteira assinada', S.nivel === 'primeiro') +
+          opt('nivel', 'estagio', 'Estágio ou estudante', 'Estou estudando e quero começar', S.nivel === 'estagio') +
+          opt('nivel', 'junior', 'Júnior', 'Até 2 anos de experiência', S.nivel === 'junior') +
+          opt('nivel', 'pleno', 'Pleno', 'De 2 a 5 anos de experiência', S.nivel === 'pleno') +
+          opt('nivel', 'senior', 'Sênior', 'Mais de 5 anos de experiência', S.nivel === 'senior') +
+          opt('nivel', 'lideranca', 'Liderança', 'Supervisão, gerência ou coordenação', S.nivel === 'lideranca') + '</fieldset>';
+      },
+      check: function () { return S.nivel ? '' : 'Escolha uma opção.'; },
+      auto: true
+    },
+    {
+      id: 'tipo',
+      render: function () {
+        return head('', 'Que tipo de emprego você está buscando?') + '<fieldset class="opts">' +
+          opt('tipo', 'integral', 'Tempo integral', 'Carteira assinada (CLT)', S.tipo === 'integral') +
+          opt('tipo', 'meio', 'Meio período', '', S.tipo === 'meio') +
+          opt('tipo', 'temporario', 'Temporário ou freelancer', 'Por projeto, safra ou fim de ano', S.tipo === 'temporario') +
+          opt('tipo', 'estagio', 'Estágio ou Jovem Aprendiz', '', S.tipo === 'estagio') +
+          opt('tipo', 'naosei', 'Ainda não sei', '', S.tipo === 'naosei') + '</fieldset>';
+      },
+      check: function () { return S.tipo ? '' : 'Escolha uma opção.'; },
+      auto: true
+    },
+    {
+      id: 'modelo',
+      render: function () {
+        return head('', 'Você está aberto a trabalhar remotamente?') + '<fieldset class="opts">' +
+          opt('modelo', 'presencial', 'Prefiro presencial', 'Perto de casa', S.modelo === 'presencial') +
+          opt('modelo', 'hibrido', 'Híbrido', 'Alguns dias em casa', S.modelo === 'hibrido') +
+          opt('modelo', 'remoto', 'Sim, prefiro remoto', 'De casa', S.modelo === 'remoto') +
+          opt('modelo', 'qualquer', 'Aberto a qualquer modelo', '', S.modelo === 'qualquer') + '</fieldset>';
+      },
+      check: function () { return S.modelo ? '' : 'Escolha uma opção.'; },
+      auto: true
+    },
+    {
+      id: 'salario',
+      render: function () {
+        var lo = 1000, hi = 10000;
+        return head('', 'Qual faixa salarial você está procurando?', 'Por mês. Fica só no seu plano, não vai para o currículo.') +
+          '<div class="qslider"><output class="qslider__val" id="out-sal">' + brl(S.salMin) + ' a ' + brl(S.salMax) + '</output>' +
+          '<div class="qdual" style="--a:' + ((S.salMin - lo) / (hi - lo) * 100) + '%;--b:' + ((S.salMax - lo) / (hi - lo) * 100) + '%">' +
+            range('salMin', lo, hi, 100, S.salMin, 'Salário mínimo') + range('salMax', lo, hi, 100, S.salMax, 'Salário máximo') + '</div>' +
+          '<div class="qslider__ticks qslider__ticks--ends"><span>R$ 1.000</span><span>R$ 10.000+</span></div></div>';
+      },
+      check: none
+    },
+    {
+      id: 'objetivo',
+      render: function () {
+        return head('', 'Qual é o seu objetivo principal?') + '<fieldset class="opts">' +
+          opt('objetivo', 'empolgue', 'Encontrar um trabalho que me empolgue', '', S.objetivo === 'empolgue') +
+          opt('objetivo', 'entrevistas', 'Conseguir mais entrevistas', '', S.objetivo === 'entrevistas') +
+          opt('objetivo', 'salario', 'Ganhar mais', '', S.objetivo === 'salario') +
+          opt('objetivo', 'rapido', 'Conseguir emprego o mais rápido possível', '', S.objetivo === 'rapido') + '</fieldset>';
+      },
+      check: function () { return S.objetivo ? '' : 'Escolha uma opção.'; },
+      auto: true
+    },
+    {
+      id: 'gerar', inter: true, gera: true, nextLabel: 'Gerar plano',
+      render: function () {
+        var P = { '1m': '1 mês', '3m': '3 meses', '6m': '6+ meses' };
+        var tag = function (k, v) { return '<li><span>' + esc(k) + '</span><b>' + esc(v) + '</b></li>'; };
+        return '<div class="qinter">' + head('Tudo pronto', 'Estamos prontos para criar o seu plano personalizado') +
+          '<ul class="qsum">' + tag('Cargo', cargo()) + tag('Cidade', S.cidade) + tag('Prazo', P[S.prazo]) + tag('Meta', S.entrevistas + ' entrevista' + (S.entrevistas > 1 ? 's' : '') + ' por semana') + '</ul>' +
+          '<ol class="qgen" id="qgen" hidden><li>Analisando seu perfil</li><li>Criando seu plano de 3 passos</li><li>Quase pronto!</li></ol></div>';
+      },
+      check: none
+    },
+    {
+      id: 'plano', inter: true, nextLabel: 'Montar meu currículo',
+      render: function () {
+        var sem = PRAZO_SEM[S.prazo] || 13;
+        return '<div class="qplan">' + head('Seu plano personalizado', 'Conquiste uma vaga de ' + cargo() + ' até ' + dataAlvo()) +
+          '<p class="qsub">Plano de ' + sem + ' semanas, com a sua meta de ' + S.entrevistas + ' entrevista' + (S.entrevistas > 1 ? 's' : '') + ' por semana.</p>' +
+          '<div class="qplan__line" aria-hidden="true"><span>Hoje</span><i></i><span>' + dataAlvo() + '</span></div>' +
+          '<ol class="qplan__steps">' +
+            '<li class="is-next"><b>Crie um currículo que se destaque</b><span>Agora: a Vaga Certa monta seus dois currículos prontos para os filtros (ATS). Leva uns 5 minutos.</span><em>Próximo passo</em></li>' +
+            '<li><b>Candidate-se às vagas certas</b><span>' + candidaturas() + ' candidaturas por semana em vagas de ' + esc(cargo()) + ' em ' + esc(S.cidade.split(',')[0] || 'sua cidade') + '.</span></li>' +
+            '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e vagas antecipadas no Close Friends.</span></li>' +
+          '</ol><p class="qplan__pct">0% concluído</p></div>';
+      },
+      check: none
+    }
+  ];
+  PLANO.forEach(function (st) { st.fase = 'plano'; });
+  CV_STEPS.forEach(function (st) { st.fase = 'cv'; });
+  var STEPS = PLANO.concat(CV_STEPS);
+
   /* Telas do caminho "enviar meu currículo". */
   function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
   var ARQUIVO = {
@@ -291,7 +464,8 @@
   };
   if (ENVIAR) {
     var byId = function (id) { return STEPS.filter(function (x) { return x.id === id; })[0]; };
-    STEPS = [ARQUIVO, byId('vagas'), byId('pessoal'), byId('contato'), byId('foto'), REVISAO_ENVIAR];
+    STEPS = [ARQUIVO, byId('vagas'), byId('cidade'), byId('pessoal'), byId('contato'), byId('foto'), REVISAO_ENVIAR];
+    STEPS.forEach(function (st) { st.fase = ''; });
   }
 
   function readCv(file) {
@@ -361,8 +535,13 @@
     stepEl.classList.remove('is-in'); void stepEl.offsetWidth; stepEl.classList.add('is-in');
     err.hidden = true;
     back.hidden = at === 0;
-    next.textContent = st.last ? 'Gerar meu resultado' : 'Continuar';
-    $('#count').textContent = (at + 1) + ' de ' + STEPS.length;
+    next.textContent = st.last ? 'Gerar meu resultado' : (st.nextLabel || 'Continuar');
+    next.disabled = false;
+    stepEl.parentNode.classList.toggle('is-inter', !!st.inter);
+    if (st.fase) {
+      var fase = STEPS.filter(function (x) { return x.fase === st.fase; }), k = fase.indexOf(st);
+      $('#count').textContent = (st.fase === 'plano' ? 'Seu plano · ' : 'Seu currículo · ') + (k + 1) + ' de ' + fase.length;
+    } else $('#count').textContent = (at + 1) + ' de ' + STEPS.length;
     $('#bar').style.transform = 'scaleX(' + ((at + 1) / STEPS.length) + ')';
     if (focus) { var h = stepEl.querySelector('.qh'); if (h) h.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
   }
@@ -385,12 +564,33 @@
     if (t.dataset.lvl) { S.idiomas.forEach(function (x) { if (x.idioma === t.dataset.lvl) x.nivel = t.value; }); persist(); return; }
     if (t.id === 'fileFoto' || t.id === 'camFoto') { readPhoto(t.files && t.files[0]); return; }
     if (t.id === 'cvFile' || t.id === 'cvCam') { readCv(t.files && t.files[0]); return; }
+    var antesSet = S.setores.slice();
     collect();
+    if (t.name === 'setores[]') {
+      var ab = 'Aberto a todos os setores';
+      if (t.value === ab && t.checked) S.setores = [ab];
+      else if (t.checked && antesSet.indexOf(ab) > -1) S.setores = S.setores.filter(function (x) { return x !== ab; });
+      persist();
+    }
     if (!err.hidden && !STEPS[at].check()) err.hidden = true;
     if (STEPS[at].live && (t.type === 'checkbox' || t.type === 'radio' || t.tagName === 'SELECT')) rerender();
   });
   stepEl.addEventListener('input', function (ev) {
     var t = ev.target;
+    if (t.dataset.key) {
+      var k = t.dataset.key, v = +t.value;
+      t.style.setProperty('--f', ((v - t.min) / (t.max - t.min) * 100) + '%');
+      if (k === 'prazo') { S.prazo = PRAZOS[v][0]; $('#out-prazo').textContent = PRAZOS[v][1]; }
+      if (k === 'entrevistas') { S.entrevistas = v; $('#out-entrevistas').textContent = v + (v > 1 ? ' entrevistas' : ' entrevista') + ' por semana'; }
+      if (k === 'salMin' || k === 'salMax') {
+        if (k === 'salMin' && v > S.salMax - 200) { v = S.salMax - 200; t.value = v; }
+        if (k === 'salMax' && v < S.salMin + 200) { v = S.salMin + 200; t.value = v; }
+        S[k] = v;
+        var box = t.parentNode; box.style.setProperty('--a', ((S.salMin - 1000) / 90) + '%'); box.style.setProperty('--b', ((S.salMax - 1000) / 90) + '%');
+        $('#out-sal').textContent = brl(S.salMin) + ' a ' + brl(S.salMax);
+      }
+      persist(); return;
+    }
     if (t.name === 'whatsapp') {
       var d = t.value.replace(/\D/g, '').slice(0, 11);
       t.value = d.length > 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4) : d.length > 2 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d;
@@ -457,7 +657,20 @@
     var msg = STEPS[at].check();
     if (msg) { fail(msg); return; }
     if (STEPS[at].last) { submit(); return; }
+    if (STEPS[at].gera) { gerarPlano(); return; }
     at++; persist(); show(true);
+  }
+  function gerarPlano() {
+    var box = $('#qgen'), lis = box.querySelectorAll('li'), i = 0;
+    var rapido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box.hidden = false; next.disabled = true; back.hidden = true;
+    var sum = stepEl.querySelector('.qsum'); if (sum) sum.hidden = true;
+    lis[0].classList.add('is-on');
+    var t = setInterval(function () {
+      lis[i].classList.remove('is-on'); lis[i].classList.add('is-done'); i++;
+      if (i < lis.length) { lis[i].classList.add('is-on'); return; }
+      clearInterval(t); at++; persist(); show(true);
+    }, rapido ? 250 : 900);
   }
 
   /* --------------------------------------------------------- envio -- */
@@ -465,6 +678,7 @@
     var payload = JSON.parse(JSON.stringify(S));
     payload.cursos = payload.cursos.filter(function (c) { return c.nome.trim(); });
     if (payload.temExperiencia !== 'sim') payload.experiencias = [];
+    payload.momento = (S.nivel === 'primeiro' || S.obstaculo === 'primeiro') ? 'primeiro' : S.obstaculo === 'mudando' ? 'mudar' : S.objetivo === 'salario' ? 'crescer' : 'recolocacao';
     if (ENVIAR) {
       payload = { arquivo: FILE.dados, nome: S.nome, cidade: S.cidade, idade: S.idade, whatsapp: S.whatsapp, email: S.email, linkedin: S.linkedin,
         vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento };

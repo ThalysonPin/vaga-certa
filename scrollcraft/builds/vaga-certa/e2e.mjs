@@ -1,5 +1,6 @@
 // Ponta a ponta: quiz real no navegador -> resultado -> proteção -> pagamento (modo teste) -> download.
 import { chromium } from 'playwright-core';
+import { passarPlano } from './fixtures/plano.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -22,12 +23,9 @@ const next = async () => { await page.click('#next'); await page.waitForTimeout(
 { const a0 = await ctx.newPage(); await a0.goto(`${BASE}/admin-secret`); await a0.fill('#senha', env.ADMIN_PASSWORD); await a0.click('button[type=submit]'); await a0.waitForSelector('input[name=pm]'); await a0.waitForTimeout(300); await a0.click('label:has-text("Desligado")'); await a0.waitForTimeout(300); await a0.close(); }
 await page.goto(`${BASE}/quiz`);
 await page.evaluate(() => localStorage.clear()); await page.reload();
-// 1 vagas: validação primeiro
-await next(); const v1 = await page.textContent('#err'); console.log('validação vagas:', v1);
-await page.click('text=Auxiliar administrativo'); await page.click('text=Recepcionista'); await page.click('text=Atendente');
-const disabled = await page.locator('input[name="vagas[]"]:disabled').count(); console.log('chips desativados após 3:', disabled);
-await shot('01-vagas'); await next();
-await page.click('label:has-text("Primeiro emprego")'); await page.waitForSelector('[name=nome]', { timeout: 3000 }); console.log('avanço automático: ok');
+// 1 · plano (perguntas do começo)
+const vis = await passarPlano(page, { vagas: ['Auxiliar administrativo', 'Recepcionista', 'Atendente'] });
+console.log('plano:', vis.count, '→', vis.plano);
 await page.fill('[name=nome]', 'Lucas Pereira Gomes'); await page.fill('[name=idade]', '19'); await next();
 await page.fill('[name=whatsapp]', '67998887766'); console.log('máscara whatsapp:', await page.inputValue('[name=whatsapp]'));
 await page.fill('[name=email]', 'lucas.gomes@gmail.com'); await shot('04-contato'); await next();

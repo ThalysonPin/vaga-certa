@@ -22,6 +22,21 @@ body.vc-result { background: var(--sc-surface); }
 .rintro p.rlead { font-size: var(--sc-t-lg); line-height: 1.5; color: var(--sc-ink); max-width: 46ch; }
 
 /* Pontos fortes: chips que abrem ao tocar */
+/* Plano personalizado */
+.plan { display: grid; gap: 1rem; max-width: 46rem; padding: clamp(1.25rem, 3vw, 1.8rem); border-radius: 22px; background: var(--vc-navy); color: #fff; }
+.plan .rh2 { color: #fff; }
+.plan__k { margin: 0; font-size: 0.85rem; font-weight: 600; color: #9DB5F2; }
+.plan__bar { display: grid; gap: 0.4rem; }
+.plan__bar i { height: 8px; border-radius: 8px; background: linear-gradient(90deg, #6EE7B7 var(--v), rgba(255,255,255,.18) var(--v)); }
+.plan__bar span { font-size: 0.82rem; color: #CFDAF5; }
+.plan__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; counter-reset: p; }
+.plan__steps li { position: relative; display: grid; gap: 0.2rem; padding: 0.9rem 1rem 0.9rem 3.1rem; border-radius: 14px; background: rgba(255,255,255,.07); counter-increment: p; }
+.plan__steps li::before { content: counter(p); position: absolute; left: 0.9rem; top: 0.9rem; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: rgba(255,255,255,.15); font-weight: 600; font-size: 0.8rem; }
+.plan__steps li.is-next { background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1.5px #9DB5F2; }
+.plan__steps li.is-done::before { content: "✓"; background: #11875D; }
+.plan__steps b { font-weight: 600; }
+.plan__steps span { font-size: 0.93rem; color: #CFDAF5; line-height: 1.45; }
+
 /* Pontuação do currículo */
 .score { display: grid; gap: var(--sc-5); }
 .score__card { display: grid; gap: 1.4rem; padding: clamp(1.25rem, 3vw, 1.8rem); border-radius: 22px; background: #fff; box-shadow: inset 0 0 0 1px #E1E7F1; max-width: 46rem; }
