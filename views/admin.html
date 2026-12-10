@@ -138,9 +138,11 @@
     <div class="seg" role="radiogroup" aria-label="Modo de pagamento">
       <label><input type="radio" name="pm" value="desligado"> Desligado</label>
       <label><input type="radio" name="pm" value="teste"> Teste (libera sem cobrar)</label>
+      <label><input type="radio" name="pm" value="abacatepay"> AbacatePay (Pix) <span class="tag tag--pago">principal</span></label>
       <label><input type="radio" name="pm" value="asaas"> Asaas (Pix)</label>
     </div>
-    <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. Asaas gera um Pix de verdade e libera quando o pagamento é confirmado.</p>
+    <p class="msg" id="pmMsg" role="status" aria-live="polite"></p>
+    <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. AbacatePay e Asaas geram um Pix de verdade e liberam quando o pagamento é confirmado. Na AbacatePay o cliente não precisa digitar CPF; no Asaas, precisa. Só dá para escolher um gateway depois de salvar a chave dele abaixo. Quem já gerou um Pix no gateway anterior continua sendo liberado normalmente.</p>
     <h3 style="margin:0.6rem 0 0;font-size:1rem">Preço do currículo</h3>
     <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
       <div class="vc-field" style="max-width:11rem"><label for="precoPor">Valor (R$)</label>
@@ -209,6 +211,31 @@
     <div id="ebooks" style="display:grid;gap:0.7rem"></div>
     <div class="row"><button class="vc-btn" id="saveUp" type="button">Salvar upsell</button></div>
     <p class="msg" id="upMsg" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-ab">
+    <h2 id="h-ab">AbacatePay <span class="tag tag--pago">principal</span></h2>
+    <div class="vc-field">
+      <label for="abacateKey">Chave da API da AbacatePay</label>
+      <input class="vc-input" id="abacateKey" type="password" autocomplete="off" placeholder="abc_prod_... ou abc_dev_...">
+      <p class="vc-hint" id="abacateKeyInfo">Nenhuma chave salva.</p>
+      <p class="vc-hint">Crie em AbacatePay: Integração, Chaves de API (versão 2). Permissões: TRANSPARENT:CREATE e TRANSPARENT:READ (STORE:READ é opcional, para o teste mostrar o nome da loja). Chave <b>abc_dev_</b> é de teste e não cobra de verdade; <b>abc_prod_</b> é de produção.</p>
+    </div>
+    <div class="vc-field">
+      <label for="abWhUrl">URL do webhook (cole na AbacatePay: Integração, Webhooks, Webhook v2)</label>
+      <div class="row"><input class="vc-input" id="abWhUrl" readonly style="flex:1 1 20rem"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="abWhUrl">Copiar</button></div>
+    </div>
+    <div class="vc-field">
+      <label for="abWhSecret">Secret do webhook</label>
+      <div class="row"><input class="vc-input" id="abWhSecret" readonly style="flex:1 1 20rem" placeholder="Clique em Gerar secret"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="abWhSecret">Copiar</button><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="genAbSecret">Gerar secret</button></div>
+      <p class="vc-hint">Cole no campo “Secret” do webhook. Eventos: transparent.completed (e transparent.refunded e transparent.disputed, para bloquear estornos). Crie o webhook no mesmo modo da chave (teste ou produção). Sem webhook a página ainda confere o pagamento sozinha a cada poucos segundos enquanto o cliente está nela.</p>
+    </div>
+    <div class="row">
+      <button class="vc-btn" id="saveAbacate" type="button">Salvar AbacatePay</button>
+      <button class="vc-btn vc-btn--ghost" id="testAbacate" type="button">Testar conexão</button>
+      <button class="vc-btn vc-btn--ghost" id="clearAbacate" type="button">Apagar chave</button>
+    </div>
+    <p class="msg" id="abacateMsg" role="status" aria-live="polite"></p>
   </section>
 
   <section class="panel" aria-labelledby="h-as">

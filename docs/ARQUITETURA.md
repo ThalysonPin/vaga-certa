@@ -22,6 +22,7 @@ flowchart TB
   DATA[(DATA_DIR<br/>results/*.json<br/>config.json)]
   OR[OpenRouter]
   ASAAS[Asaas Pix]
+  ABACATE[AbacatePay Pix]
 
   LP --> LPR --> GEO
   QZ -->|POST /api/analisar| RT
@@ -30,7 +31,9 @@ flowchart TB
   RT --> SC
   RT --> DATA
   RS -->|POST /api/checkout| AS --> ASAAS
+  RS -->|POST /api/checkout| AB[lib/abacatepay.js] --> ABACATE
   ASAAS -->|webhook| RT
+  ABACATE -->|webhook| RT
   RS -->|PDFs depois do Pix| PDF
 ```
 
@@ -67,8 +70,12 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 - O envio de currículo existente depende da IA; com todas as chaves sem crédito o botão "Enviar currículo" some da página até uma chave nova ser adicionada.
 
 ### Pagamento
-- Cobrança Pix pelo Asaas com `externalReference` igual ao código do pedido (`<id>.up` para a oferta extra).
-- Liberação pelo webhook (token conferido) e, como reserva, por consulta ao Asaas no máximo a cada 4 s enquanto a página do resultado está aberta.
+- O painel escolhe o gateway das cobranças novas: **AbacatePay** (principal) ou **Asaas**. Só dá para escolher um gateway que já tem chave salva.
+- Cada cobrança guarda `gateway`; consultas e webhooks usam o gateway da cobrança, não o do painel. Trocar de gateway não perde quem já gerou um Pix.
+- AbacatePay (API v2, checkout transparente): Pix sem dados do cliente (não pede CPF), valor em centavos, `externalId` igual ao código do pedido (`<id>.up` na oferta extra) e `metadata` com o pedido. O webhook `transparent.completed` é aceito só com o secret (cabeçalho `X-Webhook-Secret` ou `?webhookSecret=`) e o status é conferido em `/transparents/check` antes de liberar.
+- Asaas (API v3): cliente pelo CPF, `externalReference` igual ao código do pedido e webhook com token.
+- Reserva sem webhook: consulta ao gateway no máximo a cada 4 s enquanto a página do resultado está aberta.
+- Estorno ou disputa (REFUNDED, UNDER_DISPUTE na AbacatePay; REFUNDED e chargeback no Asaas) bloqueia os downloads de novo.
 - Modo "Teste" no painel libera sem cobrar, para validar o funil.
 
 ### Privacidade
@@ -81,5 +88,6 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 Servidores falsos em `scrollcraft/builds/vaga-certa/fixtures/`:
 - `mock-openrouter.mjs` (porta 4700): responde a importação, simula falta de crédito e devolve saldo em `/key`.
 - `mock-asaas.mjs` (porta 4600): cria clientes e cobranças Pix e permite marcar como pagas.
+- `mock-abacatepay.mjs` (porta 4800): cria e consulta Pix, reaproveita o Pix pendente do mesmo `externalId`, recusa chave inválida e permite marcar como pago ou estornado.
 
 As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375, 390 e 1280 px e checam rolagem lateral, erros de console, textos e arquivos baixados.

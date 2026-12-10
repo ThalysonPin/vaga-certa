@@ -3,7 +3,8 @@
    Páginas:  /  /quiz  /resultado/:id  /curriculo/:id/:versao  /admin-secret
    API:      POST /api/analisar · GET /api/resultado/:id · POST /api/checkout/:id
              GET /api/checkout/:id/status · POST /api/resultado/:id/vip
-             POST /api/pagamento/webhook (Asaas) */
+             POST /api/pagamento/webhook (Asaas)
+             POST /api/pagamento/webhook/abacatepay (AbacatePay) */
 const http = require('node:http');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -17,6 +18,7 @@ const ai = require('./lib/ai');
 const CV = require('./public/js/cv.js');
 const PDF = require('./lib/pdf');
 const asaas = require('./lib/asaas');
+const abacate = require('./lib/abacatepay');
 const importador = require('./lib/importar');
 const lp = require('./lib/lp');
 const geo = require('./lib/geo');
@@ -48,7 +50,9 @@ const DEFAULT_CONFIG = {
   maxTokens: 3000,
   systemPrompt: ai.DEFAULT_PROMPT,
   aiEnabled: true,
-  paymentMode: 'desligado', // desligado | teste | asaas
+  paymentMode: 'desligado', // desligado | teste | abacatepay (principal) | asaas
+  abacateKey: '',
+  abacateWebhookSecret: '',
   asaasEnv: process.env.ASAAS_ENV === 'producao' ? 'producao' : 'sandbox',
   asaasKey: '',
   asaasWebhookToken: '',
@@ -82,7 +86,7 @@ if (salvo && salvo.vendidas == null) {
   try {
     for (const f of fs.readdirSync(RESULTS)) {
       if (!f.endsWith('.json')) continue;
-      try { const r = JSON.parse(fs.readFileSync(path.join(RESULTS, f), 'utf8')); if (r.pago && r.pagamento && r.pagamento.modo === 'asaas' && r.cobranca && r.cobranca.ambiente === 'producao') site++; } catch (_) { /* ignora */ }
+      try { const r = JSON.parse(fs.readFileSync(path.join(RESULTS, f), 'utf8')); if (r.pago && r.pagamento && ['asaas', 'abacatepay'].includes(r.pagamento.modo) && r.cobranca && r.cobranca.ambiente === 'producao') site++; } catch (_) { /* ignora */ }
     }
   } catch (_) { /* sem resultados ainda */ }
   config.vendidas = site + Math.max(0, Math.floor(Number(config.vendasExternas) || 0));
@@ -99,6 +103,28 @@ const asaasCfg = () => ({
   apiKey: config.asaasKey || process.env.ASAAS_API_KEY || '',
   webhookToken: config.asaasWebhookToken || process.env.ASAAS_WEBHOOK_TOKEN || ''
 });
+const abacateCfg = () => ({
+  apiKey: config.abacateKey || process.env.ABACATEPAY_API_KEY || '',
+  webhookSecret: config.abacateWebhookSecret || process.env.ABACATEPAY_WEBHOOK_SECRET || ''
+});
+/* Gateways de Pix: o painel escolhe qual gera as cobranças novas. Cada cobrança guarda o seu
+   gateway, então trocar no painel não perde a confirmação de quem já gerou um Pix. */
+const GATEWAYS = ['abacatepay', 'asaas'];
+const NOME_GATEWAY = { abacatepay: 'AbacatePay', asaas: 'Asaas' };
+const DO_GATEWAY = { abacatepay: 'da AbacatePay', asaas: 'do Asaas' };
+const online = () => GATEWAYS.includes(config.paymentMode);
+const gatewayDe = c => (c && c.gateway) || 'asaas';
+const temChave = g => !!(g === 'abacatepay' ? abacateCfg().apiKey : asaasCfg().apiKey);
+const buscarCobranca = c => gatewayDe(c) === 'abacatepay' ? abacate.getPayment(abacateCfg(), c.id) : asaas.getPayment(asaasCfg(), c.id);
+const valorPago = (c, pay) => gatewayDe(c) === 'abacatepay' ? Number(c.valor) : Number(pay.value);
+const perdida = (c, pay) => (gatewayDe(c) === 'abacatepay' ? abacate.LOST : asaas.LOST).has(pay.status);
+/* Confere uma cobrança no gateway antes de liberar. Na AbacatePay o valor é o que o
+   servidor pediu ao criar o Pix (a consulta devolve só id e status). */
+function pagoConfere(c, pay, ref, minimo) {
+  if (!pay || !c || pay.id !== c.id) return false;
+  if (gatewayDe(c) === 'abacatepay') return abacate.PAID.has(pay.status) && Number(c.valor) + 0.001 >= minimo;
+  return pay.externalReference === ref && Number(pay.value) + 0.001 >= minimo && asaas.PAID.has(pay.status);
+}
 async function saveConfig() { await fsp.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); }
 
 /* ---------------------------------------------------------- resultados -- */
@@ -143,7 +169,7 @@ function upsellView(r) {
   const of = upsellOferta();
   if (!of) return undefined;
   const c = u.cobranca;
-  return { pago: false, oferta: of, temCliente: !!(r.cobranca && r.cobranca.customer), pix: c && c.status === 'PENDING' && pixValido(c) ? pixPublico(c) : undefined };
+  return { pago: false, oferta: of, temCliente: config.paymentMode === 'abacatepay' || !!(r.cobranca && r.cobranca.customer), pix: c && c.status === 'PENDING' && pixValido(c) ? pixPublico(c) : undefined };
 }
 
 async function publicView(r) {
@@ -153,7 +179,7 @@ async function publicView(r) {
     id: r.id, criadoEm: r.criadoEm, pago: paid, vipAte: r.vipAte || null,
     preco: oferta(), pagamento: config.paymentMode, carta: paid,
     pix: !paid && r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)
-      ? { qr: r.cobranca.qr ? `data:image/png;base64,${r.cobranca.qr}` : '', copiaECola: r.cobranca.copiaECola, expira: r.cobranca.expira, valor: r.cobranca.valor }
+      ? pixPublico(r.cobranca)
       : undefined,
     pessoal: paid ? p : { ...p, whatsapp: maskPhone(p.whatsapp), email: maskEmail(p.email), linkedin: p.linkedin ? 'linkedin.com/in/•••' : '' },
     analise: r.analise,
@@ -217,10 +243,8 @@ function liberar(r, info) {
   setTimeout(() => { prepararCarta(r.id).catch(err => console.error('[carta]', r.id, err.message)); }, 1500);
   return true;
 }
-/* Confere uma cobrança do Asaas contra o resultado antes de liberar. */
 function confere(r, pay) {
-  return pay && r.cobranca && pay.id === r.cobranca.id && pay.externalReference === r.id &&
-    Number(pay.value) + 0.001 >= Number(r.cobranca.valor || oferta().por) && asaas.PAID.has(pay.status);
+  return !!r.cobranca && pagoConfere(r.cobranca, pay, r.id, Number(r.cobranca.valor || oferta().por));
 }
 const lastCheck = new Map();
 
@@ -255,10 +279,17 @@ function liberarUpsell(r, info) {
 }
 function confereUpsell(r, pay) {
   const c = r.upsell && r.upsell.cobranca;
-  return pay && c && pay.id === c.id && pay.externalReference === `${r.id}.up` &&
-    Number(pay.value) + 0.001 >= Number(c.valor) && asaas.PAID.has(pay.status);
+  return !!c && pagoConfere(c, pay, `${r.id}.up`, Number(c.valor));
 }
-const pixPublico = c => ({ qr: c.qr ? `data:image/png;base64,${c.qr}` : '', copiaECola: c.copiaECola, expira: c.expira, valor: c.valor });
+// O Asaas manda só o base64 da imagem; a AbacatePay já manda o "data:image/png;base64,...".
+const qrUrl = c => !c.qr ? '' : (String(c.qr).startsWith('data:image/') ? c.qr : `data:image/png;base64,${c.qr}`);
+const pixPublico = c => ({ qr: qrUrl(c), copiaECola: c.copiaECola, expira: c.expira, valor: c.valor });
+const ultimoErro = { asaas: null, abacatepay: null }; // mostrado no painel para não depender dos logs
+const anotarErro = (g, err) => { ultimoErro[g] = { msg: String(err.message || err), em: new Date().toISOString() }; };
+async function pixAbacate(ref, valor, descricao, tipo) {
+  const c = await abacate.createPixCharge(abacateCfg(), { valor, descricao, ref, tipo });
+  return { ...c, gateway: 'abacatepay', criadaEm: new Date().toISOString() };
+}
 
 /* ---------------------------------------------- carta de apresentação -- */
 const cartasEmAndamento = new Map();
@@ -287,7 +318,6 @@ const SEC_HEADERS = {
   // Navegadores ignoram em http (localhost); em produção força sempre https.
   'Strict-Transport-Security': 'max-age=31536000'
 };
-let ultimoErroAsaas = null; // mostrado no painel para não depender dos logs
 function send(res, status, body, headers = {}) {
   res.writeHead(status, { ...SEC_HEADERS, ...headers });
   res.end(body);
@@ -590,11 +620,24 @@ async function handle(req, res) {
       await writeResult(r);
       return json(res, 200, { pago: true, modo: 'teste' });
     }
-    if (config.paymentMode !== 'asaas') {
+    if (!online()) {
       return json(res, 200, { pago: false, pendente: true, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
     }
-    const pixOut = c => ({ pago: false, pix: { qr: c.qr ? `data:image/png;base64,${c.qr}` : '', copiaECola: c.copiaECola, expira: c.expira, valor: c.valor } });
-    if (r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)) return json(res, 200, pixOut(r.cobranca));
+    const pixOut = c => ({ pago: false, pix: pixPublico(c) });
+    if (r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca) && gatewayDe(r.cobranca) === config.paymentMode) return json(res, 200, pixOut(r.cobranca));
+    if (config.paymentMode === 'abacatepay') {
+      // A AbacatePay não exige CPF: o Pix sai direto, sem formulário.
+      if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+      try {
+        r.cobranca = await pixAbacate(r.id, oferta().por, 'Vaga Certa: 2 curriculos em PDF, carta de apresentacao e 1 mes de VIP', 'curriculo');
+        await writeResult(r);
+        return json(res, 200, pixOut(r.cobranca));
+      } catch (err) {
+        console.error('[abacatepay] checkout', r.id, err.message);
+        anotarErro('abacatepay', err);
+        return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
+      }
+    }
 
     const b = await readJSON(req, 4096);
     const cpf = String(b.cpf || '').replace(/\D/g, '');
@@ -606,12 +649,12 @@ async function handle(req, res) {
       const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
       const of = oferta();
       const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e 1 mês de VIP', ref: r.id });
-      r.cobranca = { ...c, customer, criadaEm: new Date().toISOString(), ambiente: cfg.env };
+      r.cobranca = { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env };
       await writeResult(r);
       return json(res, 200, pixOut(r.cobranca));
     } catch (err) {
       console.error('[asaas] checkout', r.id, err.message);
-      ultimoErroAsaas = { msg: String(err.message || err), em: new Date().toISOString() };
+      anotarErro('asaas', err);
       return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
     }
   }
@@ -619,18 +662,52 @@ async function handle(req, res) {
     const r = await readResult(mm[1]);
     if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
     if (r.pago) return json(res, 200, { pago: true });
-    if (!r.cobranca || config.paymentMode !== 'asaas') return json(res, 200, { pago: false });
-    // Consulta o Asaas no máximo a cada 4 s por resultado (cobre quem roda sem webhook, como em localhost).
+    if (!r.cobranca || !temChave(gatewayDe(r.cobranca))) return json(res, 200, { pago: false });
+    // Consulta o gateway no máximo a cada 4 s por resultado (cobre quem roda sem webhook, como em localhost).
     if (Date.now() - (lastCheck.get(r.id) || 0) > 4000) {
       lastCheck.set(r.id, Date.now());
+      const g = gatewayDe(r.cobranca);
       try {
-        const pay = await asaas.getPayment(asaasCfg(), r.cobranca.id);
+        const pay = await buscarCobranca(r.cobranca);
         r.cobranca.status = pay.status;
-        if (confere(r, pay)) liberar(r, { modo: 'asaas', id: pay.id, valor: Number(pay.value), via: 'consulta' });
+        if (confere(r, pay)) liberar(r, { modo: g, id: pay.id, valor: valorPago(r.cobranca, pay), via: 'consulta' });
         await writeResult(r);
-      } catch (err) { console.error('[asaas] status', r.id, err.message); }
+      } catch (err) { console.error(`[${g}] status`, r.id, err.message); }
     }
     return json(res, 200, { pago: !!r.pago, status: r.cobranca.status });
+  }
+  if (m === 'POST' && p === '/api/pagamento/webhook/abacatepay') {
+    const cfg = abacateCfg();
+    // A AbacatePay manda o segredo no cabeçalho X-Webhook-Secret e também em ?webhookSecret=.
+    const segredo = String(req.headers['x-webhook-secret'] || url.searchParams.get('webhookSecret') || '');
+    if (!cfg.webhookSecret || !segredo || !safeEqual(segredo, cfg.webhookSecret)) return json(res, 401, { erro: 'Segredo inválido' });
+    const ev = await readJSON(req, 512 * 1024);
+    const t = ev && ev.data && ev.data.transparent;
+    if (!t || typeof t.id !== 'string') return json(res, 200, { ok: true, ignorado: true });
+    const meta = t.metadata && typeof t.metadata === 'object' ? t.metadata : {};
+    const ref = typeof t.externalId === 'string' && t.externalId ? t.externalId : `${meta.pedido || ''}${meta.tipo === 'upsell' ? '.up' : ''}`;
+    const [rid, tipo] = String(ref).split('.');
+    if (!ID_RE.test(rid || '') || (tipo && tipo !== 'up')) return json(res, 200, { ok: true, ignorado: true });
+    const r = await readResult(rid);
+    const c = r && (tipo === 'up' ? r.upsell && r.upsell.cobranca : r.cobranca);
+    if (!c || c.id !== t.id || gatewayDe(c) !== 'abacatepay') return json(res, 200, { ok: true, ignorado: true });
+    // Sempre 200 para eventos autenticados (erro faz a AbacatePay reenviar por horas).
+    try {
+      let atual = { id: t.id, status: t.status };
+      try { atual = await abacate.getPayment(cfg, t.id); } catch (_) { /* usa o payload autenticado */ }
+      c.status = atual.status;
+      if (tipo === 'up') {
+        if (confereUpsell(r, atual)) liberarUpsell(r, { modo: 'abacatepay', id: atual.id, valor: Number(c.valor), via: 'webhook', evento: ev.id || '' });
+        if (abacate.LOST.has(atual.status) && r.upsell.pago) { r.upsell.pago = false; r.upsell.estorno = { status: atual.status, em: new Date().toISOString() }; }
+      } else {
+        if (confere(r, atual)) liberar(r, { modo: 'abacatepay', id: atual.id, valor: Number(c.valor), via: 'webhook', evento: ev.id || '' });
+        if (abacate.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
+          r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
+        }
+      }
+      await writeResult(r);
+    } catch (err) { console.error('[abacatepay] webhook', err.message); }
+    return json(res, 200, { ok: true });
   }
   if (m === 'POST' && p === '/api/pagamento/webhook') {
     const cfg = asaasCfg();
@@ -683,9 +760,21 @@ async function handle(req, res) {
       await writeResult(r);
       return json(res, 200, { pago: true, modo: 'teste' });
     }
-    if (config.paymentMode !== 'asaas') return json(res, 200, { pago: false, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
+    if (!online()) return json(res, 200, { pago: false, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
     const atual = r.upsell && r.upsell.cobranca;
-    if (atual && atual.status === 'PENDING' && pixValido(atual)) return json(res, 200, { pago: false, pix: pixPublico(atual) });
+    if (atual && atual.status === 'PENDING' && pixValido(atual) && gatewayDe(atual) === config.paymentMode) return json(res, 200, { pago: false, pix: pixPublico(atual) });
+    if (config.paymentMode === 'abacatepay') {
+      if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+      try {
+        r.upsell = { ...(r.upsell || {}), cobranca: await pixAbacate(`${r.id}.up`, of.preco, `Vaga Certa: ${of.titulo}`, 'upsell') };
+        await writeResult(r);
+        return json(res, 200, { pago: false, pix: pixPublico(r.upsell.cobranca) });
+      } catch (err) {
+        console.error('[abacatepay] upsell', r.id, err.message);
+        anotarErro('abacatepay', err);
+        return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
+      }
+    }
     const b = await readJSON(req, 4096);
     const cfg = asaasCfg();
     let customer = r.cobranca && r.cobranca.customer;
@@ -694,17 +783,17 @@ async function handle(req, res) {
       if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
       const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
       try { customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id }); }
-      catch (err) { ultimoErroAsaas = { msg: String(err.message || err), em: new Date().toISOString() }; return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' }); }
+      catch (err) { anotarErro('asaas', err); return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' }); }
     }
     if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
     try {
       const c = await asaas.createPixCharge(cfg, { customer, valor: of.preco, descricao: `Vaga Certa: ${of.titulo}`.slice(0, 480), ref: `${r.id}.up` });
-      r.upsell = { ...(r.upsell || {}), cobranca: { ...c, customer, criadaEm: new Date().toISOString(), ambiente: cfg.env } };
+      r.upsell = { ...(r.upsell || {}), cobranca: { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env } };
       await writeResult(r);
       return json(res, 200, { pago: false, pix: pixPublico(r.upsell.cobranca) });
     } catch (err) {
       console.error('[asaas] upsell', r.id, err.message);
-      ultimoErroAsaas = { msg: String(err.message || err), em: new Date().toISOString() };
+      anotarErro('asaas', err);
       return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
     }
   }
@@ -713,15 +802,16 @@ async function handle(req, res) {
     if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
     const u = r.upsell || {};
     if (u.pago) return json(res, 200, { pago: true });
-    if (!u.cobranca || config.paymentMode !== 'asaas') return json(res, 200, { pago: false });
+    if (!u.cobranca || !temChave(gatewayDe(u.cobranca))) return json(res, 200, { pago: false });
     if (Date.now() - (lastCheck.get(r.id + '.up') || 0) > 4000) {
       lastCheck.set(r.id + '.up', Date.now());
+      const g = gatewayDe(u.cobranca);
       try {
-        const pay = await asaas.getPayment(asaasCfg(), u.cobranca.id);
+        const pay = await buscarCobranca(u.cobranca);
         u.cobranca.status = pay.status;
-        if (confereUpsell(r, pay)) liberarUpsell(r, { modo: 'asaas', id: pay.id, valor: Number(pay.value), via: 'consulta' });
+        if (confereUpsell(r, pay)) liberarUpsell(r, { modo: g, id: pay.id, valor: valorPago(u.cobranca, pay), via: 'consulta' });
         await writeResult(r);
-      } catch (err) { console.error('[asaas] status upsell', r.id, err.message); }
+      } catch (err) { console.error(`[${g}] status upsell`, r.id, err.message); }
     }
     return json(res, 200, { pago: !!(r.upsell && r.upsell.pago) });
   }
@@ -803,7 +893,14 @@ async function handleAdmin(req, res, p, m) {
       resultado: config.resultado || { numero: '', texto: '' },
       asaasEnv: asaasCfg().env, asaasKeyMasked: maskKey(asaasCfg().apiKey),
       asaasKeyFonte: config.asaasKey ? 'painel' : (process.env.ASAAS_API_KEY ? '.env' : 'nenhuma'),
-      asaasUltimoErro: ultimoErroAsaas,
+      asaasUltimoErro: ultimoErro.asaas,
+      gateways: GATEWAYS.map(g => ({ id: g, nome: NOME_GATEWAY[g], doNome: DO_GATEWAY[g], pronto: temChave(g) })),
+      abacateKeyMasked: maskKey(abacateCfg().apiKey),
+      abacateKeyFonte: config.abacateKey ? 'painel' : (process.env.ABACATEPAY_API_KEY ? '.env' : 'nenhuma'),
+      abacateAmbiente: abacate.ambienteDaChave(abacateCfg().apiKey),
+      abacateUltimoErro: ultimoErro.abacatepay,
+      abacateWebhookSecret: abacateCfg().webhookSecret,
+      abacateWebhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook/abacatepay`,
       asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
       asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
       defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL,
@@ -838,10 +935,21 @@ async function handleAdmin(req, res, p, m) {
     if (b.maxTokens != null && isFinite(+b.maxTokens)) config.maxTokens = Math.max(500, Math.min(16000, Math.round(+b.maxTokens)));
     if (typeof b.systemPrompt === 'string') config.systemPrompt = b.systemPrompt.trim() ? b.systemPrompt.slice(0, 20000) : ai.DEFAULT_PROMPT;
     if (typeof b.aiEnabled === 'boolean') config.aiEnabled = b.aiEnabled;
-    if (['desligado', 'teste', 'asaas'].includes(b.paymentMode)) config.paymentMode = b.paymentMode;
     if (['sandbox', 'producao'].includes(b.asaasEnv)) config.asaasEnv = b.asaasEnv;
     if (typeof b.asaasKey === 'string' && b.asaasKey.trim()) config.asaasKey = b.asaasKey.trim();
     if (b.clearAsaasKey === true) config.asaasKey = '';
+    if (typeof b.abacateKey === 'string' && b.abacateKey.trim()) {
+      const k = b.abacateKey.trim().slice(0, 200);
+      if (!/^abc_(dev|prod)_[\w-]{8,}$/.test(k)) return json(res, 400, { erro: 'Essa não parece uma chave da AbacatePay (começa com abc_prod_ ou abc_dev_).' });
+      config.abacateKey = k; ultimoErro.abacatepay = null;
+    }
+    if (b.clearAbacateKey === true) config.abacateKey = '';
+    if (b.gerarAbacateSecret === true) config.abacateWebhookSecret = crypto.randomBytes(32).toString('hex');
+    if (['desligado', 'teste', ...GATEWAYS].includes(b.paymentMode)) {
+      // Pix sem chave quebraria o checkout: só troca para um gateway que já tem chave.
+      if (GATEWAYS.includes(b.paymentMode) && !temChave(b.paymentMode)) return json(res, 400, { erro: `Salve a chave ${DO_GATEWAY[b.paymentMode]} antes de usar esse gateway para cobrar.` });
+      config.paymentMode = b.paymentMode;
+    }
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
     if (typeof b.suporteWhatsapp === 'string') {
@@ -930,8 +1038,11 @@ async function handleAdmin(req, res, p, m) {
       return json(res, 200, { ok: true });
     }
   }
+  if (m === 'POST' && p === '/admin-secret/api/abacatepay/testar') {
+    try { const t = await abacate.testConnection(abacateCfg()); ultimoErro.abacatepay = null; return json(res, 200, t); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+  }
   if (m === 'POST' && p === '/admin-secret/api/asaas/testar') {
-    try { const t = await asaas.testConnection(asaasCfg()); ultimoErroAsaas = null; return json(res, 200, t); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+    try { const t = await asaas.testConnection(asaasCfg()); ultimoErro.asaas = null; return json(res, 200, t); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
   }
   if (m === 'GET' && p === '/admin-secret/api/chaves') {
     const out = await Promise.all(chavesOpenRouter().map(async k => {

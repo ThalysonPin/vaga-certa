@@ -8,7 +8,7 @@
 
 A pessoa responde um quiz curto (ou envia o currículo que já tem), recebe um plano de busca de emprego, a pontuação do currículo e uma prévia protegida. Paga uma vez via Pix e baixa dois currículos prontos para os filtros (ATS) e uma carta de apresentação.
 
-[**vagacerta.tedsptech.com**](https://vagacerta.tedsptech.com) · Node.js 20 sem framework · OpenRouter · Pix (Asaas) · Docker · Coolify
+[**vagacerta.tedsptech.com**](https://vagacerta.tedsptech.com) · Node.js 20 sem framework · OpenRouter · Pix (AbacatePay ou Asaas) · Docker · Coolify
 
 </div>
 
@@ -36,7 +36,7 @@ flowchart LR
   QZ --> IA[IA reescreve e pontua]
   QZ2 --> IA
   IA --> R[Resultado: plano, pontuação,<br/>compatibilidade, prévia com marca d'água]
-  R --> PIX[Pix único via Asaas]
+  R --> PIX[Pix único<br/>AbacatePay ou Asaas]
   PIX --> DL[2 currículos em PDF + carta<br/>+ bônus e oferta extra]
 ```
 
@@ -57,8 +57,9 @@ flowchart LR
 - **Leitura de currículos sem bibliotecas pesadas.** O `.docx` é aberto direto como zip (diretório central + `inflateRaw`), o PDF passa pelo `unpdf` e fotos vão como imagem para um modelo com visão. ([lib/importar.js](lib/importar.js))
 - **Pontuação explicável.** Estrutura (25%), conteúdo (30%), palavras-chave da vaga (25%) e clareza (20%), calculadas no servidor com o mesmo catálogo de vagas usado no quiz. ([lib/score.js](lib/score.js))
 - **PDFs prontos para ATS.** Dois modelos gerados com `pdfmake` (simples e com foto), texto real e selecionável. Um script de checagem ([ats_check.py](scrollcraft/builds/vaga-certa/fixtures/ats_check.py)) extrai o texto como os leitores de currículo fazem e confere nome, contato e seções. ([lib/pdf.js](lib/pdf.js))
-- **Prévia que não vaza o produto.** Antes do pagamento, contato mascarado, marca d'água com o código do pedido e nenhum link de download. Os PDFs só saem depois da confirmação do Pix (webhook do Asaas com token, mais uma consulta de reserva a cada 4 s).
-- **Painel de operação.** `/admin-secret` com senha (comparação em tempo constante, cookie `HttpOnly`/`SameSite=Strict`): preço e desconto, modo de pagamento (desligado, teste ou Pix real), chaves da OpenRouter com saldo de cada uma, textos da página, upsell de e-books e lista de pedidos.
+- **Gateway de Pix trocável pelo painel.** AbacatePay (principal, sem pedir CPF ao cliente) ou Asaas. Cada cobrança guarda o seu gateway, então trocar no painel não perde a confirmação de quem já gerou um Pix. O webhook é autenticado por segredo e o pagamento é sempre confirmado de novo na API do gateway antes de liberar, então um evento forjado não libera nada. ([lib/abacatepay.js](lib/abacatepay.js), [lib/asaas.js](lib/asaas.js))
+- **Prévia que não vaza o produto.** Antes do pagamento, contato mascarado, marca d'água com o código do pedido e nenhum link de download. Os PDFs só saem depois da confirmação do Pix (webhook, mais uma consulta de reserva a cada 4 s).
+- **Painel de operação.** `/admin-secret` com senha (comparação em tempo constante, cookie `HttpOnly`/`SameSite=Strict`): preço e desconto, modo de pagamento (desligado, teste, Pix pela AbacatePay ou pelo Asaas), chaves da OpenRouter com saldo de cada uma, textos da página, upsell de e-books e lista de pedidos.
 - **Segurança básica em todas as respostas.** `X-Frame-Options`, `nosniff`, HSTS, `Permissions-Policy`, limite de tentativas por IP nas rotas de IA e Pix, e limpeza de tudo que vem do visitante antes de entrar no HTML.
 
 <p align="center">
@@ -67,12 +68,13 @@ flowchart LR
 
 ## Testes
 
-Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
+Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter, da AbacatePay e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
 
 | Suíte | O que cobre | Verificações |
 |---|---|---|
 | `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 67 |
-| `pix-e2e.mjs` | Cobrança Pix, webhook, consulta de reserva, liberação dos PDFs | 19 |
+| `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra | 45 |
+| `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
 | `oferta-e2e.mjs` | Preço, desconto, lote de lançamento, mudanças pelo painel | 26 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
 | `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |
@@ -80,11 +82,11 @@ Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e serv
 
 ```bash
 cd scrollcraft/builds/vaga-certa && npm install
-node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs &
+node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs & node fixtures/mock-abacatepay.mjs &
 ```
 
 ```bash
-PORT=3002 ASAAS_BASE_URL=http://localhost:4600 OPENROUTER_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
+PORT=3002 ASAAS_BASE_URL=http://localhost:4600 ABACATEPAY_BASE_URL=http://localhost:4800/v2 OPENROUTER_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
 ```
 
 ```bash
@@ -97,7 +99,7 @@ cd scrollcraft/builds/vaga-certa && BASE=http://localhost:3002 node funil-e2e.mj
 cp .env.example .env && npm install && npm run dev
 ```
 
-Abra `http://localhost:3000`. Sem chave da OpenRouter o gerador local entra no lugar da IA; sem Asaas, use o modo "Teste" no painel `http://localhost:3000/admin-secret` para liberar os downloads sem cobrar.
+Abra `http://localhost:3000`. Sem chave da OpenRouter o gerador local entra no lugar da IA; sem gateway de Pix, use o modo "Teste" no painel `http://localhost:3000/admin-secret` para liberar os downloads sem cobrar.
 
 ## Estrutura
 
@@ -107,7 +109,8 @@ lib/ai.js            prompts, chamada à OpenRouter, rodízio de chaves, gerador
 lib/importar.js      leitura de PDF, Word e foto
 lib/score.js         pontuação do currículo
 lib/pdf.js           currículos e carta em PDF
-lib/asaas.js         cobrança Pix
+lib/abacatepay.js    cobrança Pix (gateway principal)
+lib/asaas.js         cobrança Pix (alternativa)
 lib/geo.js           cidade pelo IP (base própria em geo-br.bin.gz)
 lib/lp.js            vitrine de currículos da página inicial
 public/              página inicial, quiz, resultado, CSS e JS do navegador

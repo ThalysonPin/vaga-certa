@@ -44,6 +44,12 @@
       $('resNum').value = (c.resultado || {}).numero || ''; $('resTxt').value = (c.resultado || {}).texto || '';
       $('siteInfo').textContent = c.importarNoAr ? '“Enviar meu currículo” está no ar.' : (c.importarPausa ? '“Enviar meu currículo” pausado até ' + dt(c.importarPausa.ate) + ' (' + c.importarPausa.motivo + '). Coloque crédito e clique em Salvar para religar.' : c.importarAtivo ? '“Enviar meu currículo” está ligado, mas fora do ar: a IA está desligada ou sem chave.' : '“Enviar meu currículo” está desligado: todos vão para o quiz.');
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
+      $('abWhUrl').value = c.abacateWebhookUrl || ''; $('abWhSecret').value = c.abacateWebhookSecret || '';
+      $('abacateKeyInfo').textContent = c.abacateKeyMasked
+        ? 'Chave ativa (' + c.abacateKeyFonte + '): ' + c.abacateKeyMasked + (c.abacateAmbiente === 'producao' ? ' · produção, cobra de verdade' : (c.abacateAmbiente === 'sandbox' ? ' · modo teste, não cobra' : ''))
+        : 'Nenhuma chave salva.';
+      if (c.abacateUltimoErro && !$('abacateMsg').textContent) sayAb('Último erro ao gerar Pix (' + dt(c.abacateUltimoErro.em) + '): ' + c.abacateUltimoErro.msg);
+      (c.gateways || []).forEach(function (g) { var el = document.querySelector('input[name=pm][value="' + g.id + '"]'); if (el) el.closest('label').title = g.pronto ? '' : 'Salve a chave ' + g.doNome + ' primeiro'; });
     });
   }
   /* Chaves da OpenRouter: lista, saldo, ordem e remoção. */
@@ -105,7 +111,12 @@
     save({ clearKey: true }).then(function () { say('Chaves do painel apagadas.', true); }).catch(function (e) { say(e.message); });
   });
   document.querySelectorAll('input[name=pm]').forEach(function (r) {
-    r.addEventListener('change', function () { api('config', { method: 'POST', body: { paymentMode: r.value } }).then(function () { say('Modo de pagamento: ' + r.value + '.', true); }).catch(function (e) { say(e.message); }); });
+    r.addEventListener('change', function () {
+      var nomes = { desligado: 'desligado', teste: 'teste (libera sem cobrar)', abacatepay: 'Pix pela AbacatePay', asaas: 'Pix pelo Asaas' };
+      api('config', { method: 'POST', body: { paymentMode: r.value } })
+        .then(function () { sayPm('Pagamento: ' + nomes[r.value] + '.', true); })
+        .catch(function (e) { sayPm(e.message); loadConfig(); });
+    });
   });
 
   /* ------------------------------------------------------------- preço -- */
@@ -235,6 +246,32 @@
     var titulos = [1, 2, 3].map(function (n) { var el = $('ebT' + n); return el ? el.value : ''; });
     api('config', { method: 'POST', body: { upsell: { ativo: $('upAtivo').checked, titulo: $('upTitulo').value, descricao: $('upDescricao').value, preco: $('upPreco').value || 0, precoDe: $('upPrecoDe').value || 0, titulos: titulos } } })
       .then(loadConfig).then(function () { sayU('Upsell salvo.', true); }).catch(function (e) { sayU(e.message); });
+  });
+
+  function sayPm(t, ok) { var m = $('pmMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  function sayAb(t, ok) { var m = $('abacateMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  function saveAbacate(extra) {
+    var body = Object.assign({}, extra || {});
+    if ($('abacateKey').value.trim()) body.abacateKey = $('abacateKey').value.trim();
+    return api('config', { method: 'POST', body: body }).then(function () { $('abacateKey').value = ''; return loadConfig(); });
+  }
+  $('saveAbacate').addEventListener('click', function () { saveAbacate().then(function () { sayAb('AbacatePay salva.', true); }).catch(function (e) { sayAb(e.message); }); });
+  $('testAbacate').addEventListener('click', function () {
+    sayAb('Testando…', true);
+    saveAbacate().then(function () { return api('abacatepay/testar', { method: 'POST' }); })
+      .then(function (r) {
+        var amb = r.ambiente === 'producao' ? 'produção' : (r.ambiente === 'sandbox' ? 'modo teste' : 'ambiente desconhecido');
+        sayAb('Conectado à AbacatePay (' + amb + ')' + (r.loja ? ', loja ' + r.loja : '') + ' em ' + r.ms + ' ms.', true);
+      })
+      .catch(function (e) { sayAb('Falhou: ' + e.message); });
+  });
+  $('clearAbacate').addEventListener('click', function () {
+    if (!confirm('Apagar a chave da AbacatePay salva no painel?')) return;
+    saveAbacate({ clearAbacateKey: true }).then(function () { sayAb('Chave da AbacatePay apagada.', true); }).catch(function (e) { sayAb(e.message); });
+  });
+  $('genAbSecret').addEventListener('click', function () {
+    if ($('abWhSecret').value && !confirm('Gerar um novo secret? Você vai precisar recriar o webhook na AbacatePay com o secret novo.')) return;
+    saveAbacate({ gerarAbacateSecret: true }).then(function () { sayAb('Secret gerado. Copie e cole no webhook da AbacatePay.', true); }).catch(function (e) { sayAb(e.message); });
   });
 
   function sayA(t, ok) { var m = $('asaasMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }

@@ -359,6 +359,13 @@
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j.pago) { return load().then(function () { document.getElementById('liberar').scrollIntoView({ block: 'start' }); }); }
+        if (j.pix) { // AbacatePay: o Pix sai direto, sem pedir CPF
+          R.pix = j.pix;
+          document.getElementById('payArea').innerHTML = pixPanel(j.pix);
+          startPolling();
+          var c = document.getElementById('copyPix'); if (c) c.focus({ preventScroll: true });
+          return;
+        }
         payMsg(j.mensagem || j.erro || 'Não foi possível abrir o pagamento.', true);
         btn.disabled = false; btn.textContent = 'Quero liberar por ' + money(R.preco.por);
       })
@@ -416,6 +423,14 @@
     '</div>';
   }
   function fmtDate(s) {
+    // Data com fuso (ex.: 2026-11-10T19:38:28.573Z, da AbacatePay): mostra no horário de Brasília.
+    if (/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/.test(String(s))) {
+      var d = new Date(s);
+      if (!isNaN(d)) {
+        var f = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+        return f.replace(', ', ' às ').replace(/^(\d{2}\/\d{2}\/\d{4}) (\d)/, '$1 às $2');
+      }
+    }
     var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
     return m ? m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' às ' + m[4] + ':' + m[5] : '') : s;
   }

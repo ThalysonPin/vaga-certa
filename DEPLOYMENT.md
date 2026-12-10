@@ -21,7 +21,11 @@ Um proxy reverso (Traefik) termina o HTTPS e encaminha para um nginx na frente d
 
 - `ADMIN_PASSWORD`: senha do `/admin-secret`. Sem ela o painel fica fechado.
 - `SITE_URL`: URL pública do site (webhook do Asaas e cabeçalho da OpenRouter).
-- Opcionais, também configuráveis no painel: `OPENROUTER_API_KEY`, `ASAAS_ENV`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`.
+- Opcionais, também configuráveis no painel: `OPENROUTER_API_KEY`, `ABACATEPAY_API_KEY`, `ABACATEPAY_WEBHOOK_SECRET`, `ASAAS_ENV`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`.
+
+## Pagamento
+
+No painel, em Pagamento, escolha o gateway (AbacatePay é o principal). Na seção AbacatePay: cole a chave (v2, permissões TRANSPARENT:CREATE e TRANSPARENT:READ), gere o secret e crie na AbacatePay um webhook v2 com a URL e o secret mostrados, evento `transparent.completed` (mais `transparent.refunded` e `transparent.disputed`).
 
 Modelo em [.env.example](.env.example).
 
