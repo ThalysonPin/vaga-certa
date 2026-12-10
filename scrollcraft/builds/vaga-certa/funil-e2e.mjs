@@ -41,7 +41,7 @@ ok(!/results__num|class="proof"/.test(await (await fetch(`${BASE}/`)).text()), '
 await adm('config', { resultado: { numero: '+100', texto: 'pessoas passaram de fase em processos seletivos com nossos currículos otimizados' } });
 ok((html.match(/href="\/enviar"/g) || []).length >= 2 && /class="vc-btn vc-btn--lg" href="\/enviar">Enviar currículo/.test(html), 'IA ligada: botão principal "Enviar currículo" e "Criar agora"');
 ok((html.match(/class="sc-card sc-old/g) || []).length === 18 && (html.match(/class="sc-card sc-new/g) || []).length === 18 && !/\{\{SCANNER\}\}/.test(html), 'scanner com 6 currículos (3 voltas) antes e depois');
-ok(!/currículos já criados/.test(html), 'contador real escondido enquanto há menos de 50 currículos');
+ok(!/currículos já criados/.test(html) && !/db-ip/i.test(html), 'sem contador de currículos e sem o crédito DB-IP no rodapé');
 await adm('config', { preco: { por: 19.9, de: 19.9 } });
 html = await (await fetch(`${BASE}/`)).text();
 ok(!/R\$/.test(html), 'mudar o preço no painel não coloca preço na página');
@@ -103,6 +103,12 @@ html = await (await fetch(`${BASE}/`)).text();
 ok(!/\/enviar/.test(html) && (await adm('config')).importarPausa, 'sem crédito: botão "Enviar" some e o painel mostra a pausa');
 await adm('config', { clearKey: true }); await adm('config', { apiKey: 'sk-or-v1-boa000000000000000' });
 ok(/\/enviar/.test(await (await fetch(`${BASE}/`)).text()), 'adicionar uma chave com crédito religa o envio');
+
+// "Qualquer oportunidade"
+const qq = await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: JSON.stringify({ ...sample, vagas: ['qualquer'], vagaOutra: '', prazo: '3m', nivel: 'junior', objetivo: 'rapido' }) })).json();
+const vq = await (await fetch(`${BASE}/api/resultado/${qq.id}`)).json();
+ok(qq.id && vq.plano && vq.plano.cargo === 'emprego', '"Qualquer oportunidade" gera resultado e o plano fala "vaga de emprego"');
+ok(/aceita qualquer oportunidade/.test(JSON.stringify((await lastAI()).messages[1].content)), 'IA é orientada a escolher as vagas que mais combinam');
 
 // 4 · Caminho do quiz: só a pontuação "depois"
 const q = await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: JSON.stringify(sample) })).json();
@@ -166,6 +172,21 @@ ok(await pg.locator('.score__issues li').count() === 4, 'mostra o que foi corrig
 await pg.locator('.score').screenshot({ path: 'lab/funil/score-390.png' });
 await pg.close();
 
+// "Qualquer oportunidade" não se mistura com cargos específicos
+{
+  const pq = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await pq.goto(`${BASE}/quiz`); await pq.evaluate(() => localStorage.setItem('vc_quiz_v2', JSON.stringify({ s: {}, at: 5 }))); await pq.reload();
+  await pq.waitForSelector('input[value=qualquer]');
+  ok(await pq.evaluate(() => document.querySelector('input[name="vagas[]"]').value) === 'qualquer', '"Qualquer oportunidade" é a primeira opção do cargo');
+  await pq.click('label.chip:has-text("Recepcionista")'); await pq.click('label.chip:has-text("Qualquer oportunidade")');
+  let sv = await pq.evaluate(() => JSON.parse(localStorage.getItem('vc_quiz_v2')).s.vagas);
+  ok(sv.length === 1 && sv[0] === 'qualquer', 'marcar "Qualquer oportunidade" desmarca os outros cargos');
+  await pq.click('label.chip:has-text("Atendente")');
+  sv = await pq.evaluate(() => JSON.parse(localStorage.getItem('vc_quiz_v2')).s.vagas);
+  ok(sv.length === 1 && sv[0] === 'atendente', 'marcar um cargo desmarca "Qualquer oportunidade"');
+  await pq.close();
+}
+
 // 6 · Computador
 const pd = await browser.newPage({ viewport: { width: 1280, height: 860 } }); pd.on('pageerror', e => errs.push(String(e)));
 await pd.goto(`${BASE}/`); await pd.waitForTimeout(300);
@@ -173,6 +194,8 @@ await pd.screenshot({ path: 'lab/funil/lp-1280.png', fullPage: true });
 await pd.screenshot({ path: 'lab/funil/lp-1280-topo.png' });
 await pd.goto(`${BASE}/resultado/${idWord}`); await pd.waitForSelector('.score');
 await pd.locator('.score').screenshot({ path: 'lab/funil/score-1280.png' });
+ok(/Garantia de 100% do seu dinheiro de volta/.test(await pd.textContent('.offer')) && /não passar em nenhuma oportunidade, reembolsamos 100% do valor/.test(await pd.textContent('.guarantee')), 'oferta mostra a garantia de reembolso de 100%');
+await pd.locator('.offer').screenshot({ path: 'lab/funil/oferta-garantia.png' });
 // painel
 await pd.goto(`${BASE}/admin-secret`); await pd.fill('#senha', env.ADMIN_PASSWORD); await pd.click('button[type=submit]');
 await pd.waitForFunction(() => document.getElementById('suporteWhatsapp').value !== '');

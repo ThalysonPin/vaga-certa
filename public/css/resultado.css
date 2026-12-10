@@ -219,3 +219,9 @@ body.vc-result { background: var(--sc-surface); }
   .pix__qr { width: 150px; height: 150px; align-self: center; order: 2; }
 }
 @media (prefers-reduced-motion: reduce) { .pix__dot { animation: none; } }
+
+/* Garantia na oferta */
+.guarantee { display: flex; gap: 0.8rem; align-items: flex-start; margin-top: 1rem; padding: 1rem 1.1rem; border-radius: 16px; background: #E8F7EF; box-shadow: inset 0 0 0 1px #BFE6D2; }
+.guarantee svg { flex: none; width: 34px; height: 34px; color: var(--vc-ok); }
+.guarantee p { margin: 0; color: #0B4F37; font-size: 0.95rem; line-height: 1.45; }
+.guarantee b { display: block; margin-bottom: 0.15rem; font-size: 1.02rem; color: #073D2A; }

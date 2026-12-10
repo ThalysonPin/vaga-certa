@@ -85,7 +85,7 @@
       render: function () {
         var n = S.vagas.length;
         return head(ENVIAR ? 'Vagas' : '', 'Qual cargo você está procurando?', 'Seja específico: escolha até 3. A Vaga Certa mede sua compatibilidade com cada um.') +
-          '<fieldset class="chips"><legend class="sr-only">Vagas</legend>' + DATA.VAGAS.map(function (v) {
+          '<fieldset class="chips"><legend class="sr-only">Vagas</legend>' + chip('vagas[]', 'qualquer', 'Qualquer oportunidade', S.vagas.indexOf('qualquer') > -1) + DATA.VAGAS.map(function (v) {
             var on = S.vagas.indexOf(v.id) > -1; return chip('vagas[]', v.id, v.nome, on, !on && n >= 3);
           }).join('') + '</fieldset>' + field('vagaOutra', 'Outra vaga que não está na lista', S.vagaOutra, { opt: true, ph: 'Ex.: Auxiliar de farmácia' });
       },
@@ -254,7 +254,7 @@
     {
       id: 'revisao',
       render: function () {
-        var vagas = S.vagas.map(function (id) { return (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
+        var vagas = S.vagas.map(function (id) { return id === 'qualquer' ? 'Qualquer oportunidade' : (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
         if (S.vagaOutra) vagas.push(S.vagaOutra);
         var exp = S.temExperiencia === 'sim' ? S.experiencias.filter(function (x) { return x.cargo; }).map(function (x) { return x.cargo + (x.empresa ? ' em ' + x.empresa : ''); }).join('; ') : 'Primeiro emprego';
         var row = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v || '·') + '</dd></div>'; };
@@ -455,7 +455,7 @@
   var REVISAO_ENVIAR = {
     id: 'revisao',
     render: function () {
-      var vagas = S.vagas.map(function (id) { return (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
+      var vagas = S.vagas.map(function (id) { return id === 'qualquer' ? 'Qualquer oportunidade' : (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
       if (S.vagaOutra) vagas.push(S.vagaOutra);
       var row = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v || '·') + '</dd></div>'; };
       return head('Tudo certo?', 'Confira antes de enviar', 'A Vaga Certa vai ler seu currículo e reescrever para essas vagas.') +
@@ -570,6 +570,11 @@
     if (t.id === 'cvFile' || t.id === 'cvCam') { readCv(t.files && t.files[0]); return; }
     var antesSet = S.setores.slice();
     collect();
+    if (t.name === 'vagas[]') { // "Qualquer oportunidade" não se mistura com cargos específicos
+      if (t.value === 'qualquer' && t.checked) S.vagas = ['qualquer'];
+      else if (t.checked) S.vagas = S.vagas.filter(function (x) { return x !== 'qualquer'; });
+      persist();
+    }
     if (t.name === 'setores[]') {
       var ab = 'Aberto a todos os setores';
       if (t.value === ab && t.checked) S.setores = [ab];
