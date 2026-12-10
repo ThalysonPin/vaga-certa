@@ -8,7 +8,7 @@
 
 A pessoa responde um quiz curto (ou envia o currículo que já tem), recebe um plano de busca de emprego, a pontuação do currículo e uma prévia protegida. Paga uma vez via Pix e baixa dois currículos prontos para os filtros (ATS) e uma carta de apresentação.
 
-[**vagacerta.tedsptech.com**](https://vagacerta.tedsptech.com) · Node.js 20 sem framework · OpenRouter · Pix (AbacatePay ou Asaas) · Docker · Coolify
+[**vagacerta.tedsptech.com**](https://vagacerta.tedsptech.com) · Node.js 20 sem framework · OpenRouter ou API do Claude · Pix (AbacatePay ou Asaas) · Docker · Coolify
 
 </div>
 
@@ -53,13 +53,13 @@ flowchart LR
 - **Sem framework, sem banco.** Um único `server.js` sobre o `http` do Node, com rotas escritas à mão, JSON em disco (volume Docker) e quatro dependências: `pdfmake`, `unpdf` e duas fontes. A imagem Docker fica pequena e não há nada para migrar.
 - **Página inicial renderizada no servidor e sem JavaScript próprio.** O HTML recebe a cidade do visitante, os resultados e os blocos ligados ou desligados no painel antes de sair do servidor. Um teste garante que a página não carrega scripts de efeito.
 - **Cidade do visitante sem serviço externo.** Um script converte a base gratuita DB-IP Lite (≈ 63 MB) em um binário só do Brasil com 2.494 cidades e 200 mil faixas IPv4/IPv6 em **1,1 MB** compactado. A busca é binária em memória, então o IP de ninguém sai do servidor. A cidade digitada no quiz fica num cookie e tem prioridade sobre o IP. ([lib/geo.js](lib/geo.js), [scripts/geo-br.mjs](scripts/geo-br.mjs))
-- **IA com reserva.** A geração usa a OpenRouter com saída JSON validada. O painel aceita várias chaves: quando uma fica sem crédito (401/402/403), ela é pausada por uma hora e a próxima é usada na mesma requisição. Se nenhuma responde, um gerador local monta o currículo a partir das respostas e o funil não para. ([lib/ai.js](lib/ai.js))
+- **IA com reserva.** O texto é escrito pela OpenRouter ou pela API do Claude (SDK oficial da Anthropic), escolhida no painel, com saída JSON validada. A foto profissional do currículo bônus é sempre feita pela OpenRouter, porque a API do Claude não gera imagens. O painel aceita várias chaves da OpenRouter: quando uma fica sem crédito (401/402/403), ela é pausada por uma hora e a próxima é usada na mesma requisição. Se nenhuma responde, um gerador local monta o currículo a partir das respostas e o funil não para. ([lib/ai.js](lib/ai.js))
 - **Leitura de currículos sem bibliotecas pesadas.** O `.docx` é aberto direto como zip (diretório central + `inflateRaw`), o PDF passa pelo `unpdf` e fotos vão como imagem para um modelo com visão. ([lib/importar.js](lib/importar.js))
 - **Pontuação explicável.** Estrutura (25%), conteúdo (30%), palavras-chave da vaga (25%) e clareza (20%), calculadas no servidor com o mesmo catálogo de vagas usado no quiz. ([lib/score.js](lib/score.js))
 - **PDFs prontos para ATS.** Dois modelos gerados com `pdfmake` (simples e com foto), texto real e selecionável. Um script de checagem ([ats_check.py](scrollcraft/builds/vaga-certa/fixtures/ats_check.py)) extrai o texto como os leitores de currículo fazem e confere nome, contato e seções. ([lib/pdf.js](lib/pdf.js))
 - **Gateway de Pix trocável pelo painel.** AbacatePay (principal, sem pedir CPF ao cliente) ou Asaas. Cada cobrança guarda o seu gateway, então trocar no painel não perde a confirmação de quem já gerou um Pix. O webhook é autenticado por segredo e o pagamento é sempre confirmado de novo na API do gateway antes de liberar, então um evento forjado não libera nada. ([lib/abacatepay.js](lib/abacatepay.js), [lib/asaas.js](lib/asaas.js))
 - **Prévia que não vaza o produto.** Antes do pagamento, contato mascarado, marca d'água com o código do pedido e nenhum link de download. Os PDFs só saem depois da confirmação do Pix (webhook, mais uma consulta de reserva a cada 4 s).
-- **Painel de operação.** `/admin-secret` com senha (comparação em tempo constante, cookie `HttpOnly`/`SameSite=Strict`): preço e desconto, modo de pagamento (desligado, teste, Pix pela AbacatePay ou pelo Asaas), chaves da OpenRouter com saldo de cada uma, textos da página, upsell de e-books e lista de pedidos.
+- **Painel de operação.** `/admin-secret` com senha (comparação em tempo constante, cookie `HttpOnly`/`SameSite=Strict`): preço e desconto, modo de pagamento (desligado, teste, Pix pela AbacatePay ou pelo Asaas), provedor da IA (OpenRouter ou Anthropic), chaves da OpenRouter com saldo de cada uma, chave, modelo e esforço da Anthropic, textos da página, upsell de e-books e lista de pedidos.
 - **Segurança básica em todas as respostas.** `X-Frame-Options`, `nosniff`, HSTS, `Permissions-Policy`, limite de tentativas por IP nas rotas de IA e Pix, e limpeza de tudo que vem do visitante antes de entrar no HTML.
 
 <p align="center">
@@ -68,13 +68,14 @@ flowchart LR
 
 ## Testes
 
-Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter, da AbacatePay e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
+Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter, da Anthropic, da AbacatePay e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
 
 | Suíte | O que cobre | Verificações |
 |---|---|---|
 | `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 67 |
 | `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra | 45 |
 | `fotoia-e2e.mjs` | Currículos lado a lado, currículo bônus com foto profissional feita por IA, aviso enquanto gera, falhas do modelo, PDF do bônus, chave no painel | 43 |
+| `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
 | `oferta-e2e.mjs` | Preço, desconto, lote de lançamento, mudanças pelo painel | 26 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
@@ -87,7 +88,7 @@ node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs & node fixtures
 ```
 
 ```bash
-PORT=3002 ASAAS_BASE_URL=http://localhost:4600 ABACATEPAY_BASE_URL=http://localhost:4800/v2 OPENROUTER_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
+PORT=3002 ASAAS_BASE_URL=http://localhost:4600 ABACATEPAY_BASE_URL=http://localhost:4800/v2 OPENROUTER_BASE_URL=http://localhost:4700 ANTHROPIC_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
 ```
 
 ```bash
@@ -106,7 +107,7 @@ Abra `http://localhost:3000`. Sem chave da OpenRouter o gerador local entra no l
 
 ```
 server.js            rotas, páginas, painel, pagamentos e limites
-lib/ai.js            prompts, chamada à OpenRouter, rodízio de chaves, gerador local
+lib/ai.js            prompts, chamada à OpenRouter ou à Anthropic, rodízio de chaves, gerador local
 lib/importar.js      leitura de PDF, Word e foto
 lib/score.js         pontuação do currículo
 lib/pdf.js           currículos e carta em PDF

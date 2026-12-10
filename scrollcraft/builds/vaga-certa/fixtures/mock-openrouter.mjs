@@ -1,5 +1,6 @@
 // OpenRouter simulado para os testes (porta 4700): responde o JSON do caminho
 // "enviar meu currículo" e guarda a última requisição para conferência.
+// Também simula a API da Anthropic em /v1/messages (servidor com ANTHROPIC_BASE_URL=http://localhost:4700).
 import http from 'node:http';
 let last = null;
 // Foto profissional: devolve um PNG de verdade (gerado aqui), com atraso, ou falha.
@@ -40,7 +41,39 @@ const IMPORT = {
   problemas: ['Objetivo vago, sem o nome da vaga', 'Sem resumo profissional', 'Atividades sem detalhe', 'Faltam habilidades'],
   respostas: { escolaridade: { nivel: 'Ensino médio', situacao: 'Concluído' }, temExperiencia: 'sim', experiencias: [{ cargo: 'Operadora de caixa', empresa: 'Mercado do Zé', inicio: '2022', fim: '2024', atividades: 'caixa e reposição' }], habilidades: ['Caixa'], competencias: ['Organização', 'Responsabilidade'], cursos: [{ nome: 'Informática' }] }
 };
+/* API da Anthropic simulada no mesmo servidor (POST /v1/messages, formato da API do Claude).
+   Chave com "semcredito" recebe 402 (billing_error); "invalida" recebe 401. /__anthropic mostra
+   o último pedido e quantos já chegaram. */
+let lastAnt = null, antPedidos = 0;
+const { original: _o, problemas: _p, respostas: _r, ...QUIZ } = IMPORT;
+function anthropic(req, res) {
+  let body = '';
+  req.on('data', c => body += c);
+  req.on('end', () => {
+    const j = JSON.parse(body || '{}'), key = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, '');
+    antPedidos++;
+    lastAnt = { ...j, key, beta: req.headers['anthropic-beta'] || '', version: req.headers['anthropic-version'] || '', auth: req.headers.authorization || '' };
+    const erro = (st, type, message) => { res.writeHead(st, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ type: 'error', error: { type, message } })); };
+    if (/semcredito/.test(key)) return erro(402, 'billing_error', 'Your credit balance is too low to access the Anthropic API.');
+    if (/invalida/.test(key)) return erro(401, 'authentication_error', 'invalid x-api-key');
+    const sys = (Array.isArray(j.system) ? j.system.map(b => b.text) : [j.system || '']).join('\n');
+    const user = JSON.stringify(j.messages || []);
+    let out;
+    if (/ENTRADA DIFERENTE/.test(sys)) out = /RECEITA DE BOLO/.test(user) ? { erro: 'nao_e_curriculo' } : IMPORT;
+    else if (/cartas de apresentação/.test(sys)) out = { paragrafos: ['Prezados, venho apresentar minha candidatura para a vaga de Auxiliar Administrativo.', 'Trabalhei dois anos como operadora de caixa, com atendimento e fechamento de caixa sem diferença.', 'Fico à disposição para uma entrevista e agradeço a atenção.'] };
+    else if (/Respostas do quiz/.test(user)) out = QUIZ;
+    else out = { ok: true };
+    setTimeout(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 'msg_mock', type: 'message', role: 'assistant', model: j.model, stop_reason: 'end_turn', stop_details: null, stop_sequence: null,
+        content: [{ type: 'thinking', thinking: '', signature: 'mock' }, { type: 'text', text: JSON.stringify(out) }],
+        usage: { input_tokens: 1200, output_tokens: 300, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }));
+    }, 60);
+  });
+}
 http.createServer((req, res) => {
+  if (req.url === '/__anthropic') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ pedidos: antPedidos, last: lastAnt })); }
+  if (req.method === 'POST' && req.url.startsWith('/v1/messages')) return anthropic(req, res);
   if (req.url.startsWith('/__foto?')) { const q = new URL(req.url, 'http://x').searchParams; fotoModo = q.get('modo') || fotoModo; if (q.has('ms')) fotoMs = +q.get('ms'); res.writeHead(200); return res.end('ok'); }
   if (req.url === '/__fotos') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ pedidos: fotoPedidos, modo: fotoModo })); }
   if (req.url === '/__last') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(last)); }

@@ -79,13 +79,55 @@
     <h2 id="h-num">Resumo</h2>
     <div class="stats">
       <div><b id="s-total">0</b><span>resultados gerados</span></div>
-      <div><b id="s-ia">0</b><span>pela OpenRouter</span></div>
+      <div><b id="s-ia">0</b><span>escritos pela IA</span></div>
       <div><b id="s-pagos">0</b><span>liberados (pagos)</span></div>
     </div>
   </section>
 
   <section class="panel" aria-labelledby="h-ia">
-    <h2 id="h-ia">OpenRouter</h2>
+    <h2 id="h-ia">Inteligência artificial</h2>
+    <label style="display:block;font-weight:600;margin-bottom:0.4rem">Quem escreve os currículos e as cartas</label>
+    <div class="seg" role="radiogroup" aria-label="Provedor da IA">
+      <label><input type="radio" name="prov" value="openrouter"> OpenRouter</label>
+      <label><input type="radio" name="prov" value="anthropic"> Anthropic (API do Claude)</label>
+    </div>
+    <p class="small" id="provInfo">A troca vale na hora para o quiz, o “Enviar meu currículo” e a carta de apresentação. A foto profissional do currículo bônus é sempre feita pela OpenRouter, porque a API do Claude lê imagens mas não gera.</p>
+    <p class="msg" id="provMsg" role="status" aria-live="polite"></p>
+
+    <h3 style="margin:1.2rem 0 0.5rem;font-size:1rem">Anthropic</h3>
+    <div class="grid2">
+      <div class="vc-field" style="grid-column:1/-1">
+        <label for="anthropicKey">Chave da API da Anthropic</label>
+        <div class="row" style="gap:0.6rem;align-items:center;flex-wrap:wrap">
+          <input class="vc-input" id="anthropicKey" type="password" autocomplete="off" placeholder="Colar chave: sk-ant-api03-..." style="flex:1 1 18rem">
+          <button class="vc-btn vc-btn--sm" id="saveAnthropicKey" type="button">Salvar chave</button>
+          <button class="vc-btn vc-btn--ghost vc-btn--sm" id="clearAnthropicKey" type="button">Apagar chave</button>
+        </div>
+        <p class="vc-hint" id="anthropicKeyInfo">Nenhuma chave salva.</p>
+        <p class="vc-hint">Crie em platform.claude.com, em Settings, API Keys. O consumo é cobrado nos créditos da sua conta da Anthropic.</p>
+      </div>
+      <div class="vc-field">
+        <label for="anthropicModelo">Modelo do Claude</label>
+        <input class="vc-input" id="anthropicModelo" list="anthropicModels" autocomplete="off" placeholder="claude-opus-5-5">
+        <datalist id="anthropicModels">
+          <option value="claude-opus-5-5"></option>
+          <option value="claude-sonnet-5-5"></option>
+          <option value="claude-haiku-5-5"></option>
+        </datalist>
+        <p class="vc-hint">Opus 5.5 escreve melhor; Sonnet 5.5 e Haiku 5.5 são mais baratos e mais rápidos.</p>
+      </div>
+      <div class="vc-field">
+        <label for="anthropicEsforco">Esforço</label>
+        <select class="vc-input" id="anthropicEsforco">
+          <option value="low">Baixo (mais rápido e barato)</option>
+          <option value="medium">Médio (padrão)</option>
+          <option value="high">Alto</option>
+        </select>
+        <p class="vc-hint">Quanto o modelo pensa antes de escrever. Mais esforço demora mais e gasta mais tokens.</p>
+      </div>
+    </div>
+
+    <h3 style="margin:1.2rem 0 0.5rem;font-size:1rem">OpenRouter</h3>
     <div class="grid2">
       <div class="vc-field" style="grid-column:1/-1">
         <label>Chaves da API</label>
@@ -110,11 +152,11 @@
         <p class="vc-hint">Use o identificador exato que aparece em openrouter.ai/models.</p>
       </div>
       <div class="vc-field">
-        <label for="temperature">Temperatura (0 a 1,5)</label>
+        <label for="temperature">Temperatura (0 a 1,5, só OpenRouter)</label>
         <input class="vc-input" id="temperature" type="number" min="0" max="1.5" step="0.1">
       </div>
       <div class="vc-field">
-        <label for="maxTokens">Máximo de tokens na resposta</label>
+        <label for="maxTokens">Máximo de tokens na resposta (só OpenRouter)</label>
         <input class="vc-input" id="maxTokens" type="number" min="500" max="16000" step="100">
       </div>
     </div>
@@ -128,7 +170,7 @@
       <button class="vc-btn" id="save" type="button">Salvar</button>
       <button class="vc-btn vc-btn--ghost" id="test" type="button">Testar conexão</button>
       <button class="vc-btn vc-btn--ghost" id="resetPrompt" type="button">Restaurar prompt padrão</button>
-      <button class="vc-btn vc-btn--ghost" id="clearKey" type="button">Apagar todas as chaves</button>
+      <button class="vc-btn vc-btn--ghost" id="clearKey" type="button">Apagar chaves da OpenRouter</button>
     </div>
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
   </section>
@@ -188,7 +230,7 @@
       <div class="vc-field" style="flex:1 1 22rem"><label for="resTxt">Frase</label><input class="vc-input" id="resTxt" maxlength="140" placeholder="pessoas passaram de fase em processos seletivos com nossos currículos otimizados"></div>
     </div>
     <p class="small">Aparece no topo da página e numa faixa logo abaixo dos currículos. Use só números reais. Frase vazia esconde o destaque.</p>
-    <p class="small">O WhatsApp aparece depois da compra e enquanto o Pix aguarda pagamento. Deixe vazio para esconder. “Enviar meu currículo” deixa a pessoa mandar o currículo que já tem (PDF, Word ou foto) em vez de responder o quiz inteiro. Esse caminho precisa da IA ligada e com saldo na OpenRouter; sem isso, o botão some sozinho e todos vão para o quiz.</p>
+    <p class="small">O WhatsApp aparece depois da compra e enquanto o Pix aguarda pagamento. Deixe vazio para esconder. “Enviar meu currículo” deixa a pessoa mandar o currículo que já tem (PDF, Word ou foto) em vez de responder o quiz inteiro. Esse caminho precisa da IA ligada e com saldo no provedor escolhido; sem isso, o botão some sozinho e todos vão para o quiz.</p>
     <p class="msg" id="siteMsg" role="status" aria-live="polite"></p>
   </section>
 

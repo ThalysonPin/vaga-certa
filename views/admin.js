@@ -21,6 +21,13 @@
       $('model').value = c.model; $('temperature').value = c.temperature; $('maxTokens').value = c.maxTokens;
       $('systemPrompt').value = c.systemPrompt; $('aiEnabled').checked = !!c.aiEnabled;
       renderKeys(c.chaves || []);
+      var pv = document.querySelector('input[name=prov][value="' + c.provedorIA + '"]'); if (pv) pv.checked = true;
+      $('anthropicModelo').value = c.anthropicModelo || ''; $('anthropicEsforco').value = c.anthropicEsforco || 'medium';
+      $('anthropicKeyInfo').textContent = c.anthropicKeyMasked
+        ? 'Chave ativa (' + c.anthropicKeyFonte + '): ' + c.anthropicKeyMasked + (c.anthropicPausadaAte ? ' · pausada até ' + dt(c.anthropicPausadaAte) + ' (recusada: sem crédito ou inválida)' : '')
+        : 'Nenhuma chave salva.';
+      $('provInfo').textContent = 'Agora quem escreve é a ' + (c.provedorIA === 'anthropic' ? 'Anthropic (' + (c.anthropicModelo || '') + ')' : 'OpenRouter (' + (c.model || '') + ')') + (c.iaNoAr ? '.' : ', mas a IA está fora do ar (desligada, sem chave ou chave pausada): o site usa o gerador local.') +
+        ' A foto profissional do currículo bônus é sempre feita pela OpenRouter, porque a API do Claude lê imagens mas não gera.';
       var r = document.querySelector('input[name=pm][value="' + c.paymentMode + '"]'); if (r) r.checked = true;
       var e = document.querySelector('input[name=aenv][value="' + c.asaasEnv + '"]'); if (e) e.checked = true;
       $('asaasKeyInfo').textContent = c.asaasKeyMasked ? 'Chave ativa (' + c.asaasKeyFonte + '): ' + c.asaasKeyMasked : 'Nenhuma chave salva.';
@@ -94,7 +101,8 @@
   function save(extra) {
     var body = Object.assign({
       model: $('model').value, temperature: $('temperature').value, maxTokens: $('maxTokens').value,
-      systemPrompt: $('systemPrompt').value, aiEnabled: $('aiEnabled').checked
+      systemPrompt: $('systemPrompt').value, aiEnabled: $('aiEnabled').checked,
+      anthropicModelo: $('anthropicModelo').value, anthropicEsforco: $('anthropicEsforco').value
     }, extra || {});
     if ($('apiKey').value.trim()) body.apiKey = $('apiKey').value.trim();
     return api('config', { method: 'POST', body: body }).then(function () { $('apiKey').value = ''; return loadConfig(); });
@@ -104,8 +112,26 @@
   $('test').addEventListener('click', function () {
     say('Testando…', true);
     save().then(function () { return api('testar', { method: 'POST' }); })
-      .then(function (r) { say('Conectado. Modelo ' + r.modelo + ' respondeu em ' + r.ms + ' ms.', true); })
+      .then(function (r) { say('Conectado (' + r.provedor + '). Modelo ' + r.modelo + ' respondeu em ' + r.ms + ' ms.', true); })
       .catch(function (e) { say('Falhou: ' + e.message); });
+  });
+  function sayProv(t, ok) { var m = $('provMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  document.querySelectorAll('input[name=prov]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      api('config', { method: 'POST', body: { provedorIA: r.value } }).then(loadConfig)
+        .then(function () { sayProv('Provedor: ' + (r.value === 'anthropic' ? 'Anthropic' : 'OpenRouter') + '. Use “Testar conexão” para conferir.', true); })
+        .catch(function (e) { sayProv(e.message); loadConfig(); });
+    });
+  });
+  $('saveAnthropicKey').addEventListener('click', function () {
+    var k = $('anthropicKey').value.trim(); if (!k) { sayProv('Cole a chave no campo antes de salvar.'); return; }
+    api('config', { method: 'POST', body: { anthropicKey: k } }).then(function () { $('anthropicKey').value = ''; return loadConfig(); })
+      .then(function () { sayProv('Chave da Anthropic salva. Escolha “Anthropic” acima para usá-la.', true); }).catch(function (e) { sayProv(e.message); });
+  });
+  $('clearAnthropicKey').addEventListener('click', function () {
+    if (!confirm('Apagar a chave da Anthropic do painel? Se ela estiver em uso, o site volta para a OpenRouter.')) return;
+    api('config', { method: 'POST', body: { clearAnthropicKey: true } }).then(loadConfig)
+      .then(function () { sayProv('Chave da Anthropic apagada.', true); }).catch(function (e) { sayProv(e.message); });
   });
   $('resetPrompt').addEventListener('click', function () { $('systemPrompt').value = defaults.defaultPrompt || ''; say('Prompt padrão restaurado no campo. Clique em Salvar para aplicar.', true); });
   $('clearKey').addEventListener('click', function () {
@@ -314,7 +340,7 @@
       $('s-total').textContent = d.total; $('s-ia').textContent = d.ia; $('s-pagos').textContent = d.pagos;
       if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="7" class="small">Nenhum resultado ainda.</td></tr>'; return; }
       $('rows').innerHTML = d.itens.map(function (r) {
-        var ger = r.fonte === 'openrouter' ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
+        var ger = (r.fonte === 'openrouter' || r.fonte === 'anthropic') ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
           : '<span class="tag tag--local">Local</span><div class="small">' + esc(r.erro || '') + '</div>';
         var vip = [];
         if (r.vip && r.vip.instagram) vip.push('IG: @' + esc(r.vip.instagram.usuario));

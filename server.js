@@ -74,6 +74,11 @@ const DEFAULT_CONFIG = {
   fotoIAModelo: ai.FOTO_MODEL,
   // Chaves da OpenRouter: o site usa a primeira com saldo e pula as recusadas (sem crédito, inválidas).
   apiKeys: [],
+  // Quem escreve os currículos e cartas: 'openrouter' ou 'anthropic' (API do Claude). A foto é sempre pela OpenRouter.
+  provedorIA: 'openrouter',
+  anthropicKey: '',
+  anthropicModelo: ai.ANTHROPIC_MODEL,
+  anthropicEsforco: 'medium',
   // Destaque de resultados na página inicial (vazio esconde).
   resultado: { numero: '+100', texto: 'pessoas passaram de fase em processos seletivos com nossos currículos otimizados' }
 };
@@ -102,7 +107,10 @@ function chavesOpenRouter() {
   const lista = [...(config.apiKeys || []).map(k => k.key), config.apiKey, process.env.OPENROUTER_API_KEY].filter(Boolean);
   return [...new Set(lista)];
 }
-const effective = () => { const ks = chavesOpenRouter(); return { ...config, apiKeys: ks, apiKey: ai.primeiraChave(ks) || ks[0] || '' }; };
+const chaveAnthropic = () => config.anthropicKey || process.env.ANTHROPIC_API_KEY || '';
+const effective = () => { const ks = chavesOpenRouter(); return { ...config, apiKeys: ks, apiKey: ai.primeiraChave(ks) || ks[0] || '', anthropicKey: chaveAnthropic() }; };
+// A IA de texto está pronta: ligada e com chave do provedor escolhido que não está pausada.
+const iaNoAr = () => config.aiEnabled !== false && !!ai.primeiraChave([ai.chaveIA(effective())]);
 const asaasCfg = () => ({
   env: config.asaasEnv === 'producao' ? 'producao' : 'sandbox',
   apiKey: config.asaasKey || process.env.ASAAS_API_KEY || '',
@@ -250,9 +258,9 @@ async function fotoProDataUrl(id) {
   return a ? `data:image/${a.ext === 'jpg' ? 'jpeg' : 'png'};base64,${(await fsp.readFile(a.f)).toString('base64')}` : '';
 }
 
-// Sem crédito na OpenRouter (402/401/403), o botão "Enviar" some por 1 hora e todos vão para o quiz.
+// Sem crédito no provedor de IA (402/401/403), o botão "Enviar" some por 1 hora e todos vão para o quiz.
 let importarPausaAte = 0, importarPausaMotivo = '';
-const importarNoAr = () => config.importarAtivo !== false && config.aiEnabled !== false && !!ai.primeiraChave(chavesOpenRouter()) && Date.now() > importarPausaAte;
+const importarNoAr = () => config.importarAtivo !== false && iaNoAr() && Date.now() > importarPausaAte;
 
 /* Cidade do visitante: a que ele digitou no quiz (cookie) vale mais que a do IP. */
 function cidadeVisitante(req) {
@@ -655,7 +663,7 @@ async function handle(req, res) {
       out = await ai.importar(form, entrada, effective(), extraido => cleanAnswers({ ...extraido, ...contato }).a);
     } catch (err) {
       console.error('[importar]', err.code, err.status || '', err.message);
-      if ([401, 402, 403].includes(err.status)) { importarPausaAte = Date.now() + 60 * 60 * 1000; importarPausaMotivo = err.status === 402 ? 'sem crédito na OpenRouter' : 'chave da OpenRouter recusada'; }
+      if ([401, 402, 403].includes(err.status)) { importarPausaAte = Date.now() + 60 * 60 * 1000; const nome = ai.NOME_PROVEDOR[ai.provedor(config)]; importarPausaMotivo = err.status === 402 ? `sem crédito na ${nome}` : `chave da ${nome} recusada`; }
       if (err.code === 'nao_e_curriculo') return json(res, 422, { erro: 'Não encontramos um currículo nesse arquivo. Confira o arquivo ou faça pelo quiz.', usarQuiz: true });
       return json(res, 502, { erro: 'Não conseguimos ler seu currículo agora. Faça pelo quiz: leva poucos minutos e suas respostas viram o mesmo currículo.', usarQuiz: true });
     }
@@ -982,6 +990,10 @@ async function handleAdmin(req, res, p, m) {
       upsellImagem: capaUrl(),
       suporteWhatsapp: config.suporteWhatsapp || '', importarAtivo: config.importarAtivo !== false, importarNoAr: importarNoAr(),
       fotoIA: config.fotoIA !== false, fotoIAModelo: config.fotoIAModelo || ai.FOTO_MODEL, fotoIANoAr: fotoIANoAr(),
+      provedorIA: ai.provedor(config), iaNoAr: iaNoAr(),
+      anthropicKeyMasked: maskKey(chaveAnthropic()), anthropicKeyFonte: config.anthropicKey ? 'painel' : (process.env.ANTHROPIC_API_KEY ? '.env' : 'nenhuma'),
+      anthropicPausadaAte: chaveAnthropic() ? ai.pausaDaChave(chaveAnthropic()) : null,
+      anthropicModelo: config.anthropicModelo || ai.ANTHROPIC_MODEL, anthropicEsforco: config.anthropicEsforco || 'medium', defaultAnthropicModel: ai.ANTHROPIC_MODEL,
       importarPausa: Date.now() < importarPausaAte ? { ate: new Date(importarPausaAte).toISOString(), motivo: importarPausaMotivo } : null
     });
   }
@@ -1001,6 +1013,24 @@ async function handleAdmin(req, res, p, m) {
       if (i > 0) config.apiKeys.unshift(config.apiKeys.splice(i, 1)[0]);
     }
     if (b.clearKey === true) { config.apiKey = ''; config.apiKeys = []; }
+    if (typeof b.anthropicKey === 'string' && b.anthropicKey.trim()) {
+      const k = b.anthropicKey.trim().slice(0, 300);
+      if (!/^sk-ant-[\w-]{20,}$/.test(k)) return json(res, 400, { erro: 'Essa não parece uma chave da Anthropic (começa com sk-ant-).' });
+      config.anthropicKey = k; ai.liberarChave(k); importarPausaAte = 0;
+    }
+    if (b.clearAnthropicKey === true) {
+      config.anthropicKey = '';
+      if (config.provedorIA === 'anthropic' && !chaveAnthropic()) config.provedorIA = 'openrouter';
+    }
+    if (typeof b.anthropicModelo === 'string') config.anthropicModelo = b.anthropicModelo.trim().slice(0, 120) || ai.ANTHROPIC_MODEL;
+    if (ai.ESFORCOS.includes(b.anthropicEsforco)) config.anthropicEsforco = b.anthropicEsforco;
+    if (['openrouter', 'anthropic'].includes(b.provedorIA)) {
+      // Trocar para um provedor sem chave deixaria o site sem IA: só troca depois de salvar a chave.
+      if (b.provedorIA === 'anthropic' && !chaveAnthropic()) return json(res, 400, { erro: 'Salve a chave da Anthropic antes de usar esse provedor.' });
+      if (b.provedorIA === 'openrouter' && !chavesOpenRouter().length) return json(res, 400, { erro: 'Adicione uma chave da OpenRouter antes de usar esse provedor.' });
+      if (b.provedorIA !== config.provedorIA) importarPausaAte = 0;
+      config.provedorIA = b.provedorIA;
+    }
     if (b.resultado && typeof b.resultado === 'object') config.resultado = { numero: str(b.resultado.numero, 12), texto: str(b.resultado.texto, 140) };
     if (typeof b.model === 'string' && b.model.trim()) config.model = b.model.trim().slice(0, 120);
     if (b.temperature != null && isFinite(+b.temperature)) config.temperature = Math.max(0, Math.min(1.5, +b.temperature));
@@ -1134,7 +1164,7 @@ async function handleAdmin(req, res, p, m) {
   }
   if (m === 'POST' && p === '/admin-secret/api/testar') {
     const e = effective();
-    if (!e.apiKey) return json(res, 400, { erro: 'Nenhuma chave configurada.' });
+    if (!ai.chaveIA(e)) return json(res, 400, { erro: `Nenhuma chave da ${ai.NOME_PROVEDOR[ai.provedor(e)]} configurada.` });
     try { return json(res, 200, await ai.testConnection(e)); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
   }
   if (m === 'GET' && p === '/admin-secret/api/resultados') {
@@ -1154,7 +1184,7 @@ async function handleAdmin(req, res, p, m) {
       } catch (_) { /* arquivo corrompido */ }
     }
     list.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
-    return json(res, 200, { total: list.length, pagos: list.filter(x => x.pago).length, ia: list.filter(x => x.fonte === 'openrouter').length, itens: list.slice(0, 300) });
+    return json(res, 200, { total: list.length, pagos: list.filter(x => x.pago).length, ia: list.filter(x => x.fonte === 'openrouter' || x.fonte === 'anthropic').length, itens: list.slice(0, 300) });
   }
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)$/))) {

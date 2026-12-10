@@ -21,6 +21,7 @@ flowchart TB
   end
   DATA[(DATA_DIR<br/>results/*.json<br/>config.json)]
   OR[OpenRouter]
+  ANT[Anthropic<br/>API do Claude]
   ASAAS[Asaas Pix]
   ABACATE[AbacatePay Pix]
 
@@ -28,6 +29,7 @@ flowchart TB
   QZ -->|POST /api/analisar| RT
   QZ -->|POST /api/importar| RT --> IM
   RT --> AI --> OR
+  AI --> ANT
   RT --> SC
   RT --> DATA
   RS -->|POST /api/checkout| AS --> ASAAS
@@ -65,6 +67,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 
 ### IA
 - Modelo padrão configurável no painel; a chamada pede JSON e o resultado é validado e completado antes de salvar (nenhuma seção do currículo fica vazia).
+- Provedor do texto escolhido no painel: `callIA` manda para a OpenRouter (`callOpenRouter`) ou para a API do Claude pelo SDK oficial (`callAnthropic`, que converte as mensagens, põe o prompt do sistema em cache e usa o fallback automático de recusa nos modelos que têm). A foto profissional vai sempre pela OpenRouter, porque a API do Claude não gera imagens. Chave da Anthropic recusada (401, 402, 403) também fica pausada por uma hora.
 - Rodízio de chaves: `callOpenRouter` percorre as chaves configuradas; 401, 402 ou 403 pausa a chave por uma hora e tenta a próxima na mesma requisição.
 - Reserva: se a IA falha, `localResult` monta o currículo e a análise a partir das respostas do quiz e do catálogo de vagas (`public/js/vagas.js`, compartilhado entre navegador e servidor).
 - O envio de currículo existente depende da IA; com todas as chaves sem crédito o botão "Enviar currículo" some da página até uma chave nova ser adicionada.
@@ -86,7 +89,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 ## Testes
 
 Servidores falsos em `scrollcraft/builds/vaga-certa/fixtures/`:
-- `mock-openrouter.mjs` (porta 4700): responde a importação, simula falta de crédito e devolve saldo em `/key`.
+- `mock-openrouter.mjs` (porta 4700): responde a importação, simula falta de crédito e devolve saldo em `/key`. Também simula a API da Anthropic em `/v1/messages`.
 - `mock-asaas.mjs` (porta 4600): cria clientes e cobranças Pix e permite marcar como pagas.
 - `mock-abacatepay.mjs` (porta 4800): cria e consulta Pix, reaproveita o Pix pendente do mesmo `externalId`, recusa chave inválida e permite marcar como pago ou estornado.
 
