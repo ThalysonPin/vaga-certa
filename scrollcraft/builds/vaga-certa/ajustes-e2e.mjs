@@ -17,7 +17,7 @@ const ANDROID = 'Mozilla/5.0 (Linux; Android 13; SM-A135M) AppleWebKit/537.36 (K
 const login = await fetch(`${BASE}/admin-secret/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'senha=' + encodeURIComponent(env.ADMIN_PASSWORD) });
 const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
 const adm = (p, body) => fetch(`${BASE}/admin-secret/api/${p}`, { method: body ? 'POST' : 'GET', headers: { Cookie: cookie, 'X-VC-Admin': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
-await adm('config', { paymentMode: 'asaas', asaasEnv: 'producao', asaasKey: '$aact_prod_000TESTE', promoLimite: 50, vendidas: 0, preco: { por: 12.9, de: 64.5 } });
+await adm('config', { paymentMode: 'asaas', asaasEnv: 'producao', asaasKey: '$aact_prod_000TESTE', promoLimite: 50, vendidas: 0, preco: { por: 12.9, de: 64.5 }, suporteWhatsapp: '(67) 99123-4567' });
 const tok = (await adm('config')).asaasWebhookToken || (await adm('config', { gerarWebhookToken: true }), (await adm('config')).asaasWebhookToken);
 const ipf = () => ({ 'X-Forwarded-For': `10.2.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
 const novo = async () => (await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: JSON.stringify(sample) })).json()).id;
@@ -94,8 +94,8 @@ ok((await fetch(`${BASE}/curriculo/${pendente}/carta.pdf?abrir=1`, { redirect: '
   ok(links.length >= 3 && links.every(l => /\.pdf\?abrir=1$/.test(l.h) && !l.d), 'iPhone: botões abrem o PDF na tela, sem atributo download (' + links.length + ' botões)');
   ok(/Compartilhar.*Salvar em Arquivos/.test(await pg.textContent('.unlocked .vc-note')) && /Abrir no navegador/.test(await pg.textContent('.unlocked .vc-note')), 'iPhone no Instagram: explica como salvar e como abrir no navegador');
   const sup = await pg.getAttribute('.support a', 'href');
-  ok(/^https:\/\/wa\.me\/5567981728232\?text=/.test(sup) && decodeURIComponent(sup).includes(pago), 'suporte depois da compra: wa.me/5567981728232 com o código do pedido');
-  ok(/\(67\) 98172-8232/.test(await pg.textContent('.support')), 'número do suporte visível: ' + (await pg.textContent('.support a')).trim());
+  ok(/^https:\/\/wa\.me\/5567991234567\?text=/.test(sup) && decodeURIComponent(sup).includes(pago), 'suporte depois da compra: wa.me/5567991234567 com o código do pedido');
+  ok(/\(67\) 99123-4567/.test(await pg.textContent('.support')), 'número do suporte visível: ' + (await pg.textContent('.support a')).trim());
   await pg.locator('.unlocked').screenshot({ path: 'lab/ajustes/liberado-iphone.png' });
   // Toque no botão: abre o PDF na própria aba
   const [resp] = await Promise.all([pg.waitForResponse(r => r.url().includes('/simples.pdf')), pg.click('.unlocked .downloads a >> nth=0')]);
@@ -119,7 +119,7 @@ ok((await fetch(`${BASE}/curriculo/${pendente}/carta.pdf?abrir=1`, { redirect: '
 {
   const pg = await phone(IG_IPHONE);
   await pg.goto(`${BASE}/resultado/${pendente}`); await pg.waitForSelector('.pix');
-  ok(/suporte.*\(67\) 98172-8232/.test(await pg.textContent('.pix')), 'Pix aguardando: mostra o suporte para quem pagou e não liberou');
+  ok(/suporte.*\(67\) 99123-4567/.test(await pg.textContent('.pix')), 'Pix aguardando: mostra o suporte para quem pagou e não liberou');
   await pg.close();
 }
 

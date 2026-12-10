@@ -847,7 +847,7 @@ async function handleAdmin(req, res, p, m) {
     if (typeof b.suporteWhatsapp === 'string') {
       let d = b.suporteWhatsapp.replace(/\D/g, '');
       if (d && d.length <= 11) d = '55' + d;
-      if (d && (d.length < 12 || d.length > 13)) return json(res, 400, { erro: 'Confira o WhatsApp do suporte: DDD e número, ex.: (67) 98172-8232.' });
+      if (d && (d.length < 12 || d.length > 13)) return json(res, 400, { erro: 'Confira o WhatsApp do suporte: DDD e número, ex.: (67) 99123-4567.' });
       config.suporteWhatsapp = d;
     }
     if (typeof b.importarAtivo === 'boolean') { config.importarAtivo = b.importarAtivo; if (b.importarAtivo) importarPausaAte = 0; }

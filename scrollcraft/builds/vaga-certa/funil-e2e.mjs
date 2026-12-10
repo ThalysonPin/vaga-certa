@@ -15,7 +15,7 @@ const login = await fetch(`${BASE}/admin-secret/login`, { method: 'POST', redire
 const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
 const admRaw = (p, body) => fetch(`${BASE}/admin-secret/api/${p}`, { method: body ? 'POST' : 'GET', headers: { Cookie: cookie, 'X-VC-Admin': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 const adm = (p, body) => admRaw(p, body).then(r => r.json());
-await adm('config', { paymentMode: 'teste', aiEnabled: true, importarAtivo: true, promoLimite: 50, vendidas: 12, preco: { por: 12.9, de: 64.5 }, suporteWhatsapp: '(67) 98172-8232' });
+await adm('config', { paymentMode: 'teste', aiEnabled: true, importarAtivo: true, promoLimite: 50, vendidas: 12, preco: { por: 12.9, de: 64.5 }, suporteWhatsapp: '(67) 99123-4567' });
 const ipf = () => ({ 'X-Forwarded-For': `10.3.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
 const lastAI = () => fetch(`${MOCKAI}/__last`).then(r => r.json());
 const dataUrl = (file, mime) => `data:${mime};base64,${fs.readFileSync(file).toString('base64')}`;
@@ -56,7 +56,7 @@ await adm('config', { importarAtivo: true });
 // 2 · Variáveis do painel: suporte
 ok((await admRaw('config', { suporteWhatsapp: '123' })).status === 400, 'WhatsApp de suporte inválido é recusado');
 const cfg = await adm('config');
-ok(cfg.suporteWhatsapp === '5567981728232' && cfg.importarNoAr === true, 'painel guarda o suporte com 55 e mostra o envio no ar');
+ok(cfg.suporteWhatsapp === '5567991234567' && cfg.importarNoAr === true, 'painel guarda o suporte com 55 e mostra o envio no ar');
 
 // Várias chaves da OpenRouter: a sem crédito é pulada
 ok((await admRaw('config', { apiKey: 'chave-errada' })).status === 400, 'chave que não é da OpenRouter é recusada');
@@ -80,7 +80,7 @@ let v = await (await fetch(`${BASE}/api/resultado/${j.id}`)).json();
 const sc = v.analise.pontuacao;
 ok(sc && sc.antes && sc.depois && sc.antes.total < 50 && sc.depois.total > 85, `pontuação antes ${sc && sc.antes && sc.antes.total} → depois ${sc && sc.depois && sc.depois.total}`);
 ok((v.analise.problemas || []).length === 4 && v.analise.curriculo.resumo.length > 100, 'resultado traz os problemas do original e o currículo reescrito');
-ok(v.suporte && v.suporte.rotulo === '(67) 98172-8232', 'resultado recebe o suporte do painel');
+ok(v.suporte && v.suporte.rotulo === '(67) 99123-4567', 'resultado recebe o suporte do painel');
 ok(v.pessoal.nome === 'Joana Pereira Lima' && /•/.test(v.pessoal.whatsapp), 'nome do formulário e contato mascarado antes do pagamento');
 const idWord = j.id;
 
@@ -199,7 +199,7 @@ await pd.locator('.offer').screenshot({ path: 'lab/funil/oferta-garantia.png' })
 // painel
 await pd.goto(`${BASE}/admin-secret`); await pd.fill('#senha', env.ADMIN_PASSWORD); await pd.click('button[type=submit]');
 await pd.waitForFunction(() => document.getElementById('suporteWhatsapp').value !== '');
-ok(await pd.inputValue('#suporteWhatsapp') === '(67) 98172-8232' && await pd.isChecked('#importarAtivo'), 'painel mostra o WhatsApp formatado e o envio ligado');
+ok(await pd.inputValue('#suporteWhatsapp') === '(67) 99123-4567' && await pd.isChecked('#importarAtivo'), 'painel mostra o WhatsApp formatado e o envio ligado');
 await pd.fill('#suporteWhatsapp', ''); await pd.click('#saveSite'); await pd.waitForFunction(() => /Salvo/.test(document.getElementById('siteMsg').textContent));
 v = await (await fetch(`${BASE}/api/resultado/${idWord}`)).json();
 ok(v.suporte === null, 'WhatsApp vazio no painel esconde o suporte');
@@ -207,5 +207,5 @@ await pd.locator('#h-site').locator('xpath=ancestor::section').screenshot({ path
 ok(!errs.length, 'sem erros de JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await browser.close();
 
-await adm('config', { paymentMode: 'desligado', vendidas: 0, suporteWhatsapp: '(67) 98172-8232', importarAtivo: true });
+await adm('config', { paymentMode: 'desligado', vendidas: 0, suporteWhatsapp: '(67) 99123-4567', importarAtivo: true });
 process.exit(falhas ? 1 : 0);
