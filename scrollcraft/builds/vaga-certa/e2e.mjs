@@ -53,9 +53,10 @@ const selPrevented = await page.evaluate(() => { const ev = new Event('selectsta
 const contactMasked = await page.textContent('.cv__contact');
 console.log('clique direito bloqueado:', ctxPrevented, '| seleção bloqueada:', selPrevented, '| contato na prévia:', contactMasked);
 await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await page.waitForTimeout(150);
-await page.locator('.cvframe').screenshot({ path: `${OUT}/${tag}-22-veu.png` });
+await page.locator('.cvframe').first().screenshot({ path: `${OUT}/${tag}-22-veu.png` });
 await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-await page.click('#t-foto'); await page.waitForTimeout(300); await page.locator('.cvframe').screenshot({ path: `${OUT}/${tag}-23-foto.png` });
+console.log('currículos na tela ao mesmo tempo:', await page.locator('.cvframe').count(), '| bônus:', await page.locator('.cvcard--bonus').count());
+await page.locator('#cvsec').screenshot({ path: `${OUT}/${tag}-23-curriculos.png` });
 await page.emulateMedia({ media: 'print' }); await page.screenshot({ path: `${OUT}/${tag}-24-print.png` }); await page.emulateMedia({ media: 'screen' });
 
 // pagamento desligado

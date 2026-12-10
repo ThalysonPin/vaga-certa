@@ -90,7 +90,7 @@ ok((await fetch(`${BASE}/curriculo/${pendente}/carta.pdf?abrir=1`, { redirect: '
 {
   const pg = await phone(IG_IPHONE);
   await pg.goto(`${BASE}/resultado/${pago}`); await pg.waitForSelector('.downloads a');
-  const links = await pg.$$eval('.unlocked .downloads a, .cvside a.vc-btn', as => as.map(a => ({ h: a.getAttribute('href'), d: a.hasAttribute('download'), t: a.textContent })));
+  const links = await pg.$$eval('.unlocked .downloads a, .cvcard a.vc-btn', as => as.map(a => ({ h: a.getAttribute('href'), d: a.hasAttribute('download'), t: a.textContent })));
   ok(links.length >= 3 && links.every(l => /\.pdf\?abrir=1$/.test(l.h) && !l.d), 'iPhone: botões abrem o PDF na tela, sem atributo download (' + links.length + ' botões)');
   ok(/Compartilhar.*Salvar em Arquivos/.test(await pg.textContent('.unlocked .vc-note')) && /Abrir no navegador/.test(await pg.textContent('.unlocked .vc-note')), 'iPhone no Instagram: explica como salvar e como abrir no navegador');
   const sup = await pg.getAttribute('.support a', 'href');

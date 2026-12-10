@@ -74,6 +74,7 @@ Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e serv
 |---|---|---|
 | `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 67 |
 | `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra | 45 |
+| `fotoia-e2e.mjs` | Currículos lado a lado, currículo bônus com foto profissional feita por IA, aviso enquanto gera, falhas do modelo, PDF do bônus, chave no painel | 43 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
 | `oferta-e2e.mjs` | Preço, desconto, lote de lançamento, mudanças pelo painel | 26 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |

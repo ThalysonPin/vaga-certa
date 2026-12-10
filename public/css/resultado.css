@@ -90,17 +90,24 @@ body.vc-result { background: var(--sc-surface); }
 .compat-note { margin: 0; font-size: 0.88rem; color: var(--sc-ink-soft); }
 
 /* Currículos */
-.tabs { display: inline-flex; padding: 5px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1px #DFE6F1; justify-self: start; max-width: 100%; overflow-x: auto; }
-.tab { border: 0; background: none; cursor: pointer; padding: 0.7rem 1.15rem; border-radius: 999px; font-weight: 600; font-size: 0.95rem; color: var(--sc-ink-soft); white-space: nowrap; transition: background-color 160ms var(--sc-ease-out), color 160ms var(--sc-ease-out); }
-.tab[aria-selected="true"] { background: var(--sc-accent); color: #fff; }
-.tab:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 2px; }
-.cvstage { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: var(--sc-7); align-items: start; }
+.cvgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: var(--sc-6) var(--sc-5); align-items: stretch; }
+.cvcard { display: grid; grid-template-rows: auto auto 1fr; align-content: start; gap: 0.85rem; min-width: 0; }
+.cvcard__head h3 { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 1.1rem; font-weight: 600; }
+.cvcard__head p { margin: 0.25rem 0 0; color: var(--sc-ink-soft); font-size: 0.92rem; }
+/* Lado a lado, as descrições têm a mesma altura para os currículos começarem na mesma linha. */
+@media (min-width: 40rem) { .cvcard__head p { min-height: 3em; min-height: 2lh; } }
+.cvcard__tag { padding: 0.18rem 0.6rem; border-radius: 999px; background: #FFE27A; color: #5B4300; font-size: 0.75rem; font-weight: 600; }
+.cvcard > .vc-btn { justify-self: start; align-self: end; }
+.cvcard--bonus .cvframe { box-shadow: 0 0 0 2px #FFD44D, 0 34px 70px -36px hsl(var(--sc-shadow-color) / 0.55); }
 .cvframe { position: relative; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 2px 4px hsl(var(--sc-shadow-color) / 0.06), 0 34px 70px -36px hsl(var(--sc-shadow-color) / 0.55); }
 .cvscale { transform-origin: 0 0; }
-.cvside { display: grid; gap: var(--sc-4); position: sticky; top: 6rem; }
-.cvside h3 { margin: 0; font-size: 1.15rem; font-weight: 600; }
-.cvside p { margin: 0; color: var(--sc-ink-soft); font-size: 0.95rem; }
-.cvside .cvside__lock { font-size: 0.88rem; }
+.cvgrid .wm__stamp { font-size: 1rem; padding: 0.6rem 1rem; }
+.cvgen { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 0.8rem; padding: 1.25rem; text-align: center; background: rgb(255 255 255 / 0.74); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); font-weight: 600; color: var(--sc-ink); }
+.cvgen i { width: 2rem; height: 2rem; border-radius: 50%; border: 3px solid #D5E0F5; border-top-color: var(--sc-accent); animation: cvgen-gira 900ms linear infinite; }
+@keyframes cvgen-gira { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .cvgen i { animation-duration: 3s; } }
+.cvlock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.8rem 1.2rem; margin-top: var(--sc-5); padding: 1rem 1.25rem; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px #DFE6F1; }
+.cvlock p { margin: 0; color: var(--sc-ink-soft); font-size: 0.95rem; }
 
 /* Proteção da prévia */
 .protect { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -190,8 +197,7 @@ body.vc-result { background: var(--sc-surface); }
 }
 
 @media (max-width: 900px) {
-  .cvstage, .offer, .vip { grid-template-columns: 1fr; }
-  .cvside { position: static; }
+  .offer, .vip { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
   .rbar .vc-btn { padding: 0 0.9rem; font-size: 0.85rem; }

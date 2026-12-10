@@ -1,5 +1,5 @@
 /* Vaga Certa · resultado
-   Mostra a análise da IA e os dois currículos. Antes do pagamento a prévia é
+   Mostra a análise da IA e os currículos, todos juntos. Antes do pagamento a prévia é
    protegida: marca d'água com a logomarca, contato mascarado (vem assim do
    servidor), sem seleção, sem clique direito, sem arrastar, sem imprimir, e a
    prévia embaça quando a janela perde o foco ou quando teclas de captura são usadas.
@@ -11,7 +11,7 @@
   var app = document.getElementById('app');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var esc = VC_CV.esc;
-  var R = null, version = 'simples';
+  var R = null;
 
   /* iPhone (Safari antigo) e navegadores internos (Instagram, Facebook) não baixam
      anexos: neles o PDF abre na tela (?abrir=1) e a pessoa guarda pelo Compartilhar. */
@@ -86,15 +86,7 @@
         }).join('') + '</ul><p class="compat-note">Estimativa da Vaga Certa. Não é garantia de contratação.</p></section>';
     }
 
-    html += '<section class="rsec" aria-labelledby="h-cv"><h2 class="rh2" id="h-cv">Seus currículos</h2>' +
-      '<div class="tabs" role="tablist" aria-label="Versão do currículo">' +
-        '<button class="tab" role="tab" id="t-simples" aria-controls="cvpanel" aria-selected="' + (version === 'simples') + '" data-v="simples">Simples</button>' +
-        '<button class="tab" role="tab" id="t-foto" aria-controls="cvpanel" aria-selected="' + (version === 'foto') + '" data-v="foto">Com foto</button></div>' +
-      '<div class="cvstage"><div class="cvframe' + (paid ? '' : ' protect') + '" id="cvpanel" role="tabpanel" aria-labelledby="t-' + version + '">' +
-        '<div class="cvscale" id="cvscale"></div>' +
-        (paid ? '' : '<div class="wm" style="--wm:' + watermark(R.id.slice(0, 8)) + '" aria-hidden="true"><span class="wm__stamp"><img src="/img/logo.svg" alt="">PRÉVIA · VAGA CERTA</span></div>' +
-          '<div class="veil" aria-hidden="true">Prévia protegida. Volte para esta janela para ver.</div>') +
-      '</div><aside class="cvside">' + sideText(paid) + '</aside></div></section>';
+    html += cvSection(paid);
 
     html += paid ? unlockedBlock() : offerBlock();
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
@@ -102,8 +94,9 @@
 
     app.innerHTML = html;
     app.setAttribute('aria-busy', 'false');
-    drawCV();
+    drawAll();
     observeBars();
+    watchFoto();
     if (!paid && R.pix) startPolling(); else stopPolling();
     if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
   }
@@ -149,12 +142,35 @@
       '</div></section>';
   }
 
-  function sideText(paid) {
-    var foto = version === 'foto';
-    return '<h3>' + (foto ? 'Com foto' : 'Simples') + '</h3>' +
-      '<p>' + (foto ? 'Foto no topo. Ótimo para comércio e atendimento.' : 'Sem foto. O que os filtros ATS leem melhor.') + '</p>' +
-      (paid ? pdfLink('/curriculo/' + R.id + '/' + version + '.pdf', 'vc-btn', IOS ? 'Abrir PDF' : 'Baixar PDF')
-        : '<p class="cvside__lock">Prévia com marca d’água. Libere para baixar.</p><a class="vc-btn" href="#liberar">Liberar agora</a>');
+  /* Todos os currículos aparecem juntos. Quem mandou foto ganha o bônus com a foto
+     profissional feita por IA; enquanto a IA trabalha, o card mostra o aviso. */
+  function versoes() {
+    var vs = [
+      { v: 'simples', t: 'Simples', d: 'Sem foto. O que os filtros ATS leem melhor.' },
+      { v: 'foto', t: 'Com foto', d: 'Foto no topo. Ótimo para comércio e atendimento.' }
+    ];
+    var fp = R.fotoPro;
+    if (fp) vs.push({ v: 'foto-ia', t: 'Foto profissional', bonus: true, gerando: fp.status !== 'pronta',
+      d: fp.status === 'pronta' ? 'Sua foto refeita por IA, com roupa e fundo de estúdio.' : 'A IA está deixando sua foto profissional. Leva cerca de 1 minuto.' });
+    return vs;
+  }
+  function cvSection(paid) {
+    var vs = versoes();
+    return '<section class="rsec" id="cvsec" aria-labelledby="h-cv"><h2 class="rh2" id="h-cv">Seus currículos</h2>' +
+      '<div class="cvgrid cvgrid--' + vs.length + '">' + vs.map(function (x) {
+        return '<article class="cvcard' + (x.bonus ? ' cvcard--bonus' : '') + '" aria-labelledby="h-' + x.v + '">' +
+          '<header class="cvcard__head"><h3 id="h-' + x.v + '">' + (x.bonus ? '<span class="cvcard__tag">Bônus</span>' : '') + x.t + '</h3><p>' + x.d + '</p></header>' +
+          '<div class="cvframe' + (paid ? '' : ' protect') + '" data-v="' + x.v + '">' +
+            '<div class="cvscale"></div>' +
+            (paid ? '' : '<div class="wm" style="--wm:' + watermark(R.id.slice(0, 8)) + '" aria-hidden="true"><span class="wm__stamp"><img src="/img/logo.svg" alt="">PRÉVIA · VAGA CERTA</span></div>' +
+              '<div class="veil" aria-hidden="true">Prévia protegida. Volte para esta janela para ver.</div>') +
+            (x.gerando ? '<div class="cvgen" role="status"><i aria-hidden="true"></i>Criando sua foto profissional…</div>' : '') +
+          '</div>' +
+          (paid && !x.gerando ? pdfLink('/curriculo/' + R.id + '/' + x.v + '.pdf', 'vc-btn', IOS ? 'Abrir PDF' : 'Baixar PDF') : '') +
+        '</article>';
+      }).join('') + '</div>' +
+      (paid ? '' : '<div class="cvlock"><p>Prévias com marca d’água. Libere para baixar os PDFs.</p><a class="vc-btn" href="#liberar">Liberar agora</a></div>') +
+      '</section>';
   }
 
   var BONUS = [
@@ -188,6 +204,7 @@
         '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor.' +
         (R.suporte ? ' É só chamar o suporte no WhatsApp.' : '') + '</p></div></div>' +
       '<div class="offer__box"><h3>Você recebe</h3><ul class="ticks">' +
+        (R.fotoPro ? '<li id="bonusFoto">Currículo bônus com foto profissional<small>Sua foto refeita por IA, com roupa e fundo de estúdio</small></li>' : '') +
         BONUS.map(function (b) { return '<li>' + esc(b[0]) + '<small>' + esc(b[1]) + '</small></li>'; }).join('') +
       '</ul></div></section>';
   }
@@ -201,6 +218,7 @@
       '<h2 class="rh2" id="h-u">Baixe seus arquivos</h2>' +
       '<div class="downloads">' + pdfLink('/curriculo/' + R.id + '/simples.pdf', 'vc-btn', 'Currículo simples') +
       pdfLink('/curriculo/' + R.id + '/foto.pdf', 'vc-btn', 'Currículo com foto') +
+      (R.fotoPro && R.fotoPro.status === 'pronta' ? pdfLink('/curriculo/' + R.id + '/foto-ia.pdf', 'vc-btn', 'Currículo com foto profissional') : '') +
       pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
       '<p class="vc-note">' + saveHint() + '</p>' +
       (R.suporte ? '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
@@ -278,21 +296,51 @@
 
   /* --------------------------------------------- currículo em escala -- */
   var ro = null;
-  function drawCV() {
-    var box = document.getElementById('cvscale'), frame = document.getElementById('cvpanel');
-    if (!box) return;
-    box.innerHTML = VC_CV.render({ pessoal: R.pessoal, curriculo: R.analise.curriculo }, version);
-    var cv = box.firstElementChild;
-    [].forEach.call(box.querySelectorAll('img'), function (im) { im.draggable = false; });
-    function fit() {
-      var s = frame.clientWidth / 794;
-      box.style.transform = 'scale(' + s + ')';
-      frame.style.height = Math.ceil(cv.offsetHeight * s) + 'px';
-    }
-    fit();
+  function drawAll() {
+    var frames = [].slice.call(document.querySelectorAll('.cvframe[data-v]'));
     if (ro) ro.disconnect();
-    if ('ResizeObserver' in window) { ro = new ResizeObserver(fit); ro.observe(frame); }
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    var fits = frames.map(function (frame) {
+      var v = frame.dataset.v, box = frame.querySelector('.cvscale');
+      var pessoal = R.pessoal;
+      if (v === 'foto-ia' && R.fotoPro && R.fotoPro.url) pessoal = Object.assign({}, R.pessoal, { foto: R.fotoPro.url });
+      box.innerHTML = VC_CV.render({ pessoal: pessoal, curriculo: R.analise.curriculo }, v);
+      var cv = box.firstElementChild;
+      [].forEach.call(box.querySelectorAll('img'), function (im) { im.draggable = false; im.addEventListener('load', fit); });
+      function fit() {
+        var s = frame.clientWidth / 794;
+        box.style.transform = 'scale(' + s + ')';
+        frame.style.height = Math.ceil(cv.offsetHeight * s) + 'px';
+      }
+      fit();
+      return { frame: frame, fit: fit };
+    });
+    var all = function () { fits.forEach(function (f) { f.fit(); }); };
+    if ('ResizeObserver' in window) { ro = new ResizeObserver(all); fits.forEach(function (f) { ro.observe(f.frame); }); }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
+  }
+
+  /* Foto profissional em andamento: confere a cada 4 s (por até 4 min) e troca só a
+     seção dos currículos, sem mexer no Pix ou em formulários abertos. */
+  var fotoTimer = null, fotoStart = 0;
+  function watchFoto() {
+    if (fotoTimer || !R.fotoPro || R.fotoPro.status === 'pronta') return;
+    fotoStart = fotoStart || Date.now();
+    var tick = function () {
+      fotoTimer = null;
+      if (Date.now() - fotoStart > 4 * 60e3) return;
+      if (document.hidden) { fotoTimer = setTimeout(tick, 4000); return; }
+      fetch('/api/resultado/' + encodeURIComponent(id), { cache: 'no-store' }).then(function (r) { return r.json(); })
+        .then(function (j) {
+          var antes = R.fotoPro ? R.fotoPro.status : null, agora = j.fotoPro ? j.fotoPro.status : null;
+          if (antes === agora) { fotoTimer = setTimeout(tick, 4000); return; }
+          R.fotoPro = j.fotoPro;
+          if (R.pago) { render(); return; }
+          var sec = document.getElementById('cvsec');
+          if (sec) { sec.outerHTML = cvSection(false); drawAll(); }
+          if (!R.fotoPro) { var li = document.getElementById('bonusFoto'); if (li) li.remove(); }
+        }).catch(function () { fotoTimer = setTimeout(tick, 8000); });
+    };
+    fotoTimer = setTimeout(tick, 4000);
   }
 
   function observeBars() {
@@ -304,24 +352,9 @@
 
   /* ------------------------------------------------------ interação -- */
   app.addEventListener('click', function (ev) {
-    var tab = ev.target.closest('.tab');
-    if (tab && tab.dataset.v !== version) {
-      version = tab.dataset.v;
-      [].forEach.call(document.querySelectorAll('.tab'), function (t) { t.setAttribute('aria-selected', String(t.dataset.v === version)); });
-      document.getElementById('cvpanel').setAttribute('aria-labelledby', 't-' + version);
-      document.querySelector('.cvside').innerHTML = sideText(R.pago);
-      drawCV();
-    }
     if (ev.target.id === 'pay') pay(ev.target);
     if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
-  });
-  app.addEventListener('keydown', function (ev) {
-    var tab = ev.target.closest && ev.target.closest('.tab');
-    if (tab && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
-      var other = document.querySelector('.tab:not([data-v="' + tab.dataset.v + '"])');
-      other.focus(); other.click();
-    }
   });
   app.addEventListener('input', function (ev) {
     if (ev.target.id !== 'cpf' && ev.target.id !== 'upCpf') return;
@@ -473,7 +506,7 @@
 
   /* ------------------------------------------------------- proteção -- */
   function inPreview(t) { return !R.pago && t && t.closest && t.closest('.protect'); }
-  function veil(on) { var f = document.getElementById('cvpanel'); if (f && !R.pago) f.classList.toggle('is-veiled', on); }
+  function veil(on) { if (!R || R.pago) return; [].forEach.call(document.querySelectorAll('.cvframe'), function (f) { f.classList.toggle('is-veiled', on); }); }
   ['contextmenu', 'dragstart', 'selectstart', 'copy', 'cut'].forEach(function (type) {
     document.addEventListener(type, function (ev) { if (inPreview(ev.target)) ev.preventDefault(); });
   });

@@ -92,6 +92,7 @@
     '</article>';
   }
 
-  function render(d, version) { return version === 'foto' ? foto(d) : simples(d); }
+  // 'foto-ia' é o currículo bônus: mesmo modelo com foto, com a foto profissional feita por IA.
+  function render(d, version) { return version === 'foto' || version === 'foto-ia' ? foto(d) : simples(d); }
   return { render: render, esc: esc };
 });

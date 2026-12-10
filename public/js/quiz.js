@@ -239,7 +239,7 @@
     {
       id: 'foto',
       render: function () {
-        return head('', 'Quer uma foto no currículo personalizado?', 'Ela só aparece na versão com foto. A versão simples fica sem foto. Pode pular.') +
+        return head('', 'Quer uma foto no currículo personalizado?', 'Ela aparece na versão com foto, e você ganha um currículo bônus com a sua foto refeita por IA, com roupa e fundo profissionais. A versão simples fica sem foto. Pode pular.') +
           '<div class="photo"><div class="photo__preview" data-clarity-mask="true" id="pv"' + (S.foto ? ' style="background-image:url(' + S.foto + ')"' : '') + '>' + (S.foto ? '' : 'Sem foto') + '</div>' +
           '<div class="photo__actions"><div class="photo__btns"><label class="vc-btn" for="camFoto">Tirar foto agora</label>' +
           '<label class="vc-btn vc-btn--ghost" for="fileFoto">' + (S.foto ? 'Trocar pela galeria' : 'Escolher da galeria') + '</label></div>' +

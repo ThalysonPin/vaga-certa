@@ -32,6 +32,8 @@ const CONFIG_FILE = path.join(DATA, 'config.json');
 const EBOOKS = path.join(DATA, 'ebooks');
 fs.mkdirSync(RESULTS, { recursive: true });
 fs.mkdirSync(EBOOKS, { recursive: true });
+const FOTOS_PRO = path.join(DATA, 'fotos-pro'); // fotos profissionais geradas por IA (currículo bônus)
+fs.mkdirSync(FOTOS_PRO, { recursive: true });
 
 function loadEnv(file) {
   try {
@@ -67,6 +69,9 @@ const DEFAULT_CONFIG = {
   suporteWhatsapp: '5567981728232',
   // Caminho "Enviar meu currículo" (precisa da IA para ler o arquivo).
   importarAtivo: true,
+  // Currículo bônus: quem manda foto ganha uma versão com a foto refeita por IA.
+  fotoIA: true,
+  fotoIAModelo: ai.FOTO_MODEL,
   // Chaves da OpenRouter: o site usa a primeira com saldo e pula as recusadas (sem crédito, inválidas).
   apiKeys: [],
   // Destaque de resultados na página inicial (vazio esconde).
@@ -186,7 +191,8 @@ async function publicView(r) {
     vip: paid ? (r.vip || {}) : undefined,
     upsell: paid ? upsellView(r) : undefined,
     suporte: suporteView(),
-    plano: planoView(r)
+    plano: planoView(r),
+    fotoPro: fotoProView(r)
   };
 }
 function suporteView() {
@@ -195,6 +201,55 @@ function suporteView() {
   const n = d.slice(2);
   return { numero: d, rotulo: `(${n.slice(0, 2)}) ${n.slice(2, n.length - 4)}-${n.slice(-4)}` };
 }
+/* ------------------------------------------------- foto profissional (IA) --
+   Gerada na primeira vez que o resultado é aberto, fora da requisição. O arquivo
+   em disco é o estado: existe = pronta. Falha do modelo (sem imagem, formato
+   estranho) não tenta de novo; falha de conta ou rede espera 30 min. */
+const fotoGerando = new Map();
+const fotoEspera = new Map();
+const fotoProArquivo = id => {
+  for (const ext of ['png', 'jpg']) { const f = path.join(FOTOS_PRO, `${id}.${ext}`); if (fs.existsSync(f)) return { f, ext }; }
+  return null;
+};
+const fotoProFalhou = id => fs.existsSync(path.join(FOTOS_PRO, `${id}.erro`));
+const fotoIANoAr = () => config.fotoIA !== false && config.aiEnabled !== false && !!ai.primeiraChave(chavesOpenRouter());
+function fotoProStatus(r) {
+  if (!(r.pessoal && r.pessoal.foto)) return null;
+  if (fotoProArquivo(r.id)) return 'pronta';
+  if (fotoGerando.has(r.id)) return 'gerando';
+  if (fotoProFalhou(r.id) || (fotoEspera.get(r.id) || 0) > Date.now() || !fotoIANoAr()) return null;
+  gerarFotoPro(r);
+  return 'gerando';
+}
+function fotoProView(r) {
+  const st = fotoProStatus(r);
+  return st ? { status: st, url: st === 'pronta' ? `/api/resultado/${r.id}/foto-pro` : null } : null;
+}
+function gerarFotoPro(r) {
+  const job = (async () => {
+    try {
+      const out = await ai.fotoProfissional(effective(), r.pessoal.foto);
+      const m = String(out.imagem).match(/^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)$/);
+      if (!m) throw Object.assign(new Error('Formato de imagem não suportado no PDF.'), { code: 'formato' });
+      const buf = Buffer.from(m[2], 'base64');
+      const png = buf.slice(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])), jpg = buf[0] === 0xff && buf[1] === 0xd8;
+      if (!(png || jpg) || buf.length < 1000 || buf.length > 8 * 1024 * 1024) throw Object.assign(new Error('Imagem inválida.'), { code: 'formato' });
+      await fsp.writeFile(path.join(FOTOS_PRO, `${r.id}.${png ? 'png' : 'jpg'}`), buf, { mode: 0o600 });
+      console.log('[foto-ia]', r.id, out.modelo, `${out.ms} ms`, `${Math.round(buf.length / 1024)} KB`);
+    } catch (err) {
+      console.error('[foto-ia]', r.id, err.status || err.code || '', err.message);
+      const transitoria = !err.code && (!err.status || [401, 402, 403, 408, 429].includes(err.status) || err.status >= 500);
+      if (transitoria) fotoEspera.set(r.id, Date.now() + 30 * 60 * 1000);
+      else await fsp.writeFile(path.join(FOTOS_PRO, `${r.id}.erro`), JSON.stringify({ em: new Date().toISOString(), erro: String(err.message).slice(0, 300) }), { mode: 0o600 }).catch(() => {});
+    } finally { fotoGerando.delete(r.id); }
+  })();
+  fotoGerando.set(r.id, job);
+}
+async function fotoProDataUrl(id) {
+  const a = fotoProArquivo(id);
+  return a ? `data:image/${a.ext === 'jpg' ? 'jpeg' : 'png'};base64,${(await fsp.readFile(a.f)).toString('base64')}` : '';
+}
+
 // Sem crédito na OpenRouter (402/401/403), o botão "Enviar" some por 1 hora e todos vão para o quiz.
 let importarPausaAte = 0, importarPausaMotivo = '';
 const importarNoAr = () => config.importarAtivo !== false && config.aiEnabled !== false && !!ai.primeiraChave(chavesOpenRouter()) && Date.now() > importarPausaAte;
@@ -470,7 +525,8 @@ function pdfDisposition(req, url, name) {
   return `${inline ? 'inline' : 'attachment'}; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 function downloadPage(r, versao, ios) {
-  const cvHtml = CV.render({ pessoal: r.pessoal, curriculo: r.analise.curriculo }, versao);
+  const pessoal = versao === 'foto-ia' ? { ...r.pessoal, foto: `/api/resultado/${r.id}/foto-pro` } : r.pessoal;
+  const cvHtml = CV.render({ pessoal, curriculo: r.analise.curriculo }, versao);
   const nome = CV.esc(r.pessoal.nome || 'Currículo');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -543,21 +599,28 @@ async function handle(req, res) {
       'Content-Disposition': pdfDisposition(req, url, name)
     });
   }
-  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)\.pdf$/))) {
+  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto|foto-ia)\.pdf$/))) {
     const r = await readResult(mm[1]);
     if (!r) return notFound(res);
     if (!r.pago) return redirect(res, `/resultado/${r.id}#liberar`);
-    const buf = await PDF.buildPdf(r.pessoal, r.analise.curriculo, mm[2]);
+    let pessoal = r.pessoal;
+    if (mm[2] === 'foto-ia') {
+      const foto = await fotoProDataUrl(r.id);
+      if (!foto) return redirect(res, `/resultado/${r.id}`);
+      pessoal = { ...r.pessoal, foto };
+    }
+    const buf = await PDF.buildPdf(pessoal, r.analise.curriculo, mm[2] === 'simples' ? 'simples' : 'foto');
     const name = PDF.fileName(r.pessoal.nome, mm[2]);
     return send(res, 200, buf, {
       'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Cache-Control': 'private, no-store',
       'Content-Disposition': pdfDisposition(req, url, name)
     });
   }
-  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto)$/))) {
+  if (m === 'GET' && (mm = p.match(/^\/curriculo\/([A-Za-z0-9_-]+)\/(simples|foto|foto-ia)$/))) {
     const r = await readResult(mm[1]);
     if (!r) return notFound(res);
     if (!r.pago) return redirect(res, `/resultado/${r.id}#liberar`);
+    if (mm[2] === 'foto-ia' && !fotoProArquivo(r.id)) return redirect(res, `/resultado/${r.id}`);
     return send(res, 200, downloadPage(r, mm[2], isIOS(req)), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' });
   }
 
@@ -606,6 +669,14 @@ async function handle(req, res) {
     if (planoEnvio) rec.respostas.plano = planoEnvio;
     await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
+  }
+  if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/foto-pro$/))) {
+    if (!ID_RE.test(mm[1])) return notFound(res);
+    const a = fotoProArquivo(mm[1]);
+    if (!a) return notFound(res);
+    const st = await fsp.stat(a.f);
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': a.ext === 'jpg' ? 'image/jpeg' : 'image/png', 'Content-Length': st.size, 'Cache-Control': 'private, max-age=86400' });
+    return fs.createReadStream(a.f).pipe(res);
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)$/))) {
     const r = await readResult(mm[1]);
@@ -910,6 +981,7 @@ async function handleAdmin(req, res, p, m) {
       upsellNoAr: !!upsellOferta(),
       upsellImagem: capaUrl(),
       suporteWhatsapp: config.suporteWhatsapp || '', importarAtivo: config.importarAtivo !== false, importarNoAr: importarNoAr(),
+      fotoIA: config.fotoIA !== false, fotoIAModelo: config.fotoIAModelo || ai.FOTO_MODEL, fotoIANoAr: fotoIANoAr(),
       importarPausa: Date.now() < importarPausaAte ? { ate: new Date(importarPausaAte).toISOString(), motivo: importarPausaMotivo } : null
     });
   }
@@ -959,6 +1031,8 @@ async function handleAdmin(req, res, p, m) {
       config.suporteWhatsapp = d;
     }
     if (typeof b.importarAtivo === 'boolean') { config.importarAtivo = b.importarAtivo; if (b.importarAtivo) importarPausaAte = 0; }
+    if (typeof b.fotoIA === 'boolean') { config.fotoIA = b.fotoIA; if (b.fotoIA) fotoEspera.clear(); }
+    if (typeof b.fotoIAModelo === 'string') config.fotoIAModelo = b.fotoIAModelo.trim().slice(0, 120) || ai.FOTO_MODEL;
     if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
     if (b.vendidas != null && isFinite(+b.vendidas)) config.vendidas = Math.max(0, Math.min(100000, Math.round(+b.vendidas)));
     if (b.preco && typeof b.preco === 'object') {
