@@ -20,7 +20,7 @@
       defaults = c;
       $('model').value = c.model; $('temperature').value = c.temperature; $('maxTokens').value = c.maxTokens;
       $('systemPrompt').value = c.systemPrompt; $('aiEnabled').checked = !!c.aiEnabled;
-      $('keyInfo').textContent = c.apiKeyMasked ? 'Chave ativa (' + c.apiKeyFonte + '): ' + c.apiKeyMasked : 'Nenhuma chave salva. Sem chave, o site usa o gerador local.';
+      renderKeys(c.chaves || []);
       var r = document.querySelector('input[name=pm][value="' + c.paymentMode + '"]'); if (r) r.checked = true;
       var e = document.querySelector('input[name=aenv][value="' + c.asaasEnv + '"]'); if (e) e.checked = true;
       $('asaasKeyInfo').textContent = c.asaasKeyMasked ? 'Chave ativa (' + c.asaasKeyFonte + '): ' + c.asaasKeyMasked : 'Nenhuma chave salva.';
@@ -41,10 +41,48 @@
       var w = String(c.suporteWhatsapp || '').replace(/^55/, '');
       $('suporteWhatsapp').value = w.length >= 10 ? '(' + w.slice(0, 2) + ') ' + w.slice(2, w.length - 4) + '-' + w.slice(-4) : w;
       $('importarAtivo').checked = !!c.importarAtivo;
+      $('resNum').value = (c.resultado || {}).numero || ''; $('resTxt').value = (c.resultado || {}).texto || '';
       $('siteInfo').textContent = c.importarNoAr ? '“Enviar meu currículo” está no ar.' : (c.importarPausa ? '“Enviar meu currículo” pausado até ' + dt(c.importarPausa.ate) + ' (' + c.importarPausa.motivo + '). Coloque crédito e clique em Salvar para religar.' : c.importarAtivo ? '“Enviar meu currículo” está ligado, mas fora do ar: a IA está desligada ou sem chave.' : '“Enviar meu currículo” está desligado: todos vão para o quiz.');
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
     });
   }
+  /* Chaves da OpenRouter: lista, saldo, ordem e remoção. */
+  var saldos = {};
+  function usd(n) { return 'US$ ' + Number(n).toFixed(2).replace('.', ','); }
+  function renderKeys(list) {
+    var ul = $('keyList');
+    if (!list.length) { ul.innerHTML = '<li class="keys__none">Nenhuma chave. Sem chave, o site usa o gerador local e o “Enviar meu currículo” some.</li>'; return; }
+    ul.innerHTML = list.map(function (k, i) {
+      var s = saldos[k.id], st = '';
+      if (k.pausadaAte) st = '<span class="tag tag--off">Pausada até ' + esc(dt(k.pausadaAte)) + '</span>';
+      else if (s && !s.ok) st = '<span class="tag tag--bad">' + esc(s.erro) + '</span>';
+      else if (s && s.restante != null) st = '<span class="tag ' + (s.restante < 0.5 ? 'tag--bad' : 'tag--pago') + '">Restam ' + usd(s.restante) + (s.limite != null ? ' de ' + usd(s.limite) : '') + '</span>';
+      else if (s && s.ok) st = '<span class="tag tag--pago">Sem limite · usado ' + usd(s.usado || 0) + '</span>';
+      return '<li><span class="keys__n">' + (i + 1) + '</span><code>' + esc(k.mask) + '</code><span class="small">' + esc(k.fonte) + '</span>' + st +
+        '<span class="keys__act">' + (i > 0 && k.fonte === 'painel' ? '<button type="button" class="linkbtn" data-up="' + k.id + '">Usar primeiro</button>' : '') +
+        (k.fonte === 'painel' ? '<button type="button" class="linkbtn" data-rm="' + k.id + '">Remover</button>' : '') + '</span></li>';
+    }).join('');
+  }
+  function loadSaldos() {
+    $('keyInfo').textContent = 'Consultando saldo na OpenRouter…';
+    return api('chaves').then(function (r) {
+      (r.chaves || []).forEach(function (x) { saldos[x.id] = x; });
+      renderKeys(defaults.chaves || []);
+      $('keyInfo').textContent = 'O site usa a primeira chave da lista. Se ela ficar sem crédito ou for recusada, pula para a próxima na hora e tenta a primeira de novo depois de 1 hora.';
+    }).catch(function (e) { $('keyInfo').textContent = e.message; });
+  }
+  $('saldoKeys').addEventListener('click', loadSaldos);
+  $('addKey').addEventListener('click', function () {
+    var k = $('apiKey').value.trim(); if (!k) { say('Cole a chave no campo antes de adicionar.'); return; }
+    api('config', { method: 'POST', body: { apiKey: k } }).then(function () { $('apiKey').value = ''; return loadConfig(); }).then(loadSaldos)
+      .then(function () { say('Chave adicionada.', true); }).catch(function (e) { say(e.message); });
+  });
+  $('keyList').addEventListener('click', function (ev) {
+    var rm = ev.target.closest('[data-rm]'), up = ev.target.closest('[data-up]');
+    if (rm && confirm('Remover esta chave do painel?')) api('config', { method: 'POST', body: { removerChave: rm.dataset.rm } }).then(loadConfig).then(function () { say('Chave removida.', true); }).catch(function (e) { say(e.message); });
+    if (up) api('config', { method: 'POST', body: { subirChave: up.dataset.up } }).then(loadConfig).then(function () { say('Ordem salva.', true); }).catch(function (e) { say(e.message); });
+  });
+
   function save(extra) {
     var body = Object.assign({
       model: $('model').value, temperature: $('temperature').value, maxTokens: $('maxTokens').value,
@@ -64,7 +102,7 @@
   $('resetPrompt').addEventListener('click', function () { $('systemPrompt').value = defaults.defaultPrompt || ''; say('Prompt padrão restaurado no campo. Clique em Salvar para aplicar.', true); });
   $('clearKey').addEventListener('click', function () {
     if (!confirm('Apagar a chave salva no painel?')) return;
-    save({ clearKey: true }).then(function () { say('Chave do painel apagada.', true); }).catch(function (e) { say(e.message); });
+    save({ clearKey: true }).then(function () { say('Chaves do painel apagadas.', true); }).catch(function (e) { say(e.message); });
   });
   document.querySelectorAll('input[name=pm]').forEach(function (r) {
     r.addEventListener('change', function () { api('config', { method: 'POST', body: { paymentMode: r.value } }).then(function () { say('Modo de pagamento: ' + r.value + '.', true); }).catch(function (e) { say(e.message); }); });
@@ -92,7 +130,7 @@
 
   $('saveSite').addEventListener('click', function () {
     var m = $('siteMsg');
-    api('config', { method: 'POST', body: { suporteWhatsapp: $('suporteWhatsapp').value, importarAtivo: $('importarAtivo').checked } }).then(loadConfig)
+    api('config', { method: 'POST', body: { suporteWhatsapp: $('suporteWhatsapp').value, importarAtivo: $('importarAtivo').checked, resultado: { numero: $('resNum').value, texto: $('resTxt').value } } }).then(loadConfig)
       .then(function () { m.textContent = 'Salvo.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });
@@ -260,6 +298,6 @@
   });
   $('reload').addEventListener('click', loadRows);
 
-  loadConfig().catch(function (e) { say(e.message); });
+  loadConfig().then(loadSaldos).catch(function (e) { say(e.message); });
   loadRows();
 })();

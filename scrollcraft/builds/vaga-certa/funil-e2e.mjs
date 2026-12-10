@@ -4,6 +4,7 @@
 // Requer: mock-asaas (4600) e mock-openrouter (4700), servidor com OPENROUTER_BASE_URL=http://localhost:4700
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { passarPlano } from './fixtures/plano.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCKAI = 'http://localhost:4700';
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -23,14 +24,27 @@ const importar = body => fetch(`${BASE}/api/importar`, { method: 'POST', headers
 // 1 · Página inicial
 let html = await (await fetch(`${BASE}/`)).text();
 ok(!/\{\{|\}\}/.test(html), 'página inicial sem marcadores {{ }} sobrando');
-ok(/R\$ 12,90/.test(html) && /<s class="price__old">R\$ 64,50<\/s>/.test(html) && /-80%/.test(html), 'preço do painel na página: R$ 12,90, de R$ 64,50 riscado, -80%');
-ok(/Restam 38 vagas com o preço de lançamento/.test(html), 'escassez real do painel: restam 38 de 50');
+const txt = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+ok(!/R\$|Restam \d+ vagas|price__/.test(html), 'página inicial sem preços nem escassez');
+ok(!/\bIA\b/.test(txt), 'página inicial sem a palavra "IA" (fala Vaga Certa)');
+ok(!/Dourados/.test(txt.replace(/vagas\.de\.emprego\.dourados/g, '')) && !/Exemplos fictícios/.test(txt), 'sem "Dourados" fixo e sem o aviso de exemplos fictícios');
+ok(/<b>\+100<\/b><span>pessoas passaram de fase em processos seletivos com nossos currículos otimizados<\/span>/.test(html) && /class="results__num">\+100</.test(html), 'resultados em destaque: no topo e na faixa abaixo dos currículos');
+ok(/Faça seu currículo hoje e ganhe <mark>3 bônus exclusivos!<\/mark>/.test(html) && (html.match(/class="gift__n"/g) || []).length === 3, 'seção "3 bônus exclusivos" com os 3 bônus');
+const lpIp = async (ip, extra = {}) => (await fetch(`${BASE}/`, { headers: { 'X-Forwarded-For': ip, ...extra } })).text();
+ok(/Para quem procura emprego em <b class="cidade">Dourados<\/b>/.test(await lpIp('38.10.138.5')), 'cidade pelo IP: visitante de Dourados vê "Dourados"');
+ok(/Para quem procura emprego na sua cidade/.test(await lpIp('8.8.8.8')), 'IP sem cidade conhecida: "na sua cidade"');
+ok(/em <b class="cidade">Campo Grande<\/b>/.test(await lpIp('38.10.138.5', { Cookie: 'vc_cidade=' + encodeURIComponent('Campo Grande, MS') })), 'cidade digitada no quiz (cookie) vale mais que a do IP');
+ok(/em <b class="cidade">Ponta Por/.test(await lpIp('8.8.8.8', { Cookie: 'vc_cidade=' + encodeURIComponent('Ponta Porã, MS<script>') })) && !/<script>alert/.test(await lpIp('8.8.8.8', { Cookie: 'vc_cidade=%3Cscript%3Ealert(1)' })), 'cidade do cookie é limpa (sem HTML)');
+ok((await (await fetch(`${BASE}/api/cidade`, { headers: { 'X-Forwarded-For': '45.6.78.10' } })).json()).cidade === 'Dourados, MS', '/api/cidade devolve "Dourados, MS" para IP de Dourados');
+await adm('config', { resultado: { numero: '', texto: '' } });
+ok(!/results__num|class="proof"/.test(await (await fetch(`${BASE}/`)).text()), 'frase de resultados vazia no painel esconde o destaque');
+await adm('config', { resultado: { numero: '+100', texto: 'pessoas passaram de fase em processos seletivos com nossos currículos otimizados' } });
 ok((html.match(/href="\/enviar"/g) || []).length >= 2 && /class="vc-btn vc-btn--lg" href="\/enviar">Enviar currículo/.test(html), 'IA ligada: botão principal "Enviar currículo" e "Criar agora"');
 ok((html.match(/class="sc-card sc-old/g) || []).length === 18 && (html.match(/class="sc-card sc-new/g) || []).length === 18 && !/\{\{SCANNER\}\}/.test(html), 'scanner com 6 currículos (3 voltas) antes e depois');
 ok(!/currículos já criados/.test(html), 'contador real escondido enquanto há menos de 50 currículos');
 await adm('config', { preco: { por: 19.9, de: 19.9 } });
 html = await (await fetch(`${BASE}/`)).text();
-ok(/R\$ 19,90/.test(html) && !/price__old/.test(html) && !/price__off/.test(html) && !/Restam/.test(html), 'sem desconto: só o preço, sem riscado, selo ou escassez');
+ok(!/R\$/.test(html), 'mudar o preço no painel não coloca preço na página');
 await adm('config', { preco: { por: 12.9, de: 64.5 }, importarAtivo: false });
 html = await (await fetch(`${BASE}/`)).text();
 ok(!/\/enviar/.test(html) && /class="vc-btn vc-btn--lg" href="\/quiz">Criar meu currículo/.test(html), 'painel desliga o envio: some da página e o botão principal vira "Criar meu currículo"');
@@ -44,11 +58,23 @@ ok((await admRaw('config', { suporteWhatsapp: '123' })).status === 400, 'WhatsAp
 const cfg = await adm('config');
 ok(cfg.suporteWhatsapp === '5567981728232' && cfg.importarNoAr === true, 'painel guarda o suporte com 55 e mostra o envio no ar');
 
+// Várias chaves da OpenRouter: a sem crédito é pulada
+ok((await admRaw('config', { apiKey: 'chave-errada' })).status === 400, 'chave que não é da OpenRouter é recusada');
+await adm('config', { clearKey: true });
+await adm('config', { apiKey: 'sk-or-v1-semcredito0000000000' }); await adm('config', { apiKey: 'sk-or-v1-boa000000000000000' });
+let cf = await adm('config');
+ok(cf.chaves.length === 3 && cf.chaves[0].mask.startsWith('sk-or-v1') && cf.chaves[2].fonte === '.env', 'painel lista as chaves (2 do painel + a do servidor)');
+const sal = await adm('chaves');
+ok(sal.chaves[0].restante === 0.04 && sal.chaves[1].restante === 42.5, 'painel mostra o saldo de cada chave');
+
 // 3 · Envio por Word, texto e PDF (API)
 let r = await importar({ arquivo: dataUrl('fixtures/cv.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') });
 let j = await r.json();
 ok(r.status === 200 && j.id, 'Word (.docx) enviado gera resultado');
 let ai = await lastAI();
+ok(/sk-or-v1-boa/.test(ai.auth), 'chave sem crédito pulada na hora: usou a próxima da lista');
+cf = await adm('config');
+ok(cf.chaves[0].pausadaAte && !cf.chaves[1].pausadaAte, 'chave sem crédito aparece pausada no painel');
 ok(/JOANA PEREIRA LIMA/.test(JSON.stringify(ai.messages[1].content)) && /ENTRADA DIFERENTE/.test(ai.messages[0].content), 'texto do Word chega à IA com as regras de envio');
 let v = await (await fetch(`${BASE}/api/resultado/${j.id}`)).json();
 const sc = v.analise.pontuacao;
@@ -70,12 +96,13 @@ ai = await lastAI();
 ok(r.status === 200 && JSON.stringify(ai.messages[1].content).includes('"image_url"'), 'foto do currículo vai para a IA como imagem');
 
 // sem crédito na OpenRouter: o envio pausa sozinho e o botão some
+await adm('config', { clearKey: true }); await adm('config', { apiKey: 'sk-or-v1-semcredito0000000000' });
 r = await importar({ arquivo: 'data:text/plain;base64,' + Buffer.from('SEM CREDITO\nJoana Pereira Lima, caixa no Mercado do Zé por 2 anos, ensino médio completo.').toString('base64') });
 ok(r.status === 502 && (await r.json()).usarQuiz, 'OpenRouter sem crédito: erro amigável com link para o quiz');
 html = await (await fetch(`${BASE}/`)).text();
 ok(!/\/enviar/.test(html) && (await adm('config')).importarPausa, 'sem crédito: botão "Enviar" some e o painel mostra a pausa');
-await adm('config', { importarAtivo: true });
-ok(/\/enviar/.test(await (await fetch(`${BASE}/`)).text()), 'salvar no painel religa o envio');
+await adm('config', { clearKey: true }); await adm('config', { apiKey: 'sk-or-v1-boa000000000000000' });
+ok(/\/enviar/.test(await (await fetch(`${BASE}/`)).text()), 'adicionar uma chave com crédito religa o envio');
 
 // 4 · Caminho do quiz: só a pontuação "depois"
 const q = await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: JSON.stringify(sample) })).json();
@@ -109,14 +136,20 @@ await pg.screenshot({ path: 'lab/funil/lp-390.png', fullPage: true });
 await pg.screenshot({ path: 'lab/funil/lp-390-topo.png' });
 await pg.click('.hero .vc-btn'); await pg.waitForURL(/\/enviar$/);
 await pg.evaluate(() => localStorage.clear()); await pg.reload();
-ok(/Mande o currículo que você já tem/.test(await pg.textContent('.qh')) && /1 de 7/.test(await pg.textContent('#count')), '/enviar abre na tela do arquivo (1 de 7)');
+ok(/Mande o currículo que você já tem/.test(await pg.textContent('.qh')) && /Seu currículo · 1 de 5/.test(await pg.textContent('#count')), '/enviar abre na tela do arquivo');
 await pg.click('#next'); ok(/Escolha o arquivo/.test(await pg.textContent('#err')), 'sem arquivo não avança');
-await pg.setInputFiles('#cvFile', 'lab/e2e/d-simples.pdf'); await pg.waitForSelector('.upl--ok');
+const b64 = fs.readFileSync('fixtures/cv.docx').toString('base64');
+const dt = await pg.evaluateHandle(b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const d = new DataTransfer(); d.items.add(new File([u], 'cv-arrastado.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })); return d; }, b64);
+await pg.dispatchEvent('.upl', 'dragover', { dataTransfer: dt });
+ok(await pg.locator('.upl--over').count() === 1, 'arrastar um arquivo por cima destaca a caixa');
+await pg.dispatchEvent('.upl', 'drop', { dataTransfer: dt }); await pg.waitForSelector('.upl--ok');
+ok(/cv-arrastado\.docx/.test(await pg.textContent('.upl__file')), 'soltar o arquivo na caixa escolhe o currículo');
+await pg.setInputFiles('#cvFile', 'lab/e2e/d-simples.pdf'); await pg.waitForSelector('.upl__file:has-text("d-simples.pdf")');
 ok(/d-simples\.pdf/.test(await pg.textContent('.upl__file')), 'PDF escolhido aparece com nome e tamanho');
 await pg.screenshot({ path: 'lab/funil/enviar-arquivo.png' });
-await pg.click('#next'); await pg.waitForSelector('input[name="vagas[]"]');
-await pg.click('text=Auxiliar administrativo'); await pg.click('#next');
-await pg.waitForSelector('[name=cidade]'); await pg.click('#next');
+await pg.click('#next');
+const visE = await passarPlano(pg);
+ok(/Conquiste uma vaga de Auxiliar administrativo/.test(visE.plano), 'envio passa pelas mesmas perguntas do quiz e mostra o plano');
 await pg.fill('[name=nome]', 'Lucas Pereira Gomes'); await pg.click('#next');
 await pg.fill('[name=whatsapp]', '67998887766'); await pg.click('#next');
 await pg.waitForSelector('#fileFoto', { state: 'attached' }); await pg.click('#next');
@@ -125,6 +158,8 @@ await pg.click('.consent');
 await Promise.all([pg.waitForURL(/\/resultado\//, { timeout: 60000 }), pg.click('#next')]);
 ai = await lastAI();
 ok(/Lucas Pereira Gomes/.test(JSON.stringify(ai.messages[1].content)), 'texto do PDF foi lido no servidor e enviado à IA');
+await pg.waitForSelector('.plan h2');
+ok(/Conquiste uma vaga de Auxiliar administrativo/.test(await pg.textContent('.plan h2')), 'resultado do envio também mostra o plano');
 await pg.waitForSelector('.score .ring');
 ok(await pg.locator('.score .ring').count() === 2 && /Seu currículo subiu de \d+ para \d+/.test(await pg.textContent('.score')), 'resultado mostra antes → depois');
 ok(await pg.locator('.score__issues li').count() === 4, 'mostra o que foi corrigido no currículo enviado');

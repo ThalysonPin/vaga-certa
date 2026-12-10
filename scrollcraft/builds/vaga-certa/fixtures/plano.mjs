@@ -8,7 +8,10 @@ export async function passarPlano(pg, { vagas = ['Auxiliar administrativo'] } = 
   await pg.waitForSelector('[data-key=entrevistas]'); await next(); // entrevistas (3)
   await pg.click('label:has-text("Nunca tive um currículo")');      // obstáculo: avança sozinho
   await pg.waitForSelector('.qcompare', { timeout: 3000 }); seen.auto = true; await next();
-  await pg.waitForSelector('[name=cidade]'); seen.cidadeAuto = await pg.getAttribute('[name=cidade]', 'autocomplete'); await next();
+  await pg.waitForSelector('[name=cidade]'); seen.cidadeAuto = await pg.getAttribute('[name=cidade]', 'autocomplete');
+  await pg.waitForTimeout(150); seen.cidade = await pg.inputValue('[name=cidade]');
+  if (!seen.cidade) await pg.fill('[name=cidade]', 'Dourados, MS');
+  await next();
   for (const v of vagas) await pg.click(`label.chip:has-text("${v}")`);
   await next();                                                     // cargo
   await pg.waitForSelector('input[name="setores[]"]'); await next();

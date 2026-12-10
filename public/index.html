@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Otimize seu currículo com IA · Vaga Certa</title>
-<meta name="description" content="A Vaga Certa avalia seu currículo, reescreve e adapta para as vagas que você quer, em minutos, não em horas. Prévia grátis, sem cadastro, pagamento único no Pix.">
+<title>Otimize seu currículo · Vaga Certa</title>
+<meta name="description" content="A Vaga Certa avalia seu currículo, reescreve e adapta para as vagas que você quer, em minutos, não em horas. Prévia grátis e sem cadastro.">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/img/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,7 +30,7 @@
     <nav class="top__nav" aria-label="Seções">
       <a href="/quiz">Criar currículo</a>
       <a href="#passos">Como funciona</a>
-      <a href="#preco">Preço</a>
+      <a href="#bonus">Bônus</a>
     </nav>
     <a class="top__cta" href="/quiz">Começar</a>
   </div>
@@ -41,7 +41,8 @@
   <!-- Abertura -->
   <section class="hero">
     <div class="wrap hero__in">
-      <h1 class="h1">Otimize seu currículo <mark class="hl">com IA</mark></h1>
+      <p class="hero__pin"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 18s6-5.4 6-10A6 6 0 0 0 4 8c0 4.6 6 10 6 10Z" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="8" r="2.2" stroke="currentColor" stroke-width="1.7"/></svg>Para quem procura emprego {{CIDADE_EM}}</p>
+      <h1 class="h1">Otimize seu currículo <mark class="hl">com a Vaga Certa</mark></h1>
       <p class="lede">A Vaga Certa avalia seu currículo, reescreve e adapta para as vagas que você quer, em minutos, não em horas.</p>
       <div class="hero__cta">
         <!--IMPORTAR-->
@@ -60,10 +61,22 @@
         <span><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6"/></svg>Seus currículos continuam privados</span>
         <!--CONTADOR--><span class="trust__n"><b>{{TOTAL}}</b> currículos já criados na Vaga Certa</span><!--/CONTADOR-->
       </p>
+      <!--RESULTADO--><p class="proof"><b>{{RES_NUM}}</b><span>{{RES_TXT}}</span></p><!--/RESULTADO-->
     </div>
     {{SCANNER}}
-    <p class="scan__note">Exemplos fictícios, pontuados com a régua da Vaga Certa.</p>
   </section>
+
+  <!--RESULTADO-->
+  <section class="results" aria-label="Nossos resultados">
+    <div class="wrap results__in">
+      <p class="results__num">{{RES_NUM}}</p>
+      <div>
+        <p class="results__txt">{{RES_TXT}}</p>
+        <a class="results__cta" href="/quiz">Quero ser o próximo →</a>
+      </div>
+    </div>
+  </section>
+  <!--/RESULTADO-->
 
   <!-- 4 passos -->
   <section class="sec" id="passos" aria-labelledby="h-passos">
@@ -86,8 +99,8 @@
         <li class="step">
           <div class="step__art" aria-hidden="true"><span class="art-score">96</span></div>
           <span class="step__n">3</span>
-          <h3>A IA otimiza seu currículo</h3>
-          <p>Ela reescreve tudo para as vagas que você escolheu e mostra a sua nota.</p>
+          <h3>A Vaga Certa otimiza seu currículo</h3>
+          <p>Reescrevemos tudo para as vagas que você escolheu e mostramos a sua nota.</p>
         </li>
         <li class="step">
           <div class="step__art" aria-hidden="true"><span class="art-pix">Pix</span></div>
@@ -103,11 +116,11 @@
   <section class="sec sec--soft" aria-labelledby="h-tudo">
     <div class="wrap">
       <h2 class="h2" id="h-tudo">Tudo para sua candidatura com a <mark>Vaga Certa</mark></h2>
-      <p class="sub">Tudo o que você precisa para conquistar a vaga: do currículo e da carta de apresentação às vagas de Dourados e região.</p>
+      <p class="sub">Tudo o que você precisa para conquistar a vaga {{CIDADE_EM}}: do currículo à carta de apresentação.</p>
       <div class="bento">
         <article class="feat">
           <h3>Pontuação do currículo</h3>
-          <p>Receba na hora uma avaliação do seu currículo. Veja o que o RH e os filtros (ATS) procuram, e o que a IA corrigiu.</p>
+          <p>Receba na hora uma avaliação do seu currículo. Veja o que o RH e os filtros (ATS) procuram, e o que a Vaga Certa corrigiu.</p>
           <div class="demo demo--score" aria-hidden="true">
             <div class="demo__ring" style="--p:87"><b>87</b><small>Muito bom</small></div>
             <ul class="demo__bars">
@@ -119,25 +132,24 @@
           </div>
         </article>
         <article class="feat">
-          <h3>Seus pontos fortes, explicados pela IA</h3>
-          <p>É como ter um orientador de carreira olhando suas respostas: a IA encontra suas qualidades e escreve como apresentar cada uma.</p>
+          <h3>Seus pontos fortes, explicados</h3>
+          <p>É como ter um orientador de carreira olhando suas respostas: a Vaga Certa encontra suas qualidades e mostra como apresentar cada uma.</p>
           <div class="demo demo--chat" aria-hidden="true">
             <p class="bubble bubble--me">Nunca trabalhei de carteira assinada. O que eu coloco?</p>
             <p class="bubble">Você ajudava no comércio da família: isso é atendimento ao cliente e controle de caixa. Vou destacar no seu resumo.</p>
           </div>
         </article>
         <article class="feat">
-          <h3>Vagas de Dourados, antes de todo mundo</h3>
-          <p>Um mês no Close Friends do @vagas.de.emprego.dourados, com vagas da região publicadas primeiro para quem está lá.</p>
-          <ul class="demo demo--match" aria-hidden="true">
-            <li><span>Operador(a) de caixa</span><b>Nova</b></li>
-            <li><span>Auxiliar administrativo</span><b>Nova</b></li>
-            <li><span>Recepcionista</span><b>Nova</b></li>
-          </ul>
+          <h3>Dois modelos prontos para os filtros</h3>
+          <p>Um simples, sem foto, e um personalizado, com foto. PDF com texto de verdade, do jeito que os sistemas de seleção (ATS) leem.</p>
+          <div class="demo demo--docs" aria-hidden="true">
+            <span class="thumb"><b></b><i></i><i></i><i class="s"></i><i></i><i></i><i class="s"></i></span>
+            <span class="thumb thumb--foto"><em></em><b></b><i></i><i></i><i class="s"></i><i></i><i></i></span>
+          </div>
         </article>
         <article class="feat">
           <h3>Compatibilidade com cada vaga</h3>
-          <p>A IA mede o quanto você combina com cada vaga que escolheu e adapta palavras-chave, habilidades e tom ao que a empresa procura.</p>
+          <p>A Vaga Certa mede o quanto você combina com cada vaga que escolheu e adapta palavras-chave, habilidades e tom ao que a empresa procura.</p>
           <ul class="demo demo--match demo--bars" aria-hidden="true">
             <li><span>Operador(a) de caixa</span><b>92%</b><i style="--v:92%"></i></li>
             <li><span>Auxiliar administrativo</span><b>86%</b><i style="--v:86%"></i></li>
@@ -154,7 +166,7 @@
           </div>
         </article>
         <article class="feat">
-          <h3>Carta de apresentação com IA</h3>
+          <h3>Carta de apresentação pronta</h3>
           <p>Uma carta profissional escrita para as vagas que você escolheu, pronta para anexar ou colar no e-mail, em segundos, não em horas.</p>
           <div class="demo demo--letter" aria-hidden="true"><b>Prezados(as),</b><i></i><i></i><i class="s"></i><i></i><i></i><i class="s"></i></div>
         </article>
@@ -162,39 +174,21 @@
     </div>
   </section>
 
-  <!-- Preço -->
-  <section class="sec" id="preco" aria-labelledby="h-preco">
+  <!-- Bônus -->
+  <section class="sec" id="bonus" aria-labelledby="h-bonus">
     <div class="wrap">
-      <div class="pricing">
-        <h2 class="h2" id="h-preco">Comece grátis. Pague só se gostar.</h2>
-        <p class="pricing__sub">Sem assinatura, sem mensalidade e sem cadastro.</p>
-        <div class="plans">
-          <div class="plan plan--free">
-            <p class="plan__k">Prévia</p>
-            <p class="price"><strong>Grátis</strong></p>
-            <ul class="plan__list">
-              <li>Pontuação do currículo</li>
-              <li>Seus pontos fortes, explicados pela IA</li>
-              <li>Compatibilidade com cada vaga</li>
-              <li>Prévia dos dois currículos</li>
-            </ul>
-            <a class="vc-btn vc-btn--ghost plan__btn" href="/quiz">Ver minha prévia</a>
-          </div>
-          <div class="plan plan--full">
-            <p class="plan__k">Vaga Certa completo <span class="plan__tag">Pagamento único</span></p>
-            <p class="price">{{PRECO_DE}}<strong>{{PRECO_POR}}</strong>{{DESCONTO}}</p>
-            <p class="plan__scarce">{{ESCASSEZ}}</p>
-            <ul class="plan__list">
-              <li>Tudo da prévia</li>
-              <li>2 currículos em PDF, prontos para os filtros (ATS)</li>
-              <li>Carta de apresentação</li>
-              <li>Análise do seu LinkedIn no WhatsApp</li>
-              <li>Close Friends de vagas por 1 mês</li>
-            </ul>
-            <a class="vc-btn plan__btn" href="/quiz">Criar meu currículo</a>
-          </div>
-        </div>
-        <p class="pricing__foot">Pagamento seguro no Pix · Liberação na hora · Sem cobrança depois</p>
+      <div class="gift">
+        <p class="gift__k">Só para quem fizer o currículo</p>
+        <h2 class="h2" id="h-bonus">Faça seu currículo hoje e ganhe <mark>3 bônus exclusivos!</mark></h2>
+        <ol class="gift__list">
+          <li><span class="gift__n">1</span><h3>Análise do seu LinkedIn</h3><p>Revisamos o seu perfil e mandamos o que mudar direto no seu WhatsApp, em até 48 horas.</p></li>
+          <li><span class="gift__n">2</span><h3>Close Friends de vagas</h3><p>Um mês no nosso Close Friends do Instagram, com vagas publicadas primeiro para quem está lá.</p></li>
+          <li><span class="gift__n">3</span><h3>Grupo secreto de vagas no WhatsApp</h3><p>Acesso ao grupo de vagas, com novidades antes de todo mundo.</p></li>
+        </ol>
+        <a class="vc-btn vc-btn--lg gift__btn" href="/quiz">Quero meus 3 bônus
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11m-4.5-5L15 10l-4.5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <p class="gift__note">Os bônus chegam junto com os seus currículos em PDF e a carta de apresentação.</p>
       </div>
     </div>
   </section>
@@ -218,11 +212,11 @@
       <h2 class="h2" id="h-faq">Perguntas frequentes</h2>
       <div class="faq">
         <details><summary>Os currículos da Vaga Certa são compatíveis com ATS?</summary><p>Sim. Os dois modelos são PDF com texto de verdade, em uma coluna, com seções de nome padrão e o nome exato das vagas que você escolheu, que é o que esses sistemas procuram.</p></details>
-        <!--IMPORTAR--><details><summary>Posso importar meu currículo atual?</summary><p>Pode. Envie em PDF, Word (.docx) ou uma foto do currículo impresso. A IA lê, dá uma nota e reescreve para as vagas que você quer, usando só o que está nele.</p></details><!--/IMPORTAR-->
-        <details><summary>Recebo carta de apresentação?</summary><p>Sim. A IA escreve uma carta para as vagas que você escolheu, pronta para anexar ou colar no corpo do e-mail.</p></details>
+        <!--IMPORTAR--><details><summary>Posso importar meu currículo atual?</summary><p>Pode. Envie em PDF, Word (.docx) ou uma foto do currículo impresso. A Vaga Certa lê, dá uma nota e reescreve para as vagas que você quer, usando só o que está nele.</p></details><!--/IMPORTAR-->
+        <details><summary>Recebo carta de apresentação?</summary><p>Sim. A Vaga Certa escreve uma carta para as vagas que você escolheu, pronta para anexar ou colar no corpo do e-mail.</p></details>
         <details><summary>Em que formato recebo?</summary><p>PDF, pronto para mandar pelo WhatsApp, por e-mail ou imprimir. No iPhone, o arquivo abre na tela e você salva pelo botão Compartilhar.</p></details>
-        <details><summary>A IA inventa experiência?</summary><p>Não. Ela reescreve só o que você contou, com palavras melhores. Empresa, data e curso saem exatamente como você informou.</p></details>
-        <details><summary>Nunca trabalhei de carteira assinada. Serve para mim?</summary><p>Serve. O quiz pergunta sobre bicos, ajuda em negócio da família, trabalho voluntário e cursos, e a IA monta um currículo de primeiro emprego.</p></details>
+        <details><summary>A Vaga Certa inventa experiência?</summary><p>Não. Reescrevemos só o que você contou, com palavras melhores. Empresa, data e curso saem exatamente como você informou.</p></details>
+        <details><summary>Nunca trabalhei de carteira assinada. Serve para mim?</summary><p>Serve. O quiz pergunta sobre bicos, ajuda em negócio da família, trabalho voluntário e cursos, e a Vaga Certa monta um currículo de primeiro emprego.</p></details>
         <details><summary>Tem assinatura ou cobrança todo mês?</summary><p>Não. Você vê a prévia de graça e, se quiser baixar, paga uma vez no Pix. Não tem assinatura, fidelidade nem cobrança depois.</p></details>
         <details><summary>Como falo com o suporte?</summary><p>Depois da compra, o WhatsApp do suporte aparece na página do seu resultado, junto com o código do seu pedido.</p></details>
       </div>
@@ -234,7 +228,7 @@
     <div class="wrap">
       <div class="final">
         <h2 class="h2">Quantas candidaturas sem resposta já bastam?</h2>
-        <p>Otimize seu currículo agora e candidate-se com confiança.</p>
+        <p>Otimize seu currículo agora e candidate-se com confiança às vagas {{CIDADE_DE}}.</p>
         <a class="vc-btn vc-btn--lg final__btn" href="/quiz">Criar meu currículo
           <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h11m-4.5-5L15 10l-4.5 5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
@@ -248,7 +242,7 @@
 <footer class="foot">
   <div class="wrap foot__in">
     <a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>
-    <p>Dourados, MS · <a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a></p>
+    <p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">Instagram</a> · <a class="foot__geo" href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a></p>
   </div>
 </footer>
 

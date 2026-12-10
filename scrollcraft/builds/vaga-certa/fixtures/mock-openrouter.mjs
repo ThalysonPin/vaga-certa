@@ -25,10 +25,16 @@ const IMPORT = {
 };
 http.createServer((req, res) => {
   if (req.url === '/__last') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(last)); }
+  const auth = req.headers.authorization || '';
+  if (req.url === '/key') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ data: /semcredito/.test(auth) ? { limit: 20, limit_remaining: 0.04, usage: 19.96 } : { limit: 50, limit_remaining: 42.5, usage: 7.5 } }));
+  }
+  if (/semcredito/.test(auth)) { req.resume(); res.writeHead(402); return res.end('{"error":{"message":"Insufficient credits"}}'); }
   let body = '';
   req.on('data', c => body += c);
   req.on('end', () => {
-    const j = JSON.parse(body || '{}'); last = j;
+    const j = JSON.parse(body || '{}'); last = { ...j, auth };
     const sys = (j.messages || [])[0]?.content || '';
     const user = JSON.stringify((j.messages || [])[1]?.content || '');
     let out;

@@ -83,7 +83,7 @@
           return '<li class="cmp" style="--v:' + (c.percentual / 100) + '"><h3>' + esc(c.vaga) + '</h3><span class="cmp__pct">' + c.percentual + '%</span>' +
             '<span class="cmp__bar" role="img" aria-label="' + c.percentual + ' por cento"><i></i></span>' +
             (tip ? '<details class="cmp__more"><summary>Como subir</summary><p>' + esc(firstSentence(tip, 200)) + '</p></details>' : '') + '</li>';
-        }).join('') + '</ul><p class="compat-note">Estimativa da IA. Não é garantia de contratação.</p></section>';
+        }).join('') + '</ul><p class="compat-note">Estimativa da Vaga Certa. Não é garantia de contratação.</p></section>';
     }
 
     html += '<section class="rsec" aria-labelledby="h-cv"><h2 class="rh2" id="h-cv">Seus currículos</h2>' +
@@ -98,7 +98,7 @@
 
     html += paid ? unlockedBlock() : offerBlock();
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
-      '<p>Dourados, MS · <a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a></p></footer>';
+      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a></p></footer>';
 
     app.innerHTML = html;
     app.setAttribute('aria-busy', 'false');
@@ -139,7 +139,7 @@
         (an ? '<div class="score__pair">' + ring(an.total, 'Seu currículo', 'antes') + '<span class="score__arrow" aria-hidden="true">→</span>' + ring(d.total, 'Vaga Certa') + '</div>'
             : ring(d.total, 'de 100')) +
         '<div class="score__verdict"><p class="score__lvl">' + nivel(d.total) + '</p><p>' +
-          (an ? 'Seu currículo subiu de ' + an.total + ' para ' + d.total + ' pontos com a reescrita da IA.' : 'Seu novo currículo já sai pronto para os filtros das empresas.') + '</p></div></div>' +
+          (an ? 'Seu currículo subiu de ' + an.total + ' para ' + d.total + ' pontos com a reescrita da Vaga Certa.' : 'Seu novo currículo já sai pronto para os filtros das empresas.') + '</p></div></div>' +
         '<ul class="score__bars">' + crit.map(function (c) {
           var v = d.criterios[c[1]], o = an ? an.criterios[c[1]] : null;
           return '<li><span>' + c[0] + '</span><b>' + v + '%</b><i style="--v:' + v + '%"' + (o != null ? ' data-antes="' + o + '"' : '') + '>' + (o != null ? '<em style="--o:' + o + '%"></em>' : '') + '</i></li>';
@@ -159,7 +159,7 @@
 
   var BONUS = [
     ['2 currículos em PDF', 'Simples e com foto, prontos para ATS'],
-    ['Carta de apresentação', 'Escrita pela IA, junto com os currículos'],
+    ['Carta de apresentação', 'Escrita pela Vaga Certa, junto com os currículos'],
     ['Análise do seu LinkedIn', 'Chega no seu WhatsApp em até 48 h'],
     ['Close Friends @vagas.de.emprego.dourados', 'Vagas exclusivas por 1 mês'],
     ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']

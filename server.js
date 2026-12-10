@@ -19,6 +19,7 @@ const PDF = require('./lib/pdf');
 const asaas = require('./lib/asaas');
 const importador = require('./lib/importar');
 const lp = require('./lib/lp');
+const geo = require('./lib/geo');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -61,7 +62,11 @@ const DEFAULT_CONFIG = {
   // WhatsApp do suporte (só números, com 55 e DDD), mostrado depois da compra e no Pix.
   suporteWhatsapp: '5567981728232',
   // Caminho "Enviar meu currículo" (precisa da IA para ler o arquivo).
-  importarAtivo: true
+  importarAtivo: true,
+  // Chaves da OpenRouter: o site usa a primeira com saldo e pula as recusadas (sem crédito, inválidas).
+  apiKeys: [],
+  // Destaque de resultados na página inicial (vazio esconde).
+  resultado: { numero: '+100', texto: 'pessoas passaram de fase em processos seletivos com nossos currículos otimizados' }
 };
 let config = { ...DEFAULT_CONFIG };
 let salvo = null;
@@ -84,7 +89,11 @@ if (salvo && salvo.vendidas == null) {
   delete config.vendasExternas;
   try { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); } catch (_) { /* grava no próximo save */ }
 }
-const effective = () => ({ ...config, apiKey: config.apiKey || process.env.OPENROUTER_API_KEY || '' });
+function chavesOpenRouter() {
+  const lista = [...(config.apiKeys || []).map(k => k.key), config.apiKey, process.env.OPENROUTER_API_KEY].filter(Boolean);
+  return [...new Set(lista)];
+}
+const effective = () => { const ks = chavesOpenRouter(); return { ...config, apiKeys: ks, apiKey: ai.primeiraChave(ks) || ks[0] || '' }; };
 const asaasCfg = () => ({
   env: config.asaasEnv === 'producao' ? 'producao' : 'sandbox',
   apiKey: config.asaasKey || process.env.ASAAS_API_KEY || '',
@@ -162,16 +171,28 @@ function suporteView() {
 }
 // Sem crédito na OpenRouter (402/401/403), o botão "Enviar" some por 1 hora e todos vão para o quiz.
 let importarPausaAte = 0, importarPausaMotivo = '';
-const importarNoAr = () => config.importarAtivo !== false && config.aiEnabled !== false && !!effective().apiKey && Date.now() > importarPausaAte;
+const importarNoAr = () => config.importarAtivo !== false && config.aiEnabled !== false && !!ai.primeiraChave(chavesOpenRouter()) && Date.now() > importarPausaAte;
 
-/* Página inicial: preço, oferta e entradas vêm do painel (sem JavaScript na página). */
+/* Cidade do visitante: a que ele digitou no quiz (cookie) vale mais que a do IP. */
+function cidadeVisitante(req) {
+  const ck = String(cookies(req).vc_cidade || '').replace(/[^\p{L}\p{M}\s,.'-]/gu, '').trim().slice(0, 60);
+  return ck || geo.cidade(clientIp(req));
+}
+const soCidade = c => String(c || '').split(',')[0].trim();
+
+/* Página inicial: cidade, resultados e entradas montados no servidor (sem JavaScript na página). */
 let lpCache = null;
-async function landingHtml() {
+async function landingHtml(req) {
   if (!lpCache || process.env.NODE_ENV !== 'production') lpCache = await fsp.readFile(path.join(PUBLIC, 'index.html'), 'utf8');
   const of = oferta();
   const brl = v => 'R$\u00a0' + Number(v).toFixed(2).replace('.', ',');
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const cid = esc(soCidade(cidadeVisitante(req)));
+  const res = config.resultado || {};
   return lpCache
+    .replace(/\{\{CIDADE_EM\}\}/g, cid ? `em <b class="cidade">${cid}</b>` : 'na sua cidade')
+    .replace(/\{\{CIDADE_DE\}\}/g, cid ? `de ${cid}` : 'da sua cidade')
+    .replace(/<!--RESULTADO-->([\s\S]*?)<!--\/RESULTADO-->/g, (_, bloco) => res.texto ? bloco.replace(/\{\{RES_NUM\}\}/g, esc(res.numero || '')).replace(/\{\{RES_TXT\}\}/g, esc(res.texto)) : '')
     .replace(/\{\{PRECO_POR\}\}/g, brl(of.por))
     .replace(/\{\{PRECO_DE\}\}/g, of.promo ? `<s class="price__old">${brl(of.de)}</s>` : '')
     .replace(/\{\{DESCONTO\}\}/g, of.promo && of.desconto ? `<span class="price__off">-${of.desconto}%</span>` : '')
@@ -376,7 +397,7 @@ function planoView(r) {
 function cleanAnswers(b) {
   const a = {
     vagas: arr(b.vagas, 3, 40), vagaOutra: str(b.vagaOutra, 80), momento: str(b.momento, 20),
-    nome: str(b.nome, 90), cidade: str(b.cidade, 90) || 'Dourados, MS', idade: str(b.idade, 3).replace(/\D/g, ''),
+    nome: str(b.nome, 90), cidade: str(b.cidade, 90), idade: str(b.idade, 3).replace(/\D/g, ''),
     whatsapp: str(b.whatsapp, 25), email: str(b.email, 120), linkedin: str(b.linkedin, 160),
     escolaridade: {
       nivel: str(b.escolaridade && b.escolaridade.nivel, 60), curso: str(b.escolaridade && b.escolaridade.curso, 100),
@@ -453,7 +474,8 @@ async function handle(req, res) {
   const m = req.method;
 
   // Páginas
-  if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, await landingHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, await landingHtml(req), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  if (m === 'GET' && p === '/api/cidade') return json(res, 200, { cidade: cidadeVisitante(req) });
   if (m === 'GET' && p === '/enviar') {
     if (!importarNoAr()) return redirect(res, '/quiz');
     return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
@@ -550,6 +572,8 @@ async function handle(req, res) {
       pessoal: { nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, foto },
       respostas: out.a, analise: out.result, meta: out.meta
     };
+    const planoEnvio = cleanPlano(body);
+    if (planoEnvio) rec.respostas.plano = planoEnvio;
     await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
   }
@@ -775,6 +799,8 @@ async function handleAdmin(req, res, p, m) {
       model: config.model, temperature: config.temperature, maxTokens: config.maxTokens,
       systemPrompt: config.systemPrompt, aiEnabled: config.aiEnabled, paymentMode: config.paymentMode, siteUrl: config.siteUrl,
       apiKeyMasked: maskKey(e.apiKey), apiKeyFonte: config.apiKey ? 'painel' : (process.env.OPENROUTER_API_KEY ? '.env' : 'nenhuma'),
+      chaves: chavesOpenRouter().map(k => ({ id: crypto.createHash('sha256').update(k).digest('hex').slice(0, 12), mask: maskKey(k), fonte: k === process.env.OPENROUTER_API_KEY && !(config.apiKeys || []).some(x => x.key === k) && k !== config.apiKey ? '.env' : 'painel', pausadaAte: ai.pausaDaChave(k) })),
+      resultado: config.resultado || { numero: '', texto: '' },
       asaasEnv: asaasCfg().env, asaasKeyMasked: maskKey(asaasCfg().apiKey),
       asaasKeyFonte: config.asaasKey ? 'painel' : (process.env.ASAAS_API_KEY ? '.env' : 'nenhuma'),
       asaasUltimoErro: ultimoErroAsaas,
@@ -792,8 +818,21 @@ async function handleAdmin(req, res, p, m) {
   }
   if (m === 'POST' && p === '/admin-secret/api/config') {
     const b = await readJSON(req, 64 * 1024);
-    if (typeof b.apiKey === 'string' && b.apiKey.trim()) config.apiKey = b.apiKey.trim();
-    if (b.clearKey === true) config.apiKey = '';
+    if (!Array.isArray(config.apiKeys)) config.apiKeys = [];
+    if (config.apiKey && !config.apiKeys.some(k => k.key === config.apiKey)) { config.apiKeys.unshift({ key: config.apiKey, em: new Date().toISOString() }); config.apiKey = ''; }
+    if (typeof b.apiKey === 'string' && b.apiKey.trim()) {
+      const k = b.apiKey.trim().slice(0, 200);
+      if (!/^sk-or-[\w-]{10,}$/.test(k)) return json(res, 400, { erro: 'Essa não parece uma chave da OpenRouter (começa com sk-or-).' });
+      if (!config.apiKeys.some(x => x.key === k)) config.apiKeys.push({ key: k, em: new Date().toISOString() });
+      ai.liberarChave(k); importarPausaAte = 0;
+    }
+    if (typeof b.removerChave === 'string') config.apiKeys = config.apiKeys.filter(x => crypto.createHash('sha256').update(x.key).digest('hex').slice(0, 12) !== b.removerChave);
+    if (typeof b.subirChave === 'string') {
+      const i = config.apiKeys.findIndex(x => crypto.createHash('sha256').update(x.key).digest('hex').slice(0, 12) === b.subirChave);
+      if (i > 0) config.apiKeys.unshift(config.apiKeys.splice(i, 1)[0]);
+    }
+    if (b.clearKey === true) { config.apiKey = ''; config.apiKeys = []; }
+    if (b.resultado && typeof b.resultado === 'object') config.resultado = { numero: str(b.resultado.numero, 12), texto: str(b.resultado.texto, 140) };
     if (typeof b.model === 'string' && b.model.trim()) config.model = b.model.trim().slice(0, 120);
     if (b.temperature != null && isFinite(+b.temperature)) config.temperature = Math.max(0, Math.min(1.5, +b.temperature));
     if (b.maxTokens != null && isFinite(+b.maxTokens)) config.maxTokens = Math.max(500, Math.min(16000, Math.round(+b.maxTokens)));
@@ -893,6 +932,20 @@ async function handleAdmin(req, res, p, m) {
   }
   if (m === 'POST' && p === '/admin-secret/api/asaas/testar') {
     try { const t = await asaas.testConnection(asaasCfg()); ultimoErroAsaas = null; return json(res, 200, t); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+  }
+  if (m === 'GET' && p === '/admin-secret/api/chaves') {
+    const out = await Promise.all(chavesOpenRouter().map(async k => {
+      const id = crypto.createHash('sha256').update(k).digest('hex').slice(0, 12);
+      try {
+        const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch(`${process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1'}/key`, { headers: { Authorization: `Bearer ${k}` }, signal: ctrl.signal });
+        clearTimeout(t);
+        const d = (await r.json().catch(() => ({}))).data;
+        if (!r.ok || !d) return { id, ok: false, erro: r.status === 401 ? 'Chave inválida' : `Erro ${r.status}` };
+        return { id, ok: true, limite: d.limit, restante: d.limit_remaining, usado: d.usage, reset: d.limit_reset || null };
+      } catch (e) { return { id, ok: false, erro: 'Sem resposta da OpenRouter' }; }
+    }));
+    return json(res, 200, { chaves: out });
   }
   if (m === 'POST' && p === '/admin-secret/api/testar') {
     const e = effective();

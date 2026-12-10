@@ -17,7 +17,7 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
   var blank = {
-    vagas: [], vagaOutra: '', momento: '', nome: '', cidade: 'Dourados, MS', idade: '',
+    vagas: [], vagaOutra: '', momento: '', nome: '', cidade: '', idade: '',
     whatsapp: '', email: '', linkedin: '',
     escolaridade: { nivel: '', curso: '', instituicao: '', situacao: '', ano: '' },
     cursos: [{ nome: '', instituicao: '', ano: '' }],
@@ -84,7 +84,7 @@
       id: 'vagas',
       render: function () {
         var n = S.vagas.length;
-        return head(ENVIAR ? 'Vagas' : '', 'Qual cargo você está procurando?', 'Seja específico: escolha até 3. A IA mede sua compatibilidade com cada um.') +
+        return head(ENVIAR ? 'Vagas' : '', 'Qual cargo você está procurando?', 'Seja específico: escolha até 3. A Vaga Certa mede sua compatibilidade com cada um.') +
           '<fieldset class="chips"><legend class="sr-only">Vagas</legend>' + DATA.VAGAS.map(function (v) {
             var on = S.vagas.indexOf(v.id) > -1; return chip('vagas[]', v.id, v.nome, on, !on && n >= 3);
           }).join('') + '</fieldset>' + field('vagaOutra', 'Outra vaga que não está na lista', S.vagaOutra, { opt: true, ph: 'Ex.: Auxiliar de farmácia' });
@@ -202,7 +202,7 @@
       render: function () {
         var niveis = ['Básico', 'Intermediário', 'Avançado', 'Fluente'];
         var opts = ['Inglês', 'Espanhol', 'Guarani', 'Libras'];
-        return head('', 'Fala algum outro idioma?', 'Em Dourados, espanhol e guarani contam muito. Pode pular se não fala.') +
+        return head('', 'Fala algum outro idioma?', 'Espanhol e outras línguas contam pontos em muitas vagas. Pode pular se não fala.') +
           opts.map(function (lang) {
             var cur = S.idiomas.filter(function (x) { return x.idioma === lang; })[0];
             return '<div class="rep__item" style="padding:.9rem 1.1rem"><label class="check"><input type="checkbox" data-lang="' + lang + '"' + (cur ? ' checked' : '') + '> ' + lang + '</label>' +
@@ -230,7 +230,7 @@
     {
       id: 'sobre',
       render: function () {
-        return head('Quase lá' + (firstName() ? ', ' + firstName() : ''), 'Conta um pouco de você', 'É daqui que a IA tira as suas melhores qualidades.') +
+        return head('Quase lá' + (firstName() ? ', ' + firstName() : ''), 'Conta um pouco de você', 'É daqui que tiramos as suas melhores qualidades.') +
           field('palavras', 'Como seus amigos ou ex-chefes te descrevem em 3 palavras?', S.palavras, { ph: 'Ex.: calma, caprichosa, pontual', max: 120 }) +
           field('conquista', 'Uma coisa que você fez e tem orgulho', S.conquista, { type: 'textarea', max: 400, opt: true, ph: 'Pode ser do trabalho, da escola ou da vida. Ex.: treinei duas pessoas novas no mercado', hint: 'Não precisa ser grande. Fatos reais chamam muita atenção do RH.' });
       },
@@ -270,13 +270,15 @@
   ];
 
   /* Parte 1 · Seu plano. Mesma sequência das plataformas de otimização de currículo,
-     adaptada para quem procura emprego em Dourados e região. */
+     adaptada para quem procura emprego no interior do Brasil. */
   var none = function () { return ''; };
+  var CIDADE_SUGERIDA = '';
   var CIDADE_STEP = {
     id: 'cidade',
     render: function () {
       return head('', 'Em qual cidade você está procurando emprego?', 'Vamos usar isso no seu currículo e no seu plano.') +
-        field('cidade', 'Cidade e estado', S.cidade, { auto: 'address-level2', ph: 'Dourados, MS', attrs: ' autocapitalize="words"' });
+        field('cidade', 'Cidade e estado', S.cidade, { auto: 'address-level2', ph: 'Ex.: Campo Grande, MS', attrs: ' autocapitalize="words"' }) +
+        (CIDADE_SUGERIDA && S.cidade === CIDADE_SUGERIDA ? '<p class="vc-hint">Sugerimos pela sua localização aproximada (<a href="https://db-ip.com" target="_blank" rel="noopener">DB-IP</a>). Se não for a sua cidade, é só trocar.</p>' : '');
     },
     check: function () { return S.cidade.trim().length >= 3 ? '' : 'Informe sua cidade.'; }
   };
@@ -428,6 +430,7 @@
     }
   ];
   PLANO.forEach(function (st) { st.fase = 'plano'; });
+  if (ENVIAR) PLANO[PLANO.length - 1].nextLabel = 'Continuar';
   CV_STEPS.forEach(function (st) { st.fase = 'cv'; });
   var STEPS = PLANO.concat(CV_STEPS);
 
@@ -436,13 +439,14 @@
   var ARQUIVO = {
     id: 'arquivo',
     render: function () {
-      return head('Enviar meu currículo', 'Mande o currículo que você já tem', 'PDF, Word (.docx) ou foto do currículo impresso. A IA lê, dá uma nota e reescreve para as vagas que você quer.') +
+      return head('Enviar meu currículo', 'Mande o currículo que você já tem', 'PDF, Word (.docx) ou foto do currículo impresso. A Vaga Certa lê, dá uma nota e reescreve para as vagas que você quer.') +
         '<div class="upl' + (FILE ? ' upl--ok' : '') + '">' +
           (FILE ? '<p class="upl__file"><b>' + esc(FILE.nome) + '</b><span>' + fmtSize(FILE.tamanho) + '</span></p>' : '<p class="upl__ph">Nenhum arquivo escolhido</p>') +
           '<div class="photo__btns"><label class="vc-btn" for="cvFile">' + (FILE ? 'Trocar arquivo' : 'Escolher arquivo') + '</label>' +
           '<label class="vc-btn vc-btn--ghost" for="cvCam">Tirar foto do currículo</label></div>' +
           '<input type="file" id="cvFile" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">' +
           '<input type="file" id="cvCam" accept="image/*" capture="environment">' +
+          '<p class="upl__drop" aria-hidden="true">ou arraste o arquivo para cá</p>' +
           '<p class="vc-hint">Foto: papel inteiro, reto e com boa luz. Seu arquivo é usado só para montar o seu currículo.</p>' +
         '</div><p class="upl__alt">Não tem currículo? <a href="/quiz">Criar do zero pelo quiz</a></p>';
     },
@@ -454,7 +458,7 @@
       var vagas = S.vagas.map(function (id) { return (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
       if (S.vagaOutra) vagas.push(S.vagaOutra);
       var row = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v || '·') + '</dd></div>'; };
-      return head('Tudo certo?', 'Confira antes de enviar', 'A IA vai ler seu currículo e reescrever para essas vagas.') +
+      return head('Tudo certo?', 'Confira antes de enviar', 'A Vaga Certa vai ler seu currículo e reescrever para essas vagas.') +
         '<dl class="review" data-clarity-mask="true">' + row('Arquivo', FILE ? FILE.nome : 'Nenhum') + row('Nome', S.nome) +
         row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) + row('Vagas', vagas.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
         '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar meu currículo e minhas respostas para gerar meu novo currículo e minha análise. Meus dados não são vendidos.</span></label>';
@@ -464,8 +468,8 @@
   };
   if (ENVIAR) {
     var byId = function (id) { return STEPS.filter(function (x) { return x.id === id; })[0]; };
-    STEPS = [ARQUIVO, byId('vagas'), byId('cidade'), byId('pessoal'), byId('contato'), byId('foto'), REVISAO_ENVIAR];
-    STEPS.forEach(function (st) { st.fase = ''; });
+    ARQUIVO.fase = 'cv'; REVISAO_ENVIAR.fase = 'cv';
+    STEPS = [ARQUIVO].concat(PLANO, [byId('pessoal'), byId('contato'), byId('foto'), REVISAO_ENVIAR]);
   }
 
   function readCv(file) {
@@ -658,6 +662,7 @@
     if (msg) { fail(msg); return; }
     if (STEPS[at].last) { submit(); return; }
     if (STEPS[at].gera) { gerarPlano(); return; }
+    if (STEPS[at].id === 'cidade' && S.cidade.trim()) { try { document.cookie = 'vc_cidade=' + encodeURIComponent(S.cidade.trim()) + '; path=/; max-age=31536000; samesite=lax'; } catch (_) { /* ok */ } }
     at++; persist(); show(true);
   }
   function gerarPlano() {
@@ -681,7 +686,9 @@
     payload.momento = (S.nivel === 'primeiro' || S.obstaculo === 'primeiro') ? 'primeiro' : S.obstaculo === 'mudando' ? 'mudar' : S.objetivo === 'salario' ? 'crescer' : 'recolocacao';
     if (ENVIAR) {
       payload = { arquivo: FILE.dados, nome: S.nome, cidade: S.cidade, idade: S.idade, whatsapp: S.whatsapp, email: S.email, linkedin: S.linkedin,
-        vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento };
+        vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento,
+        prazo: S.prazo, entrevistas: S.entrevistas, obstaculo: S.obstaculo, setores: S.setores, nivel: S.nivel, tipo: S.tipo, modelo: S.modelo,
+        salMin: S.salMin, salMax: S.salMax, objetivo: S.objetivo, momento: payload.momento };
     }
     $('#quiz').hidden = true;
     var load = $('#loading'); load.hidden = false;
@@ -707,6 +714,34 @@
         fail(e.message + (ENVIAR ? '' : ' Suas respostas continuam salvas.'));
         if (e.usarQuiz) err.insertAdjacentHTML('beforeend', ' <a href="/quiz">Fazer pelo quiz</a>');
       });
+  }
+
+  /* Arrastar o currículo para a caixa do envio (computador). */
+  ['dragenter', 'dragover'].forEach(function (t) {
+    document.addEventListener(t, function (ev) {
+      if (!ev.dataTransfer || [].indexOf.call(ev.dataTransfer.types || [], 'Files') < 0) return;
+      ev.preventDefault();
+      var box = stepEl.querySelector('.upl'); if (box) box.classList.add('upl--over');
+    });
+  });
+  document.addEventListener('dragleave', function (ev) {
+    if (ev.relatedTarget && document.documentElement.contains(ev.relatedTarget)) return;
+    var box = stepEl.querySelector('.upl'); if (box) box.classList.remove('upl--over');
+  });
+  document.addEventListener('drop', function (ev) {
+    if (!ev.dataTransfer || !ev.dataTransfer.files || !ev.dataTransfer.files.length) return;
+    ev.preventDefault(); // nunca deixa o navegador abrir o arquivo no lugar do quiz
+    var box = stepEl.querySelector('.upl'); if (box) box.classList.remove('upl--over');
+    if (box) readCv(ev.dataTransfer.files[0]);
+  });
+
+  /* Cidade sugerida pela localização aproximada (só quando a pessoa ainda não escreveu). */
+  if (!S.cidade) {
+    fetch('/api/cidade').then(function (r) { return r.json(); }).then(function (j) {
+      if (!j.cidade || S.cidade) return;
+      CIDADE_SUGERIDA = S.cidade = j.cidade; persist();
+      if (STEPS[at].id === 'cidade') show(false);
+    }).catch(function () { /* sem sugestão */ });
   }
 
   // Volta a tela atual se o rascunho apontar para uma que não existe mais.
