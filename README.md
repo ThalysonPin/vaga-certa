@@ -1,0 +1,126 @@
+<div align="center">
+
+<img src="public/img/logo.svg" width="64" alt="">
+
+# Vaga Certa
+
+**Funil de currículos otimizados por IA para quem procura emprego no interior do Brasil.**
+
+A pessoa responde um quiz curto (ou envia o currículo que já tem), recebe um plano de busca de emprego, a pontuação do currículo e uma prévia protegida. Paga uma vez via Pix e baixa dois currículos prontos para os filtros (ATS) e uma carta de apresentação.
+
+[**vagacerta.tedsptech.com**](https://vagacerta.tedsptech.com) · Node.js 20 sem framework · OpenRouter · Pix (Asaas) · Docker · Coolify
+
+</div>
+
+<p align="center">
+  <img src="docs/img/lp-desktop.png" width="68%" alt="Página inicial no computador">
+  <img src="docs/img/lp-mobile.png" width="22%" alt="Página inicial no celular">
+</p>
+
+---
+
+## O problema
+
+Em cidades do interior, a maior parte das vagas de entrada (caixa, atendente, auxiliar administrativo, produção) chega por indicação, grupos de WhatsApp e sistemas de triagem automática. Quem procura emprego costuma ter um currículo genérico, sem objetivo claro e sem as palavras que esses sistemas procuram, e não tem dinheiro nem tempo para um serviço de recrutamento.
+
+A Vaga Certa resolve isso com um produto de baixo custo e sem cadastro: o fluxo inteiro acontece no celular, em poucos minutos, e o pagamento é um Pix único.
+
+## Fluxo do produto
+
+```mermaid
+flowchart LR
+  LP[Página inicial<br/>cidade do visitante] --> Q{Tem currículo?}
+  Q -- não --> QZ[Quiz: 12 perguntas<br/>do plano + dados do currículo]
+  Q -- sim --> UP[Enviar PDF, Word ou foto<br/>clique ou arraste]
+  UP --> QZ2[As mesmas 12 perguntas<br/>+ contato]
+  QZ --> IA[IA reescreve e pontua]
+  QZ2 --> IA
+  IA --> R[Resultado: plano, pontuação,<br/>compatibilidade, prévia com marca d'água]
+  R --> PIX[Pix único via Asaas]
+  PIX --> DL[2 currículos em PDF + carta<br/>+ bônus e oferta extra]
+```
+
+| Plano personalizado | Transição do quiz | Envio com arrastar |
+|---|---|---|
+| <img src="docs/img/quiz-plano.png" width="260" alt="Plano de 13 semanas"> | <img src="docs/img/quiz-transicao.png" width="260" alt="Tela de transição com comparação de pontuação"> | <img src="docs/img/enviar-arrastar.png" width="360" alt="Caixa de envio destacada ao arrastar um arquivo"> |
+
+| Pontuação do currículo | Prévia protegida | Oferta com garantia |
+|---|---|---|
+| <img src="docs/img/resultado-pontuacao.png" width="260" alt="Pontuação por critério"> | <img src="docs/img/previa-protegida.png" width="300" alt="Prévia com marca d'água e contato mascarado"> | <img src="docs/img/oferta.png" width="360" alt="Oferta com Pix e garantia de reembolso"> |
+
+## Destaques técnicos
+
+- **Sem framework, sem banco.** Um único `server.js` sobre o `http` do Node, com rotas escritas à mão, JSON em disco (volume Docker) e quatro dependências: `pdfmake`, `unpdf` e duas fontes. A imagem Docker fica pequena e não há nada para migrar.
+- **Página inicial renderizada no servidor e sem JavaScript próprio.** O HTML recebe a cidade do visitante, os resultados e os blocos ligados ou desligados no painel antes de sair do servidor. Um teste garante que a página não carrega scripts de efeito.
+- **Cidade do visitante sem serviço externo.** Um script converte a base gratuita DB-IP Lite (≈ 63 MB) em um binário só do Brasil com 2.494 cidades e 200 mil faixas IPv4/IPv6 em **1,1 MB** compactado. A busca é binária em memória, então o IP de ninguém sai do servidor. A cidade digitada no quiz fica num cookie e tem prioridade sobre o IP. ([lib/geo.js](lib/geo.js), [scripts/geo-br.mjs](scripts/geo-br.mjs))
+- **IA com reserva.** A geração usa a OpenRouter com saída JSON validada. O painel aceita várias chaves: quando uma fica sem crédito (401/402/403), ela é pausada por uma hora e a próxima é usada na mesma requisição. Se nenhuma responde, um gerador local monta o currículo a partir das respostas e o funil não para. ([lib/ai.js](lib/ai.js))
+- **Leitura de currículos sem bibliotecas pesadas.** O `.docx` é aberto direto como zip (diretório central + `inflateRaw`), o PDF passa pelo `unpdf` e fotos vão como imagem para um modelo com visão. ([lib/importar.js](lib/importar.js))
+- **Pontuação explicável.** Estrutura (25%), conteúdo (30%), palavras-chave da vaga (25%) e clareza (20%), calculadas no servidor com o mesmo catálogo de vagas usado no quiz. ([lib/score.js](lib/score.js))
+- **PDFs prontos para ATS.** Dois modelos gerados com `pdfmake` (simples e com foto), texto real e selecionável. Um script de checagem ([ats_check.py](scrollcraft/builds/vaga-certa/fixtures/ats_check.py)) extrai o texto como os leitores de currículo fazem e confere nome, contato e seções. ([lib/pdf.js](lib/pdf.js))
+- **Prévia que não vaza o produto.** Antes do pagamento, contato mascarado, marca d'água com o código do pedido e nenhum link de download. Os PDFs só saem depois da confirmação do Pix (webhook do Asaas com token, mais uma consulta de reserva a cada 4 s).
+- **Painel de operação.** `/admin-secret` com senha (comparação em tempo constante, cookie `HttpOnly`/`SameSite=Strict`): preço e desconto, modo de pagamento (desligado, teste ou Pix real), chaves da OpenRouter com saldo de cada uma, textos da página, upsell de e-books e lista de pedidos.
+- **Segurança básica em todas as respostas.** `X-Frame-Options`, `nosniff`, HSTS, `Permissions-Policy`, limite de tentativas por IP nas rotas de IA e Pix, e limpeza de tudo que vem do visitante antes de entrar no HTML.
+
+<p align="center">
+  <img src="docs/img/painel-openrouter.png" width="70%" alt="Painel com várias chaves da OpenRouter e o saldo de cada uma">
+</p>
+
+## Testes
+
+Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
+
+| Suíte | O que cobre | Verificações |
+|---|---|---|
+| `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 67 |
+| `pix-e2e.mjs` | Cobrança Pix, webhook, consulta de reserva, liberação dos PDFs | 19 |
+| `oferta-e2e.mjs` | Preço, desconto, lote de lançamento, mudanças pelo painel | 26 |
+| `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
+| `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |
+| `e2e.mjs` | Quiz completo em 390 px e 1280 px, sem erros de console | — |
+
+```bash
+cd scrollcraft/builds/vaga-certa && npm install
+node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs &
+```
+
+```bash
+PORT=3002 ASAAS_BASE_URL=http://localhost:4600 OPENROUTER_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
+```
+
+```bash
+cd scrollcraft/builds/vaga-certa && BASE=http://localhost:3002 node funil-e2e.mjs fixtures/sample.json
+```
+
+## Rodar localmente
+
+```bash
+cp .env.example .env && npm install && npm run dev
+```
+
+Abra `http://localhost:3000`. Sem chave da OpenRouter o gerador local entra no lugar da IA; sem Asaas, use o modo "Teste" no painel `http://localhost:3000/admin-secret` para liberar os downloads sem cobrar.
+
+## Estrutura
+
+```
+server.js            rotas, páginas, painel, pagamentos e limites
+lib/ai.js            prompts, chamada à OpenRouter, rodízio de chaves, gerador local
+lib/importar.js      leitura de PDF, Word e foto
+lib/score.js         pontuação do currículo
+lib/pdf.js           currículos e carta em PDF
+lib/asaas.js         cobrança Pix
+lib/geo.js           cidade pelo IP (base própria em geo-br.bin.gz)
+lib/lp.js            vitrine de currículos da página inicial
+public/              página inicial, quiz, resultado, CSS e JS do navegador
+views/               painel /admin-secret
+scripts/geo-br.mjs   gera a base de cidades a partir do DB-IP Lite
+scrollcraft/builds/vaga-certa/   testes de ponta a ponta e servidores falsos
+```
+
+Mais detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md) e publicação em [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Créditos
+
+- Cidades por IP: [IP Geolocation by DB-IP](https://db-ip.com), licença CC BY 4.0.
+- Fontes: Geist e Outfit via Fontsource.
+
+Projeto e desenvolvimento: [@ThalysonPin](https://github.com/ThalysonPin).

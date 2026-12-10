@@ -1,0 +1,85 @@
+# Arquitetura da Vaga Certa
+
+## Visão geral
+
+```mermaid
+flowchart TB
+  subgraph Navegador
+    LP[index.html<br/>sem JS próprio]
+    QZ[quiz.js]
+    RS[resultado.js]
+  end
+  subgraph "server.js (Node http)"
+    RT[Rotas + limites por IP]
+    LPR[landingHtml: cidade, resultados, blocos do painel]
+    AI[lib/ai.js]
+    IM[lib/importar.js]
+    SC[lib/score.js]
+    PDF[lib/pdf.js]
+    AS[lib/asaas.js]
+    GEO[lib/geo.js]
+  end
+  DATA[(DATA_DIR<br/>results/*.json<br/>config.json)]
+  OR[OpenRouter]
+  ASAAS[Asaas Pix]
+
+  LP --> LPR --> GEO
+  QZ -->|POST /api/analisar| RT
+  QZ -->|POST /api/importar| RT --> IM
+  RT --> AI --> OR
+  RT --> SC
+  RT --> DATA
+  RS -->|POST /api/checkout| AS --> ASAAS
+  ASAAS -->|webhook| RT
+  RS -->|PDFs depois do Pix| PDF
+```
+
+## Decisões
+
+### Sem framework e sem banco
+O volume esperado é de centenas de pedidos por mês. Um arquivo JSON por pedido em um volume Docker é suficiente, fácil de inspecionar e de fazer backup, e elimina migrações. As rotas cabem em um único `server.js` com `if (m === 'GET' && p === '/...')`, sem camada extra.
+
+### Página inicial renderizada no servidor
+`landingHtml(req)` troca marcadores no HTML estático:
+
+| Marcador | Conteúdo |
+|---|---|
+| `{{CIDADE_EM}}`, `{{CIDADE_DE}}` | cidade do visitante, ou "na sua cidade" |
+| `<!--RESULTADO-->…<!--/RESULTADO-->` | frase de resultados do painel; some se estiver vazia |
+| `<!--IMPORTAR-->`, `<!--SEMIMPORTAR-->` | botão "Enviar currículo" ligado ou desligado no painel |
+| `{{SCANNER}}` | vitrine de currículos antes e depois, gerada em `lib/lp.js` |
+
+Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celulares com internet lenta.
+
+### Cidade por IP
+- `scripts/geo-br.mjs` lê os CSVs do DB-IP Lite, filtra o Brasil, troca o nome do estado pela sigla, junta faixas vizinhas da mesma cidade e grava:
+  - cabeçalho com 3 × `uint32` (tamanho dos nomes, linhas IPv4, linhas IPv6);
+  - lista de cidades em JSON;
+  - IPv4 em linhas de 10 bytes (início, fim, cidade);
+  - IPv6 em linhas de 18 bytes (64 bits altos do início e do fim, cidade).
+- `lib/geo.js` carrega o arquivo na primeira consulta e faz busca binária.
+- Precisão: boa em banda larga fixa; em redes móveis o IP costuma apontar para a capital. Por isso a cidade é só sugestão, a pessoa confirma no quiz e o valor digitado vai para o cookie `vc_cidade`, que tem prioridade.
+
+### IA
+- Modelo padrão configurável no painel; a chamada pede JSON e o resultado é validado e completado antes de salvar (nenhuma seção do currículo fica vazia).
+- Rodízio de chaves: `callOpenRouter` percorre as chaves configuradas; 401, 402 ou 403 pausa a chave por uma hora e tenta a próxima na mesma requisição.
+- Reserva: se a IA falha, `localResult` monta o currículo e a análise a partir das respostas do quiz e do catálogo de vagas (`public/js/vagas.js`, compartilhado entre navegador e servidor).
+- O envio de currículo existente depende da IA; com todas as chaves sem crédito o botão "Enviar currículo" some da página até uma chave nova ser adicionada.
+
+### Pagamento
+- Cobrança Pix pelo Asaas com `externalReference` igual ao código do pedido (`<id>.up` para a oferta extra).
+- Liberação pelo webhook (token conferido) e, como reserva, por consulta ao Asaas no máximo a cada 4 s enquanto a página do resultado está aberta.
+- Modo "Teste" no painel libera sem cobrar, para validar o funil.
+
+### Privacidade
+- Contato mascarado na prévia, foto e PDFs só depois do pagamento.
+- Campos sensíveis marcados com `data-clarity-mask` para a gravação de sessões não capturar dados pessoais.
+- A cidade por IP é resolvida dentro do servidor; nenhum IP é enviado a terceiros.
+
+## Testes
+
+Servidores falsos em `scrollcraft/builds/vaga-certa/fixtures/`:
+- `mock-openrouter.mjs` (porta 4700): responde a importação, simula falta de crédito e devolve saldo em `/key`.
+- `mock-asaas.mjs` (porta 4600): cria clientes e cobranças Pix e permite marcar como pagas.
+
+As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375, 390 e 1280 px e checam rolagem lateral, erros de console, textos e arquivos baixados.
