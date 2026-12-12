@@ -60,6 +60,7 @@ flowchart LR
 - **Gateway de Pix trocável pelo painel.** AbacatePay (principal, sem pedir CPF ao cliente) ou Asaas. Cada cobrança guarda o seu gateway, então trocar no painel não perde a confirmação de quem já gerou um Pix. O webhook é autenticado por segredo e o pagamento é sempre confirmado de novo na API do gateway antes de liberar, então um evento forjado não libera nada. ([lib/abacatepay.js](lib/abacatepay.js), [lib/asaas.js](lib/asaas.js))
 - **Prévia que não vaza o produto.** Antes do pagamento, contato mascarado, marca d'água com o código do pedido e nenhum link de download. Os PDFs só saem depois da confirmação do Pix (webhook, mais uma consulta de reserva a cada 4 s).
 - **Painel de operação.** `/admin-secret` com senha (comparação em tempo constante, cookie `HttpOnly`/`SameSite=Strict`): preço e desconto, modo de pagamento (desligado, teste, Pix pela AbacatePay ou pelo Asaas), provedor da IA (OpenRouter ou Anthropic), chaves da OpenRouter com saldo de cada uma, chave, modelo e esforço da Anthropic, textos da página, upsell de e-books e lista de pedidos.
+- **Parceiros com link UTM e comissão.** Quem chega por um link com `utm_source` ganha um cookie de 30 dias (vale o último link aberto), e o pedido guarda essa UTM. Vendas pagas em produção viram conversões do dono do `utm_source`, com a comissão dele. Estornos ficam marcados e não geram comissão. No superadmin dá para filtrar por período, `utm_source` e `utm_medium`, cadastrar parceiros (usuário, senha com scrypt, utm_source e %), lançar conversões manuais e registrar repasses. Cada parceiro entra em `/parceiro` com o próprio login e vê só as conversões das UTMs dele, sem nome nem contato de clientes. Robôs de prévia de link (WhatsApp, Facebook) não contam como visita. ([lib/parceiros.js](lib/parceiros.js))
 - **Segurança básica em todas as respostas.** `X-Frame-Options`, `nosniff`, HSTS, `Permissions-Policy`, limite de tentativas por IP nas rotas de IA e Pix, e limpeza de tudo que vem do visitante antes de entrar no HTML.
 
 <p align="center">
@@ -75,6 +76,7 @@ Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e serv
 | `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 67 |
 | `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra | 45 |
 | `fotoia-e2e.mjs` | Currículos lado a lado, currículo bônus com foto profissional feita por IA, aviso enquanto gera, falhas do modelo, PDF do bônus, chave no painel | 43 |
+| `parceiros-e2e.mjs` | Cadastro de parceiros, cookie de UTM, visitas sem robôs, vendas por link, filtros, conversão manual, repasse, estorno, login do parceiro que só vê as próprias UTMs, telas em 390 e 1280 px | 62 |
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
 | `oferta-e2e.mjs` | Preço, desconto, lote de lançamento, mudanças pelo painel | 26 |
@@ -115,8 +117,9 @@ lib/abacatepay.js    cobrança Pix (gateway principal)
 lib/asaas.js         cobrança Pix (alternativa)
 lib/geo.js           cidade pelo IP (base própria em geo-br.bin.gz)
 lib/lp.js            vitrine de currículos da página inicial
+lib/parceiros.js     parceiros, conversões por UTM, lançamentos manuais e repasses
 public/              página inicial, quiz, resultado, CSS e JS do navegador
-views/               painel /admin-secret
+views/               painel /admin-secret e painel do parceiro /parceiro
 scripts/geo-br.mjs   gera a base de cidades a partir do DB-IP Lite
 scrollcraft/builds/vaga-certa/   testes de ponta a ponta e servidores falsos
 ```

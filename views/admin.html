@@ -64,6 +64,17 @@
   .keys__act { margin-left: auto; display: flex; gap: 0.8rem; }
   .keys__none { color: #5B6577; font-size: 0.92rem; }
   .linkbtn { border: 0; background: none; padding: 0; font: inherit; font-size: 0.88rem; font-weight: 600; color: #1F4FD8; cursor: pointer; }
+  .wrap > *, .panel > *, .filtros > * { min-width: 0; }
+  .filtros .vc-input { width: 100%; min-width: 0; }
+  .tag { white-space: nowrap; }
+  .filtros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; align-items: end; }
+  .filtros__acoes { grid-column: 1 / -1; gap: 1rem; }
+  .sub { display: grid; gap: 0.9rem; padding: 1.1rem; border-radius: 14px; background: var(--sc-surface); align-content: start; }
+  .sub h4, .panel h4 { margin: 0; font-size: 1rem; }
+  .h3 { margin: 0.4rem 0 0; font-family: var(--sc-font-display); font-weight: 600; font-size: 1.1rem; }
+  details summary { cursor: pointer; padding: 0.4rem 0; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 760px) { .filtros { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -315,6 +326,82 @@
     <p class="msg" id="asaasMsg" role="status" aria-live="polite"></p>
   </section>
 
+  <section class="panel" aria-labelledby="h-parc">
+    <div class="row" style="justify-content:space-between"><h2 id="h-parc">Parceiros e UTMs</h2><span class="small">Hoje: <span id="pHoje"></span></span></div>
+    <p class="small" style="margin:0">Contam como conversão as vendas pagas em produção de quem chegou por um link com <code>utm_source</code> (vale o último link aberto nos 30 dias anteriores) e os lançamentos manuais. Estornos aparecem na lista e não geram comissão. Cada parceiro entra em <a href="/parceiro" target="_blank" rel="noopener">/parceiro</a> e vê só as conversões dos utm_source dele, sem dados dos clientes.</p>
+
+    <form id="pFiltro" class="filtros">
+      <div class="vc-field"><label for="fDe">De</label><input class="vc-input" type="date" id="fDe"></div>
+      <div class="vc-field"><label for="fAte">Até</label><input class="vc-input" type="date" id="fAte"></div>
+      <div class="vc-field"><label for="fSource">utm_source</label><select class="vc-input" id="fSource"><option value="">Todos</option></select></div>
+      <div class="vc-field"><label for="fMedium">utm_medium</label><select class="vc-input" id="fMedium"><option value="">Todos</option></select></div>
+      <div class="row filtros__acoes">
+        <button class="vc-btn vc-btn--sm" type="submit">Filtrar</button>
+        <button class="linkbtn" type="button" data-periodo="semana">Esta semana</button>
+        <button class="linkbtn" type="button" data-periodo="semana-passada">Semana passada</button>
+        <button class="linkbtn" type="button" data-periodo="30">30 dias</button>
+        <button class="linkbtn" type="button" data-periodo="tudo">Tudo</button>
+      </div>
+    </form>
+    <div class="stats" id="pStats"></div>
+    <div class="tbl"><table><thead><tr><th>utm_source</th><th>Parceiro</th><th>Visitas</th><th>Vendas</th><th>Estornos</th><th>Faturamento</th><th>Comissão</th></tr></thead><tbody id="pPorSource"></tbody></table></div>
+    <details>
+      <summary><b>Conversões no filtro</b> <span class="small" id="pConvN"></span></summary>
+      <div class="tbl"><table><thead><tr><th>Data</th><th>UTM</th><th>Produto</th><th>Valor</th><th>Comissão</th><th>Situação</th><th>Origem</th><th></th></tr></thead><tbody id="pConv"></tbody></table></div>
+    </details>
+
+    <h3 class="h3">Parceiros</h3>
+    <div class="tbl"><table><thead><tr><th>Parceiro</th><th>Usuário</th><th>utm_source</th><th>Comissão</th><th>A receber</th><th>Situação</th><th></th></tr></thead><tbody id="pLista"></tbody></table></div>
+    <form id="pForm" class="sub">
+      <h4 id="pFormTit">Novo parceiro</h4>
+      <input type="hidden" id="pId">
+      <div class="grid2">
+        <div class="vc-field"><label for="pNome">Nome (página ou pessoa)</label><input class="vc-input" id="pNome" maxlength="80" required></div>
+        <div class="vc-field"><label for="pUsuario">Usuário para entrar</label><input class="vc-input" id="pUsuario" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="vagascg"></div>
+        <div class="vc-field"><label for="pSenha">Senha <span class="small" id="pSenhaDica">(mínimo 8 caracteres)</span></label><input class="vc-input" id="pSenha" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="vc-field"><label for="pComissao">Comissão (%)</label><input class="vc-input" id="pComissao" type="number" min="0" max="100" step="0.5" value="50" required></div>
+        <div class="vc-field" style="grid-column:1/-1"><label for="pUtms">utm_source do parceiro (separe por vírgula)</label><input class="vc-input" id="pUtms" required placeholder="vagascg"><span class="small">Letras minúsculas, números, ponto, hífen ou sublinhado. Cada utm_source pertence a um parceiro só.</span></div>
+      </div>
+      <label class="switch"><input type="checkbox" id="pAtivo" checked> Acesso liberado</label>
+      <div class="row"><button class="vc-btn vc-btn--sm" type="submit" id="pSalvar">Criar parceiro</button><button class="linkbtn" type="button" id="pCancelar" hidden>Cancelar edição</button></div>
+      <p class="msg" id="pMsg" role="status"></p>
+    </form>
+
+    <div class="grid2">
+      <form id="mForm" class="sub">
+        <h4>Adicionar conversão manual</h4>
+        <p class="small" style="margin:0">Para uma venda que não passou pelo link (por exemplo, paga direto no seu Pix). Entra nos relatórios e na comissão do dono do utm_source.</p>
+        <div class="grid2">
+          <div class="vc-field"><label for="mDia">Data</label><input class="vc-input" type="date" id="mDia" required></div>
+          <div class="vc-field"><label for="mValor">Valor da venda (R$)</label><input class="vc-input" id="mValor" type="number" min="0.01" step="0.01" required></div>
+          <div class="vc-field"><label for="mSource">utm_source</label><input class="vc-input" id="mSource" list="mSources" required autocapitalize="none"><datalist id="mSources"></datalist></div>
+          <div class="vc-field"><label for="mMedium">utm_medium <span class="small">(opcional)</span></label><input class="vc-input" id="mMedium" placeholder="story, feed, grupos…" autocapitalize="none"></div>
+          <div class="vc-field"><label for="mCampaign">utm_campaign <span class="small">(opcional)</span></label><input class="vc-input" id="mCampaign" autocapitalize="none"></div>
+          <div class="vc-field"><label for="mProduto">Produto</label><select class="vc-input" id="mProduto"></select></div>
+          <div class="vc-field" style="grid-column:1/-1"><label for="mNota">Observação <span class="small">(só você vê)</span></label><input class="vc-input" id="mNota" maxlength="140"></div>
+        </div>
+        <div class="row"><button class="vc-btn vc-btn--sm" type="submit">Adicionar conversão</button></div>
+        <p class="msg" id="mMsg" role="status"></p>
+      </form>
+      <form id="rForm" class="sub">
+        <h4>Registrar repasse</h4>
+        <p class="small" style="margin:0">Quando você paga o parceiro. O valor sai do saldo "a receber" e aparece no painel dele.</p>
+        <div class="grid2">
+          <div class="vc-field" style="grid-column:1/-1"><label for="rParceiro">Parceiro</label><select class="vc-input" id="rParceiro" required></select></div>
+          <div class="vc-field"><label for="rDia">Data</label><input class="vc-input" type="date" id="rDia" required></div>
+          <div class="vc-field"><label for="rValor">Valor (R$)</label><input class="vc-input" id="rValor" type="number" min="0.01" step="0.01" required></div>
+          <div class="vc-field" style="grid-column:1/-1"><label for="rNota">Observação <span class="small">(o parceiro vê)</span></label><input class="vc-input" id="rNota" maxlength="140" placeholder="Pix da semana 01/12 a 07/12"></div>
+        </div>
+        <div class="row"><button class="vc-btn vc-btn--sm" type="submit">Registrar repasse</button></div>
+        <p class="msg" id="rMsg" role="status"></p>
+      </form>
+    </div>
+    <div class="grid2">
+      <div><h4>Conversões manuais</h4><ul class="keys" id="mLista"></ul></div>
+      <div><h4>Repasses</h4><ul class="keys" id="rLista"></ul></div>
+    </div>
+  </section>
+
   <section class="panel" aria-labelledby="h-res">
     <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
     <div class="tbl"><table>
@@ -324,5 +411,6 @@
   </section>
 </main>
 <script src="/admin-secret/admin.js"></script>
+<script src="/admin-secret/admin-parceiros.js"></script>
 </body>
 </html>

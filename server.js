@@ -22,6 +22,7 @@ const abacate = require('./lib/abacatepay');
 const importador = require('./lib/importar');
 const lp = require('./lib/lp');
 const geo = require('./lib/geo');
+const parceirosLib = require('./lib/parceiros');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -34,6 +35,9 @@ fs.mkdirSync(RESULTS, { recursive: true });
 fs.mkdirSync(EBOOKS, { recursive: true });
 const FOTOS_PRO = path.join(DATA, 'fotos-pro'); // fotos profissionais geradas por IA (currículo bônus)
 fs.mkdirSync(FOTOS_PRO, { recursive: true });
+// Parceiros, conversões por UTM e repasses (lib/parceiros.js).
+const parc = parceirosLib.criar(DATA, { contarSandbox: process.env.PARCEIROS_CONTAR_SANDBOX === '1' });
+parc.indexarPasta(RESULTS);
 
 function loadEnv(file) {
   try {
@@ -152,7 +156,7 @@ async function readResult(id) {
   }
   return r;
 }
-async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); }
+async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); }
 // Contador real de currículos gerados, mostrado na página inicial (só aparece a partir de 50).
 let totalCurriculos = 0;
 try { totalCurriculos = fs.readdirSync(RESULTS).filter(f => f.endsWith('.json')).length; } catch (_) { /* pasta vazia */ }
@@ -417,6 +421,30 @@ function cookies(req) {
   return out;
 }
 
+/* ---------------------------------------------------------------- UTM --
+   Cookie vc_utm por 30 dias com source, medium, campaign e o dia da visita.
+   Robôs de prévia de link (WhatsApp, Facebook…) não contam como visita. */
+const UTM_COOKIE = 'vc_utm';
+const ROBO_RE = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|discord|slack|curl|wget|headless/i;
+function utmDoCookie(req) {
+  try {
+    const u = JSON.parse(cookies(req)[UTM_COOKIE] || 'null');
+    const source = parceirosLib.limpaUtm(u && u.s);
+    return source ? { source, medium: parceirosLib.limpaUtm(u.m), campaign: parceirosLib.limpaUtm(u.c), em: String(u.d || '').slice(0, 10) } : null;
+  } catch (_) { return null; }
+}
+function marcarUtm(req, res, url) {
+  const L = parceirosLib.limpaUtm;
+  const novo = { s: L(url.searchParams.get('utm_source')), m: L(url.searchParams.get('utm_medium')), c: L(url.searchParams.get('utm_campaign')), d: parceirosLib.dia() };
+  if (!novo.s) return;
+  const antes = utmDoCookie(req);
+  const robo = ROBO_RE.test(req.headers['user-agent'] || '');
+  // Conta uma visita por pessoa, por dia e por link (recarregar a página não soma de novo).
+  if (!robo && !(antes && antes.source === novo.s && antes.medium === novo.m && antes.em === novo.d)) parc.contarVisita(novo.s, novo.m);
+  if (robo) return;
+  res.setHeader('Set-Cookie', `${UTM_COOKIE}=${encodeURIComponent(JSON.stringify(novo))}; Path=/; Max-Age=${30 * 86400}; SameSite=Lax${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`);
+}
+
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 async function serveFile(res, file, cache = 'public, max-age=300') {
   try {
@@ -567,6 +595,9 @@ async function handle(req, res) {
   const p = decodeURIComponent(url.pathname);
   const m = req.method;
 
+  // Link de parceiro: guarda a UTM em um cookie (vale a última) e conta a visita.
+  if (m === 'GET' && url.searchParams.get('utm_source') && !/^\/(api|admin-secret|parceiro)(\/|$)/.test(p)) marcarUtm(req, res, url);
+
   // Páginas
   if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, await landingHtml(req), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   if (m === 'GET' && p === '/api/cidade') return json(res, 200, { cidade: cidadeVisitante(req) });
@@ -645,6 +676,7 @@ async function handle(req, res) {
       pessoal: { nome: a.nome, cidade: a.cidade, idade: a.idade, whatsapp: a.whatsapp, email: a.email, linkedin: a.linkedin, foto },
       respostas: a, analise: result, meta
     };
+    const utmA = utmDoCookie(req); if (utmA) rec.utm = utmA;
     await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
   }
@@ -673,6 +705,7 @@ async function handle(req, res) {
       pessoal: { nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, foto },
       respostas: out.a, analise: out.result, meta: out.meta
     };
+    const utmI = utmDoCookie(req); if (utmI) rec.utm = utmI;
     const planoEnvio = cleanPlano(body);
     if (planoEnvio) rec.respostas.plano = planoEnvio;
     await writeResult(rec); totalCurriculos++;
@@ -911,7 +944,8 @@ async function handle(req, res) {
   }
 
   // Admin
-  if (p === '/admin-secret' || p.startsWith('/admin-secret/')) return handleAdmin(req, res, p, m);
+  if (p === '/admin-secret' || p.startsWith('/admin-secret/')) return handleAdmin(req, res, p, m, url);
+  if (p === '/parceiro' || p.startsWith('/parceiro/')) return handleParceiro(req, res, p, m, url);
 
   // Arquivos estáticos
   if (m === 'GET' || m === 'HEAD') {
@@ -922,7 +956,7 @@ async function handle(req, res) {
   return notFound(res);
 }
 
-async function handleAdmin(req, res, p, m) {
+async function handleAdmin(req, res, p, m, url) {
   const noindex = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
   const pass = process.env.ADMIN_PASSWORD || '';
 
@@ -957,10 +991,14 @@ async function handleAdmin(req, res, p, m) {
   }
 
   if (m === 'GET' && p === '/admin-secret') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.html')), { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/admin-secret/admin-parceiros.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-parceiros.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
 
   // API do painel: exige o cabeçalho próprio (proteção extra contra CSRF).
   if (p.startsWith('/admin-secret/api/') && req.headers['x-vc-admin'] !== '1') return json(res, 403, { erro: 'Cabeçalho ausente' });
+
+  /* Parceiros: cadastro, relatório por UTM, conversões manuais e repasses. */
+  if (p.startsWith('/admin-secret/api/parceiros') || p.startsWith('/admin-secret/api/conversoes') || p.startsWith('/admin-secret/api/repasses')) return adminParceiros(req, res, p, m, url);
 
   if (m === 'GET' && p === '/admin-secret/api/config') {
     const e = effective();
@@ -1204,6 +1242,73 @@ async function handleAdmin(req, res, p, m) {
   }
   return json(res, 404, { erro: 'Rota do painel não encontrada' });
 }
+
+/* Filtros vindos da URL: período (de/ate em AAAA-MM-DD), utm_source e utm_medium. */
+function filtrosDe(url) {
+  const d = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+  const q = url.searchParams;
+  return { de: d(q.get('de')), ate: d(q.get('ate')), source: String(q.get('source') || '').slice(0, 60), medium: String(q.get('medium') || '').slice(0, 60) };
+}
+
+async function adminParceiros(req, res, p, m, url) {
+  let mm;
+  if (m === 'GET' && p === '/admin-secret/api/parceiros') {
+    return json(res, 200, { parceiros: parc.listar(), relatorio: parc.relatorioAdmin(filtrosDe(url)), manuais: parc.manuaisAdmin(), repasses: parc.repassesAdmin(), produtos: parceirosLib.PRODUTOS, hoje: parceirosLib.dia() });
+  }
+  if (m === 'POST' && p === '/admin-secret/api/parceiros') return json(res, 200, { parceiro: await parc.criarParceiro(await readJSON(req)) });
+  if ((mm = p.match(/^\/admin-secret\/api\/parceiros\/([\w-]+)$/))) {
+    if (m === 'POST') return json(res, 200, { parceiro: await parc.editarParceiro(mm[1], await readJSON(req)) });
+    if (m === 'DELETE') { await parc.apagarParceiro(mm[1]); return json(res, 200, { ok: true }); }
+  }
+  if (m === 'POST' && p === '/admin-secret/api/conversoes') return json(res, 200, { conversao: await parc.addManual(await readJSON(req)) });
+  if (m === 'DELETE' && (mm = p.match(/^\/admin-secret\/api\/conversoes\/([\w-]+)$/))) { await parc.removerManual(mm[1]); return json(res, 200, { ok: true }); }
+  if (m === 'POST' && p === '/admin-secret/api/repasses') return json(res, 200, { repasse: await parc.addRepasse(await readJSON(req)) });
+  if (m === 'DELETE' && (mm = p.match(/^\/admin-secret\/api\/repasses\/([\w-]+)$/))) { await parc.removerRepasse(mm[1]); return json(res, 200, { ok: true }); }
+  return json(res, 404, { erro: 'Rota do painel não encontrada' });
+}
+
+/* ------------------------------------------------------------ parceiro --
+   Painel do parceiro em /parceiro: login próprio (usuário e senha criados no
+   superadmin) e só as conversões dos utm_source dele, sem dados de clientes. */
+const PARC_COOKIE = 'vc_parc';
+async function handleParceiro(req, res, p, m, url) {
+  const noindex = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' };
+  const seguro = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  if (m === 'POST' && p === '/parceiro/entrar') {
+    const ip = clientIp(req);
+    const f = loginFails.get(`p:${ip}`) || { n: 0, ate: 0 };
+    if (f.ate > Date.now()) return redirect(res, '/parceiro?erro=bloqueado');
+    const form = new URLSearchParams(await readBody(req, 4096));
+    const token = parc.entrar(form.get('usuario'), form.get('senha') || '');
+    if (token) {
+      loginFails.delete(`p:${ip}`);
+      return send(res, 303, '', { Location: '/parceiro', 'Set-Cookie': `${PARC_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/parceiro; Max-Age=${7 * 86400}${seguro}` });
+    }
+    f.n += 1; if (f.n >= 5) { f.ate = Date.now() + 10 * 60e3; f.n = 0; }
+    loginFails.set(`p:${ip}`, f);
+    await new Promise(r => setTimeout(r, 600));
+    return redirect(res, '/parceiro?erro=senha');
+  }
+  if (m === 'POST' && p === '/parceiro/sair') return send(res, 303, '', { Location: '/parceiro', 'Set-Cookie': `${PARC_COOKIE}=; Path=/parceiro; Max-Age=0` });
+
+  const parceiro = parc.daSessao(cookies(req)[PARC_COOKIE]);
+  if (!parceiro) {
+    if (m === 'GET' && p === '/parceiro') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'parceiro-login.html')), { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
+    return json(res, 401, { erro: 'Entre de novo.' });
+  }
+  if (m === 'GET' && p === '/parceiro') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'parceiro.html')), { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/parceiro/parceiro.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'parceiro.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/parceiro/api/relatorio') {
+    const rel = parc.relatorioParceiro(parceiro, filtrosDe(url));
+    // Endereço dos links: o do painel; se for o local padrão, o domínio por onde o parceiro entrou.
+    const site = config.siteUrl && !/\/\/(localhost|127\.0\.0\.1)/.test(config.siteUrl) ? config.siteUrl : `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}`;
+    return json(res, 200, { ...rel, site: site.replace(/\/$/, '') });
+  }
+  return notFound(res);
+}
+
+// Guarda a contagem de visitas antes de o contêiner parar.
+for (const sinal of ['SIGTERM', 'SIGINT']) process.on(sinal, () => { parc.salvarVisitasAgora(); process.exit(0); });
 
 http.createServer((req, res) => {
   handle(req, res).catch(err => {

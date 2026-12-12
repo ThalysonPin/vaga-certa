@@ -19,7 +19,7 @@ flowchart TB
     AS[lib/asaas.js]
     GEO[lib/geo.js]
   end
-  DATA[(DATA_DIR<br/>results/*.json<br/>config.json)]
+  DATA[(DATA_DIR<br/>results/*.json<br/>config.json<br/>parceiros.json)]
   OR[OpenRouter]
   ANT[Anthropic<br/>API do Claude]
   ASAAS[Asaas Pix]
@@ -80,6 +80,13 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 - Reserva sem webhook: consulta ao gateway no máximo a cada 4 s enquanto a página do resultado está aberta.
 - Estorno ou disputa (REFUNDED, UNDER_DISPUTE na AbacatePay; REFUNDED e chargeback no Asaas) bloqueia os downloads de novo.
 - Modo "Teste" no painel libera sem cobrar, para validar o funil.
+
+### Parceiros e UTM
+- `?utm_source=` em qualquer página grava o cookie `vc_utm` (30 dias, último link vale) e conta uma visita por pessoa, dia e link em `utm-visitas.json`. Robôs de prévia de link não contam nem ganham cookie.
+- O pedido criado no quiz ou no envio de currículo guarda `utm`. Ao salvar um pedido, o índice de conversões em memória é atualizado; na partida, ele é montado lendo `results/`.
+- Conversão: compra principal ou oferta extra paga pela AbacatePay ou pelo Asaas em produção (sandbox só conta com `PARCEIROS_CONTAR_SANDBOX=1`, usado nos testes), mais os lançamentos manuais do superadmin. Estorno fica na lista como "estornado", sem comissão.
+- `parceiros.json` guarda parceiros (senha com scrypt), lançamentos manuais, repasses e o segredo que assina a sessão do parceiro. Trocar a senha ou bloquear o parceiro derruba as sessões abertas.
+- O relatório do parceiro é filtrado no servidor pelos `utm_source` dele e não leva código do pedido, dados do cliente nem observações internas.
 
 ### Privacidade
 - Contato mascarado na prévia, foto e PDFs só depois do pagamento.

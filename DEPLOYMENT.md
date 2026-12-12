@@ -20,7 +20,7 @@ Um proxy reverso (Traefik) termina o HTTPS e encaminha para um nginx na frente d
 ## Variáveis de ambiente
 
 - `ADMIN_PASSWORD`: senha do `/admin-secret`. Sem ela o painel fica fechado.
-- `SITE_URL`: URL pública do site (webhook do Asaas e cabeçalho da OpenRouter).
+- `SITE_URL`: URL pública do site (webhook do Asaas, cabeçalho da OpenRouter e links do painel do parceiro).
 - Opcionais, também configuráveis no painel: `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `ABACATEPAY_API_KEY`, `ABACATEPAY_WEBHOOK_SECRET`, `ASAAS_ENV`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN`.
 
 ## Pagamento
