@@ -124,3 +124,16 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 
 - Organizado em abas: Resultados (resumo e lista paginada, 50 por página, com filtro "Só pagos" e a origem UTM de cada pedido), Pagamento e oferta (modo, preço, oferta por tempo, e-books, AbacatePay, Asaas), Parceiros, Recuperação, IA e Site.
 - A aba aberta fica no endereço (`#pagamento`, `#parceiros`...) e é lembrada no navegador (`localStorage vc_admin_aba`). A barra de abas fica presa no topo ao rolar e aceita as setas do teclado. A aba Recuperação mostra uma bolinha verde quando a recuperação está ligada.
+
+## Aviso de saída (`public/js/saida.js`)
+
+- Na página inicial, no quiz e no resultado de quem não pagou. Abre uma vez por sessão quando a pessoa toca em "voltar" no celular (o site guarda um passo no histórico só depois do primeiro toque, e voltar de uma âncora da própria página não conta) ou leva o mouse para fora da janela pelo topo, no computador, depois de 6 s.
+- Mostra o prazo real da oferta (`config.ofertaFim`, via `GET /api/oferta` ou `R.preco`): "Hoje é o último dia do desconto" só quando a data de fim é hoje; sem data, "acaba em breve"; com data futura, "vale só até DD/MM". Também o preço cheio riscado, o preço com desconto, os entregáveis (foto por IA só se estiver no ar), os 3 bônus e a garantia.
+- Não aparece com o pagamento desligado nem para quem já pagou (`localStorage vc_comprou`). Eventos do Clarity: `saida_vista`, `saida_vista_voltar`/`_mouse`, `saida_cta`, `saida_sair`.
+
+## Métricas (`lib/metricas.js`, aba Métricas do painel)
+
+- Contagem própria e anônima, por dia, em `DATA/metricas.json`. O navegador manda só o nome da etapa para `POST /api/m` (texto puro, `sendBeacon`), uma vez por sessão (`sessionStorage vc_m_*`), sem cookie e sem identificador; vale com ou sem aceite de cookies. Robôs não contam; cada IP soma no máximo 30 vezes a mesma etapa por dia.
+- Etapas do navegador: `lp`, `quiz_visto`, `envio_visto`, `quiz_inicio`, `envio_inicio`, `resultado_visto`, `oferta_vista`, `clicou_pagar`, `upsell_visto`, `saida_vista`, `saida_cta`, `saida_sair`, `cookies_aviso`, `cookies_sim`, `cookies_nao`.
+- Etapas do servidor, contadas uma vez por pedido quando ele é gravado (`r.met`): `resultado`, `pix`, `venda` + `receita`, `up_pix`, `up_venda` + `up_receita`. Vendas contam só pagamentos reais (como nos parceiros). Na primeira partida, os pedidos que já existem entram pelas datas deles.
+- `GET /admin-secret/api/metricas?de=&ate=` devolve os totais do período e a lista por dia.

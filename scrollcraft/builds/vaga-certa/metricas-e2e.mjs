@@ -1,0 +1,130 @@
+// Aba Métricas: contagem anônima das etapas, pedidos e vendas reais, upsell, aviso de saída, cookies e painel.
+// Uso: BASE=http://localhost:3002 DATA_DIR=... node metricas-e2e.mjs fixtures/sample.json
+// Requer: mock-asaas (4600) e servidor com ASAAS_BASE_URL=http://localhost:4600. Use uma pasta de dados limpa.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { chromium, devices } from 'playwright-core';
+import { passarPlano } from './fixtures/plano.mjs';
+const require = createRequire(import.meta.url);
+const BASE = process.env.BASE || 'http://localhost:3002', MOCKAS = 'http://localhost:4600', DATA = process.env.DATA_DIR;
+const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
+const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+let falhas = 0; const ok = (c, m) => { if (!c) falhas++; console.log((c ? 'OK   ' : 'FALHA') + ' ' + m); };
+const OUT = 'lab/metricas'; fs.mkdirSync(OUT, { recursive: true });
+const espera = ms => new Promise(r => setTimeout(r, ms));
+
+// 1. Regras do contador (lib/metricas.js) numa pasta temporária
+{
+  const lib = require('../../../lib/metricas.js');
+  const dia = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(d ? new Date(d) : new Date());
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-met-')); fs.mkdirSync(path.join(tmp, 'results'));
+  const antigo = { id: 'old1', criadoEm: '2026-11-02T13:00:00Z', cobranca: { criadaEm: '2026-11-02T13:05:00Z', ambiente: 'producao' }, pago: true, pagoEm: '2026-11-03T10:00:00Z', pagamento: { modo: 'asaas', valor: 12.9 } };
+  fs.writeFileSync(path.join(tmp, 'results', 'old1.json'), JSON.stringify(antigo));
+  const m = lib.criar({ DATA: tmp, RESULTS: path.join(tmp, 'results'), dia });
+  await m.backfill();
+  let r = m.relatorio({});
+  ok(r.totais.resultado === 1 && r.totais.pix === 1 && r.totais.venda === 1 && r.totais.receita === 12.9 && r.dias.some(x => x.dia === '2026-11-03' && x.venda === 1), 'backfill: pedido antigo entra pelas datas dele');
+  ok(JSON.parse(fs.readFileSync(path.join(tmp, 'results', 'old1.json'))).met.v === 1, 'backfill marca o pedido para não contar de novo');
+  const teste = { id: 't1', criadoEm: new Date().toISOString(), pago: true, pagoEm: new Date().toISOString(), pagamento: { modo: 'teste', valor: 12.9 } };
+  m.pedido(teste);
+  const sand = { id: 's1', criadoEm: new Date().toISOString(), cobranca: { ambiente: 'sandbox', criadaEm: new Date().toISOString() }, pago: true, pagoEm: new Date().toISOString(), pagamento: { modo: 'asaas', valor: 12.9 } };
+  m.pedido(sand);
+  const up = { id: 'u1', criadoEm: new Date().toISOString(), cobranca: { ambiente: 'producao' }, pago: true, pagoEm: new Date().toISOString(), pagamento: { modo: 'abacatepay', valor: 12.9 },
+    upsell: { cobranca: { ambiente: 'producao', criadaEm: new Date().toISOString() }, pago: true, pagoEm: new Date().toISOString(), pagamento: { modo: 'abacatepay', valor: 19.9 } } };
+  m.pedido(up); m.pedido(up); m.pedido({ ...up, met: up.met });
+  r = m.relatorio({ de: dia(), ate: dia() });
+  ok(r.totais.resultado === 3 && r.totais.venda === 1 && r.totais.receita === 12.9, 'modo teste e sandbox não contam como venda; o mesmo pedido não conta duas vezes');
+  ok(r.totais.up_pix === 1 && r.totais.up_venda === 1 && r.totais.up_receita === 19.9, 'upsell: Pix, venda e receita dos e-books');
+  const req = ua => ({ headers: { 'user-agent': ua, 'x-forwarded-for': '10.0.0.9' }, socket: {} });
+  ok(!m.evento('lp', req('Googlebot/2.1')) && !m.evento('qualquer', req('Mozilla/5.0')) && m.evento('lp', req('Mozilla/5.0')), 'robôs e etapas desconhecidas não contam');
+  let n = 0; for (let i = 0; i < 40; i++) if (m.evento('quiz_visto', req('Mozilla/5.0'))) n++;
+  ok(n === 30, 'limite de 30 por IP, por etapa e por dia');
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// 2. No site de verdade
+const login = await fetch(`${BASE}/admin-secret/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'senha=' + encodeURIComponent(env.ADMIN_PASSWORD) });
+const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+const adm = (p, body) => fetch(`${BASE}/admin-secret/api/${p}`, { method: body ? 'POST' : 'GET', headers: { Cookie: cookie, 'X-VC-Admin': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(r => r.json());
+await adm('config', { paymentMode: 'asaas', asaasEnv: 'producao', asaasKey: '$aact_prod_000TESTE', preco: { por: 12.9, de: 64.5 }, ofertaFim: '' });
+const tok = (await adm('config')).asaasWebhookToken || (await adm('config', { gerarWebhookToken: true }), (await adm('config')).asaasWebhookToken);
+const totais = async () => (await adm('metricas?de=&ate=')).totais;
+const antes = await totais();
+
+const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const errs = [];
+async function contexto() {
+  const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+  await ctx.route(/clarity\.ms/, r => r.abort()); // nada de mandar teste para o Clarity de verdade
+  return ctx;
+}
+// Pessoa A: home duas vezes (conta 1), recusa cookies, abre o quiz e começa
+let ctx = await contexto(); let pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
+await pg.goto(`${BASE}/`); await pg.waitForSelector('#vcCk'); await pg.reload(); await pg.waitForSelector('#vcCk');
+await pg.click('[data-ck=nao]');
+await pg.goto(`${BASE}/quiz`); await pg.waitForLoadState('networkidle');
+await passarPlano(pg, { vagas: ['Auxiliar administrativo', 'Recepcionista', 'Atendente'] });
+await pg.fill('[name=nome]', 'Lucas Pereira Gomes'); await pg.click('#next'); await pg.waitForTimeout(400);
+await ctx.close();
+// Pessoa B: home, aceita cookies (Clarity bloqueado), vai ao envio de currículo
+ctx = await contexto(); pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
+await pg.goto(`${BASE}/`); await pg.waitForSelector('#vcCk'); await pg.click('[data-ck=sim]');
+await pg.goto(`${BASE}/enviar`); await pg.waitForLoadState('networkidle');
+// Pessoa B gera resultado, vê a oferta, clica em pagar, gera o Pix, paga
+const ip = () => ({ 'X-Forwarded-For': `10.12.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+const novo = async () => (await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ip() }, body: JSON.stringify(sample) })).json()).id;
+const id1 = await novo(), id2 = await novo(), id3 = await novo();
+await pg.goto(`${BASE}/resultado/${id1}`); await pg.waitForSelector('#pay');
+await pg.locator('#liberar').scrollIntoViewIfNeeded(); await pg.waitForTimeout(500);
+await pg.click('#pay'); await pg.waitForSelector('#cpf'); await pg.fill('#cpf', '52998224725'); await pg.click('#genPix'); await pg.waitForSelector('.pix', { timeout: 15000 });
+const rec = JSON.parse(fs.readFileSync(`${DATA}/results/${id1}.json`, 'utf8'));
+await fetch(`${MOCKAS}/__pay/${rec.cobranca.id}`);
+await fetch(`${BASE}/api/pagamento/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': tok }, body: JSON.stringify({ event: 'PAYMENT_RECEIVED', payment: { id: rec.cobranca.id, externalReference: id1 } }) });
+await pg.waitForSelector('.unlocked', { timeout: 20000 });
+// Pessoa C: resultado sem pagar, toca e volta → aviso de saída → clica no botão
+await pg.goto(`${BASE}/resultado/${id2}`); // mesma sessão: já pagou, sem aviso
+await ctx.close();
+ctx = await contexto(); pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
+await pg.goto(`${BASE}/privacidade`); await pg.click('[data-ck=nao]').catch(() => {});
+await pg.goto(`${BASE}/resultado/${id3}`); await pg.waitForSelector('#pay');
+await pg.tap('h1'); await pg.evaluate(() => history.back()); await pg.waitForSelector('.vcs:not([hidden])');
+await pg.click('.vcs__cta'); await pg.waitForTimeout(400);
+await ctx.close();
+// Robô não conta
+await fetch(`${BASE}/api/m`, { method: 'POST', headers: { 'Content-Type': 'text/plain', 'User-Agent': 'facebookexternalhit/1.1' }, body: 'lp' });
+await espera(500);
+
+const d = await totais();
+const dif = k => Math.round(((d[k] || 0) - (antes[k] || 0)) * 100) / 100;
+ok(dif('lp') === 2, 'página inicial: 2 pessoas (recarregar não soma, robô não conta) → ' + dif('lp'));
+ok(dif('quiz_visto') === 1 && dif('envio_visto') === 1 && dif('quiz_inicio') === 1, 'quiz aberto, envio aberto e quiz começado');
+ok(dif('cookies_aviso') === 3 && dif('cookies_sim') === 1 && dif('cookies_nao') === 2, 'cookies: 3 avisos, 1 aceite, 2 recusas');
+ok(dif('resultado') === 3 && dif('resultado_visto') === 2 && dif('oferta_vista') >= 1 && dif('clicou_pagar') === 1, 'resultados gerados, vistos, oferta vista e clique em pagar');
+ok(dif('pix') === 1 && dif('venda') === 1 && dif('receita') === 12.9, 'Pix gerado, venda e receita (R$ 12,90) → ' + [dif('pix'), dif('venda'), dif('receita')].join(' / '));
+ok(dif('saida_vista') === 1 && dif('saida_cta') === 1 && !dif('saida_sair'), 'aviso de saída: visto e clicado');
+const met = JSON.parse(fs.readFileSync(path.join(DATA, 'metricas.json'), 'utf8'));
+ok(!/Lucas|Gomes|5299|@/.test(JSON.stringify(met)), 'o arquivo de métricas só tem números (nada pessoal)');
+
+// 3. Painel
+const pd = await browser.newPage({ viewport: { width: 1280, height: 900 } }); pd.on('pageerror', e => errs.push(String(e)));
+await pd.goto(`${BASE}/admin-secret`); await pd.fill('#senha', env.ADMIN_PASSWORD); await pd.click('button[type=submit]');
+await pd.click('[data-aba-btn=metricas]'); await pd.waitForSelector('#mtCone g');
+const funil = (await pd.textContent('#mtFunil')).replace(/\s+/g, ' ');
+ok(/Compraram/.test(funil) && (await pd.locator('.mt-step').count()) === 8, 'aba Métricas: detalhe com 8 passos');
+ok((await pd.locator('#mtCone g').count()) === 5 && (await pd.locator('#mtLeg li').count()) === 6 && /Visitas na página inicial/.test(await pd.textContent('#mtLeg')) && /Conversão do funil/.test(await pd.textContent('#mtLeg')), 'desenho do funil: 5 faixas e a legenda com a conversão');
+const kpis = (await pd.textContent('#mtKpis')).replace(/\s+/g, ' ');
+ok(/Conversão geral/.test(kpis) && /R\$\s?12,90/.test(kpis), 'aba Métricas: conversão e receita');
+ok(/Taxa de upsell/.test(await pd.textContent('#mtUp')) && /Taxa de clique/.test(await pd.textContent('#mtSaida')) && /Taxa de aceite/.test(await pd.textContent('#mtCk')), 'upsell, aviso de saída e cookies com as taxas');
+await pd.click('[data-mt=hoje]'); await pd.waitForTimeout(500);
+ok((await pd.locator('#mtDias tr').count()) === 1, '"Hoje": uma linha na tabela por dia');
+await pd.click('[data-mt=tudo]'); await pd.waitForTimeout(400);
+await pd.locator('#h-met').locator('xpath=ancestor::section').screenshot({ path: `${OUT}/funil-1280.png` });
+await pd.locator('#aba-metricas').screenshot({ path: `${OUT}/painel-1280.png` });
+await pd.setViewportSize({ width: 390, height: 844 }); await pd.waitForTimeout(300);
+await pd.locator('#h-met').locator('xpath=ancestor::section').screenshot({ path: `${OUT}/funil-390.png` });
+ok(!errs.length, 'sem erros de JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
+await browser.close();
+await adm('config', { paymentMode: 'desligado', asaasEnv: 'sandbox' });
+process.exit(falhas ? 1 : 0);

@@ -11,6 +11,8 @@
   /* Eventos no Clarity: cada tela vista vira "quiz_05_setores" / "enviar_05_setores", para ver
      em que pergunta as pessoas desistem (Clarity > Smart events / filtro de eventos). */
   var FLUXO = ENVIAR ? 'enviar' : 'quiz', vistos = {};
+  // Métricas anônimas do funil (consent.js): só o nome da etapa, uma vez por sessão.
+  function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   if (ENVIAR) document.title = 'Enviar currículo · Vaga Certa';
   /* Navegador interno do Instagram/Facebook: ele oferece "Salvar as informações"
@@ -540,6 +542,7 @@
     var st = STEPS[at];
     clearTimeout(autoTimer);
     evento(FLUXO + '_' + (at < 9 ? '0' : '') + (at + 1) + '_' + st.id);
+    if (at === 1) metrica(FLUXO === 'quiz' ? 'quiz_inicio' : 'envio_inicio');
     stepEl.innerHTML = st.render();
     stepEl.classList.remove('is-in'); void stepEl.offsetWidth; stepEl.classList.add('is-in');
     err.hidden = true;

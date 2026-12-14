@@ -10,7 +10,10 @@
   var id = location.pathname.split('/').pop();
   /* Eventos do funil no Clarity (aparecem em "Smart events" e servem de filtro). Cada um conta 1 vez por página. */
   var vistos = {};
-  function evento(n) { if (vistos[n]) return; vistos[n] = 1; try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
+  // Métricas anônimas do funil (consent.js): só o nome da etapa, uma vez por sessão.
+  function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
+  var FUNIL = { resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
+  function evento(n) { if (vistos[n]) return; vistos[n] = 1; if (FUNIL[n]) metrica(n); try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   var app = document.getElementById('app');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var esc = VC_CV.esc;
@@ -103,6 +106,7 @@
     if (!paid && R.pix) startPolling(); else stopPolling();
     if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
     evento(paid ? 'resultado_pago_visto' : 'resultado_visto');
+    if (paid && document.getElementById('upsell')) evento('upsell_visto');
     if (!paid) observarOferta();
   }
   // "oferta_vista": a pessoa rolou até a oferta (ou chegou nela pelo botão do topo).
@@ -507,7 +511,7 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j.pago) {
-            stopPolling(); evento('pagou'); try { if (window.clarity) window.clarity('set', 'pagou', 'sim'); } catch (_) { /* sem Clarity */ }
+            stopPolling(); evento('pagou'); if (window.VCSaida) VCSaida.comprou(); try { if (window.clarity) window.clarity('set', 'pagou', 'sim'); } catch (_) { /* sem Clarity */ }
             return load().then(function () { var l = document.getElementById('liberar'); if (l) l.scrollIntoView({ block: 'start' }); });
           }
           pollTimer = setTimeout(tick, Date.now() - pollStart > 15 * 60e3 ? 15000 : 4000);
@@ -550,7 +554,11 @@
   function load() {
     return fetch('/api/resultado/' + encodeURIComponent(id))
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Resultado não encontrado.'); return j; }); })
-      .then(function (j) { R = j; render(); });
+      .then(function (j) {
+        R = j; render();
+        // Aviso de saída só para quem ainda não pagou; quem já pagou nunca mais vê.
+        if (window.VCSaida) { if (R.pago) VCSaida.comprou(); else VCSaida.iniciar({ pagina: 'resultado', oferta: R.preco, pagamento: R.pagamento, fotoIA: !!R.fotoPro }); }
+      });
   }
   load().catch(function (e) {
     app.setAttribute('aria-busy', 'false');

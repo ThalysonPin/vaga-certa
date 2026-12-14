@@ -5,6 +5,18 @@
 (function () {
   'use strict';
   var KEY = 'vc_cookies', ID = 'zjwkheyanz';
+
+  /* Métricas do funil, sem cookie e sem identificador: manda só o nome da etapa ("lp",
+     "quiz_visto"...) uma vez por sessão; o servidor soma +1 no dia. Vale com ou sem aceite. */
+  function metrica(n) {
+    try { if (sessionStorage.getItem('vc_m_' + n)) return; sessionStorage.setItem('vc_m_' + n, '1'); } catch (_) { /* sem armazenamento: manda assim mesmo */ }
+    try { if (navigator.sendBeacon && navigator.sendBeacon('/api/m', new Blob([n], { type: 'text/plain' }))) return; } catch (_) { /* segue */ }
+    try { fetch('/api/m', { method: 'POST', body: n, keepalive: true, headers: { 'Content-Type': 'text/plain' } }); } catch (_) { /* sem rede */ }
+  }
+  window.vcMetrica = metrica;
+  (window.vcMq || []).forEach(metrica); window.vcMq = [];
+  var pg = location.pathname.replace(/\/+$/, '') || '/';
+  if (pg === '/') metrica('lp'); else if (pg === '/quiz') metrica('quiz_visto'); else if (pg === '/enviar') metrica('envio_visto');
   function ler() { try { return localStorage.getItem(KEY); } catch (_) { return null; } }
   function gravar(v) { try { localStorage.setItem(KEY, v); } catch (_) { /* navegador sem armazenamento */ } }
 
@@ -37,6 +49,7 @@
       var v = ev.target.getAttribute && ev.target.getAttribute('data-ck');
       if (!v) return;
       var antes = ler();
+      if (!antes) metrica(v === 'sim' ? 'cookies_sim' : 'cookies_nao');
       gravar(v); d.remove();
       if (v === 'sim') carregarClarity();
       else if (antes === 'sim') {
@@ -51,7 +64,7 @@
   function iniciar() {
     var v = ler();
     if (v === 'sim') carregarClarity();
-    else if (v !== 'nao') aviso();
+    else if (v !== 'nao') { aviso(); metrica('cookies_aviso'); }
     document.addEventListener('click', function (ev) {
       var t = ev.target.closest && ev.target.closest('[data-cookies]');
       if (t) { ev.preventDefault(); aviso(); }

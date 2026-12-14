@@ -24,6 +24,7 @@ const lp = require('./lib/lp');
 const geo = require('./lib/geo');
 const parceirosLib = require('./lib/parceiros');
 const recuperacaoLib = require('./lib/recuperacao');
+const metricasLib = require('./lib/metricas');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -38,6 +39,8 @@ const FOTOS_PRO = path.join(DATA, 'fotos-pro'); // fotos profissionais geradas p
 fs.mkdirSync(FOTOS_PRO, { recursive: true });
 // Parceiros, conversões por UTM e repasses (lib/parceiros.js).
 const parc = parceirosLib.criar(DATA, { contarSandbox: process.env.PARCEIROS_CONTAR_SANDBOX === '1' });
+// Métricas do funil (lib/metricas.js): contagem anônima por dia, sem cookie.
+let met = null;
 parc.indexarPasta(RESULTS);
 
 function loadEnv(file) {
@@ -192,8 +195,10 @@ async function limparAntigos() {
   return n;
 }
 setTimeout(() => { limparAntigos(); setInterval(limparAntigos, 6 * 3600e3).unref(); }, 5000).unref();
+met = metricasLib.criar({ DATA, RESULTS, dia: parceirosLib.dia, contarSandbox: process.env.PARCEIROS_CONTAR_SANDBOX === '1' });
+setTimeout(() => met.backfill(), 1500).unref();
 
-async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); if (recup) recup.acompanhar(r); }
+async function writeResult(r) { met.pedido(r); await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); if (recup) recup.acompanhar(r); }
 // Recuperação pelo WhatsApp (lib/recuperacao.js). Os links usam o endereço público do site.
 const siteBase = () => String(config.siteUrl || '').replace(/\/+$/, '');
 let recup = null;
@@ -654,6 +659,14 @@ async function handle(req, res) {
   // Páginas
   if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, await landingHtml(req), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   if (m === 'GET' && p === '/api/cidade') return json(res, 200, { cidade: cidadeVisitante(req) });
+  // Métricas: o navegador manda só o nome da etapa (texto puro). Responde 204 sempre.
+  if (m === 'POST' && p === '/api/m') {
+    const nome = String(await readBody(req, 64).catch(() => '')).trim();
+    met.evento(nome, req);
+    res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
+  }
+  // Aviso de saída (página inicial e quiz): preço, desconto e prazo reais da oferta.
+  if (m === 'GET' && p === '/api/oferta') return json(res, 200, { ...oferta(), pagamento: config.paymentMode, fotoIA: fotoIANoAr() });
   if (m === 'GET' && p === '/enviar') {
     if (!importarNoAr()) return redirect(res, '/quiz');
     return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
@@ -1086,6 +1099,7 @@ async function handleAdmin(req, res, p, m, url) {
 
   if (m === 'GET' && p === '/admin-secret') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.html')), { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin-parceiros.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-parceiros.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/admin-secret/admin-metricas.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-metricas.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin-recuperacao.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-recuperacao.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
 
@@ -1308,6 +1322,10 @@ async function handleAdmin(req, res, p, m, url) {
     const e = effective();
     if (!ai.chaveIA(e)) return json(res, 400, { erro: `Nenhuma chave da ${ai.NOME_PROVEDOR[ai.provedor(e)]} configurada.` });
     try { return json(res, 200, await ai.testConnection(e)); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+  }
+  if (m === 'GET' && p === '/admin-secret/api/metricas') {
+    const D = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
+    return json(res, 200, { ...met.relatorio({ de: D(url.searchParams.get('de')), ate: D(url.searchParams.get('ate')) }), hoje: parceirosLib.dia() });
   }
   if (m === 'GET' && p === '/admin-secret/api/resultados') {
     const busca = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80), buscaDig = busca.replace(/\D/g, '');
