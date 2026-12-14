@@ -43,6 +43,36 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   ok(n === 30, 'limite de 30 por IP, por etapa e por dia');
   fs.rmSync(tmp, { recursive: true, force: true });
 }
+// 1b. O caso do painel: 96 pedidos antigos e visitas que só começaram a contar depois
+{
+  const lib = require('../../../lib/metricas.js');
+  const dia = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(d ? new Date(d) : new Date());
+  const req = { headers: { 'user-agent': 'Mozilla/5.0', 'x-forwarded-for': '10.0.0.7' }, socket: {} };
+  const mk = (id, quando, pago) => ({ id, criadoEm: quando, cobranca: { ambiente: 'producao', criadaEm: quando }, ...(pago ? { pago: true, pagoEm: quando, pagamento: { modo: 'asaas', valor: 12.9 } } : {}) });
+  // Instalação nova: pedidos antigos, depois a primeira visita, depois um pedido novo
+  let tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-met-')); fs.mkdirSync(path.join(tmp, 'results'));
+  const umaHora = new Date(Date.now() - 3600e3).toISOString();
+  for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(tmp, 'results', `v${i}.json`), JSON.stringify(mk('v' + i, umaHora, i < 2)));
+  let m = lib.criar({ DATA: tmp, RESULTS: path.join(tmp, 'results'), dia });
+  await m.backfill();
+  m.evento('lp', req); m.evento('quiz_visto', req);
+  await espera(5);
+  m.pedido(mk('n1', new Date().toISOString(), true));
+  let r = m.relatorio({});
+  ok(r.totais.resultado === 6 && r.totais.venda === 3, 'totais do período: pedidos antigos + o novo (6 resultados, 3 vendas)');
+  ok(r.funil.lp === 1 && r.funil.resultado === 1 && r.funil.pix === 1 && r.funil.venda === 1, 'funil: só o que veio depois da primeira visita (1 visita → 1 resultado → 1 venda), nada de 300%');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  // Instalação que já tinha visitas antes desta correção (como o site no ar): o funil recomeça agora
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-met-')); fs.mkdirSync(path.join(tmp, 'results'));
+  fs.writeFileSync(path.join(tmp, 'metricas.json'), JSON.stringify({ backfill: true, dias: { [dia()]: { lp: 1, quiz_visto: 1, resultado: 96, pix: 18, venda: 3, receita: 38.7 } } }));
+  m = lib.criar({ DATA: tmp, RESULTS: path.join(tmp, 'results'), dia });
+  r = m.relatorio({});
+  ok(r.inicio && r.funil.lp === 0 && r.funil.resultado === 0 && r.totais.resultado === 96 && r.totais.lp === 1, 'site já no ar: o funil recomeça do zero, os totais ficam');
+  m.evento('lp', req); m.evento('lp', { ...req, headers: { ...req.headers, 'x-forwarded-for': '10.0.0.8' } }); m.pedido(mk('n2', new Date(Date.now() + 1000).toISOString(), false));
+  r = m.relatorio({ de: dia(), ate: dia() });
+  ok(r.funil.lp === 2 && r.funil.resultado === 1 && r.funil.venda === 0 && r.totais.lp === 3, 'depois da correção: funil 2 visitas → 1 resultado');
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
 
 // 2. No site de verdade
 const login = await fetch(`${BASE}/admin-secret/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'senha=' + encodeURIComponent(env.ADMIN_PASSWORD) });
@@ -115,7 +145,7 @@ const funil = (await pd.textContent('#mtFunil')).replace(/\s+/g, ' ');
 ok(/Compraram/.test(funil) && (await pd.locator('.mt-step').count()) === 8, 'aba Métricas: detalhe com 8 passos');
 ok((await pd.locator('#mtCone g').count()) === 5 && (await pd.locator('#mtLeg li').count()) === 6 && /Visitas na página inicial/.test(await pd.textContent('#mtLeg')) && /Conversão do funil/.test(await pd.textContent('#mtLeg')), 'desenho do funil: 5 faixas e a legenda com a conversão');
 const kpis = (await pd.textContent('#mtKpis')).replace(/\s+/g, ' ');
-ok(/Conversão geral/.test(kpis) && /R\$\s?12,90/.test(kpis), 'aba Métricas: conversão e receita');
+ok(/Conversão do funil/.test(kpis) && /R\$\s?12,90/.test(kpis), 'aba Métricas: conversão e receita');
 ok(/Taxa de upsell/.test(await pd.textContent('#mtUp')) && /Taxa de clique/.test(await pd.textContent('#mtSaida')) && /Taxa de aceite/.test(await pd.textContent('#mtCk')), 'upsell, aviso de saída e cookies com as taxas');
 await pd.click('[data-mt=hoje]'); await pd.waitForTimeout(500);
 ok((await pd.locator('#mtDias tr').count()) === 1, '"Hoje": uma linha na tabela por dia');

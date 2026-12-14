@@ -80,7 +80,7 @@ Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e serv
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
 | `oferta-e2e.mjs` | Preço, desconto, oferta por tempo limitado (com ou sem data de fim), mudanças pelo painel | 29 |
-| `metricas-e2e.mjs` | Aba Métricas: contagem anônima das etapas (uma vez por sessão, sem robôs), pedidos e vendas reais, upsell, aviso de saída, cookies e a tela do painel | 19 |
+| `metricas-e2e.mjs` | Aba Métricas: contagem anônima das etapas (uma vez por sessão, sem robôs), pedidos e vendas reais, upsell, aviso de saída, cookies e a tela do painel | 23 |
 | `saida-e2e.mjs` | Aviso de saída (voltar no celular, mouse saindo no computador): prazo real da oferta, preço, entregáveis e bônus, uma vez por sessão, nunca para quem pagou nem com pagamento desligado | 29 |
 | `resultados-e2e.mjs` | "Últimos resultados" no painel: 50 por página, filtro "Só pagos", coluna de origem (UTM) | 11 |
 | `privacidade-e2e.mjs` | Política de privacidade, aviso de cookies (Clarity só com aceite), apagar dados, parar avisos, prazo de guarda | 37 |

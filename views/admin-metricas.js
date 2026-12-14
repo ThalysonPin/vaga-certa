@@ -69,11 +69,15 @@
 
   function render(d) {
     var t = d.totais || {};
-    var visitas = t.lp || 0, abriu = (t.quiz_visto || 0) + (t.envio_visto || 0), comecou = (t.quiz_inicio || 0) + (t.envio_inicio || 0);
+    // Funil e conversão: só o que aconteceu depois que a contagem de visitas começou (d.funil).
+    // Vendas, receita e ticket: o período todo (t), com os pedidos antigos.
+    var f = d.funil || t;
+    var visitas = f.lp || 0, abriu = (f.quiz_visto || 0) + (f.envio_visto || 0), comecou = (f.quiz_inicio || 0) + (f.envio_inicio || 0);
+    var fv = f.venda || 0;
     var vendas = t.venda || 0, receita = t.receita || 0;
     var base = visitas || abriu;
     $('mtKpis').innerHTML =
-      '<div class="mt-kpi mt-kpi--main"><b>' + pct(vendas, base) + '</b><span>Conversão geral (' + (visitas ? 'vendas ÷ visitas' : 'vendas ÷ quiz') + ')</span></div>' +
+      '<div class="mt-kpi mt-kpi--main"><b>' + pct(fv, base) + '</b><span>Conversão do funil (' + (visitas ? 'compras ÷ visitas' : 'compras ÷ quiz') + ')</span></div>' +
       '<div class="mt-kpi"><b>' + n(vendas) + '</b><span>Vendas</span></div>' +
       '<div class="mt-kpi"><b>' + money(receita + (t.up_receita || 0)) + '</b><span>Receita (currículo + e-books)</span></div>' +
       '<div class="mt-kpi"><b>' + (vendas ? money(receita / vendas) : '–') + '</b><span>Ticket médio do currículo</span></div>' +
@@ -81,20 +85,20 @@
 
     var passos = [
       ['Viram a página inicial', visitas, ''],
-      ['Abriram o quiz ou o envio', abriu, 'quiz ' + n(t.quiz_visto) + ' · envio de currículo ' + n(t.envio_visto)],
-      ['Começaram a responder', comecou, 'quiz ' + n(t.quiz_inicio) + ' · envio ' + n(t.envio_inicio)],
-      ['Geraram o resultado', t.resultado || 0, ''],
-      ['Viram a oferta', t.oferta_vista || 0, 'rolaram até o preço no resultado'],
-      ['Clicaram em pagar', t.clicou_pagar || 0, ''],
-      ['Geraram o Pix', t.pix || 0, ''],
-      ['Compraram', vendas, '', 'venda']
+      ['Abriram o quiz ou o envio', abriu, 'quiz ' + n(f.quiz_visto) + ' · envio de currículo ' + n(f.envio_visto)],
+      ['Começaram a responder', comecou, 'quiz ' + n(f.quiz_inicio) + ' · envio ' + n(f.envio_inicio)],
+      ['Geraram o resultado', f.resultado || 0, ''],
+      ['Viram a oferta', f.oferta_vista || 0, 'rolaram até o preço no resultado'],
+      ['Clicaram em pagar', f.clicou_pagar || 0, ''],
+      ['Geraram o Pix', f.pix || 0, ''],
+      ['Compraram', fv, '', 'venda']
     ];
     cone([
       { nome: visitas ? 'Visitas na página inicial' : 'Abriram o quiz ou o envio', n: visitas || abriu, verbo: visitas ? 'visitou' : 'abriu o quiz', sub: 'Topo do funil' },
       { nome: 'Abriram o quiz ou o envio', n: abriu, verbo: 'abriu o quiz ou o envio' },
-      { nome: 'Geraram o resultado', n: t.resultado || 0, verbo: 'gerou o resultado' },
-      { nome: 'Geraram o Pix', n: t.pix || 0, verbo: 'gerou o Pix' },
-      { nome: 'Compraram', n: vendas, verbo: 'comprou' }
+      { nome: 'Geraram o resultado', n: f.resultado || 0, verbo: 'gerou o resultado' },
+      { nome: 'Geraram o Pix', n: f.pix || 0, verbo: 'gerou o Pix' },
+      { nome: 'Compraram', n: fv, verbo: 'comprou' }
     ].map(function (e, i, arr) { if (i === 1 && !visitas) e.nome = 'Começaram a responder', e.n = comecou, arr[1].verbo = 'começou'; return e; }));
     var topo = Math.max.apply(null, passos.map(function (p) { return p[1]; }).concat([1]));
     $('mtFunil').innerHTML = passos.map(function (p, i) {
@@ -131,12 +135,14 @@
     var dias = d.dias || [];
     $('mtDias').innerHTML = dias.length ? dias.map(function (x) {
       var ab = (x.quiz_visto || 0) + (x.envio_visto || 0), b = x.lp || ab;
-      return '<tr><td>' + diaBr(x.dia) + '</td><td>' + n(x.lp) + '</td><td>' + n(ab) + '</td><td>' + n(x.resultado) + '</td><td>' + n(x.pix) + '</td><td>' + n(x.venda) + '</td><td>' + money((x.receita || 0) + (x.up_receita || 0)) + '</td><td>' + pct(x.venda, b) + '</td></tr>';
+      return '<tr><td>' + diaBr(x.dia) + '</td><td>' + n(x.lp) + '</td><td>' + n(ab) + '</td><td>' + n(x.resultado) + '</td><td>' + n(x.pix) + '</td><td>' + n(x.venda) + '</td><td>' + money((x.receita || 0) + (x.up_receita || 0)) + '</td><td>' + (x.lp || ab ? pct(x.f_venda, b) : '–') + '</td></tr>';
     }).join('') : '<tr><td colspan="8" class="small">Nada neste período.</td></tr>';
 
-    $('mtDesde').textContent = d.desdeVisitas
-      ? 'Visitas, cliques e cookies contados desde ' + diaBr(d.desdeVisitas) + '. Resultados, Pix e vendas incluem os pedidos antigos.'
-      : 'As visitas começam a ser contadas a partir de agora. Resultados, Pix e vendas incluem os pedidos antigos.';
+    var ini = d.inicio ? new Date(d.inicio) : null;
+    var quando = ini ? ini.toLocaleDateString('pt-BR', { timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit' }) + ' às ' + ini.toLocaleTimeString('pt-BR', { timeZone: 'America/Campo_Grande', hour: '2-digit', minute: '2-digit' }) : '';
+    $('mtDesde').textContent = ini
+      ? 'Funil e conversão: desde ' + quando + ', quando as visitas começaram a ser contadas. Vendas, receita e ticket: o período todo, com os pedidos antigos.'
+      : 'As visitas começam a ser contadas a partir da próxima visita. Vendas, receita e ticket já incluem os pedidos antigos.';
   }
 
   function carregar() {
