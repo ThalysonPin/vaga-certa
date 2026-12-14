@@ -23,6 +23,7 @@ const importador = require('./lib/importar');
 const lp = require('./lib/lp');
 const geo = require('./lib/geo');
 const parceirosLib = require('./lib/parceiros');
+const recuperacaoLib = require('./lib/recuperacao');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -64,8 +65,10 @@ const DEFAULT_CONFIG = {
   asaasWebhookToken: '',
   // Preço do produto principal (editável no painel). "de" é o preço de comparação, riscado na oferta.
   preco: { por: 12.9, de: 64.5 },
-  promoLimite: 50, // oferta de lançamento: só as N primeiras vendas pagam o preço com desconto
-  vendidas: 0, // vendas da oferta de lançamento, informadas à mão no painel
+  // Oferta por tempo limitado: vazio = "acaba em breve"; com data (AAAA-MM-DD), o desconto vale até o fim desse dia.
+  ofertaFim: '',
+  // Recuperação automática pelo WhatsApp (Evolution API), para quem gerou o resultado e não pagou.
+  recuperacao: recuperacaoLib.PADRAO,
   // Upsell oferecido depois da compra: até 3 e-books em PDF enviados pelo painel.
   upsell: { ativo: false, titulo: 'Kit com 3 e-books para conseguir sua vaga', descricao: 'Guias práticos para usar junto com o seu currículo.', preco: 19.9, precoDe: 0, ebooks: [{}, {}, {}] },
   siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`,
@@ -83,6 +86,8 @@ const DEFAULT_CONFIG = {
   anthropicKey: '',
   anthropicModelo: ai.ANTHROPIC_MODEL,
   anthropicEsforco: 'medium',
+  // Pedidos sem pagamento são apagados depois desse número de dias (LGPD: prazo de guarda).
+  retencaoDias: 90,
   // Destaque de resultados na página inicial (vazio esconde).
   resultado: { numero: '+100', texto: 'pessoas passaram de fase em processos seletivos com nossos currículos otimizados' }
 };
@@ -93,20 +98,9 @@ if (config.paymentMode === 'gateway') config.paymentMode = 'asaas';
 config.upsell = { ...DEFAULT_CONFIG.upsell, ...(config.upsell || {}) };
 config.upsell.ebooks = [0, 1, 2].map(i => (config.upsell.ebooks || [])[i] || {});
 config.preco = { ...DEFAULT_CONFIG.preco, ...(config.preco || {}) };
-// Antes o contador somava sozinho as vendas pagas no Asaas + as de fora do site.
-// Agora é só manual: na primeira vez, o total que já existia vira o ponto de partida.
-if (salvo && salvo.vendidas == null) {
-  let site = 0;
-  try {
-    for (const f of fs.readdirSync(RESULTS)) {
-      if (!f.endsWith('.json')) continue;
-      try { const r = JSON.parse(fs.readFileSync(path.join(RESULTS, f), 'utf8')); if (r.pago && r.pagamento && ['asaas', 'abacatepay'].includes(r.pagamento.modo) && r.cobranca && r.cobranca.ambiente === 'producao') site++; } catch (_) { /* ignora */ }
-    }
-  } catch (_) { /* sem resultados ainda */ }
-  config.vendidas = site + Math.max(0, Math.floor(Number(config.vendasExternas) || 0));
-  delete config.vendasExternas;
-  try { fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); } catch (_) { /* grava no próximo save */ }
-}
+config.recuperacao = { ...recuperacaoLib.PADRAO, ...(config.recuperacao || {}) };
+config.recuperacao.msg = { ...recuperacaoLib.MSG_PADRAO, ...(config.recuperacao.msg || {}) };
+delete config.promoLimite; delete config.vendidas; // contador manual de vagas (substituído pela oferta por tempo)
 function chavesOpenRouter() {
   const lista = [...(config.apiKeys || []).map(k => k.key), config.apiKey, process.env.OPENROUTER_API_KEY].filter(Boolean);
   return [...new Set(lista)];
@@ -147,16 +141,63 @@ async function saveConfig() { await fsp.writeFile(CONFIG_FILE, JSON.stringify(co
 /* ---------------------------------------------------------- resultados -- */
 const ID_RE = /^[A-Za-z0-9_-]{12,32}$/;
 const resultPath = id => path.join(RESULTS, `${id}.json`);
-async function readResult(id) {
+async function readResult(id, { interno = false } = {}) {
   if (!ID_RE.test(id)) return null;
   let r; try { r = JSON.parse(await fsp.readFile(resultPath(id), 'utf8')); } catch (_) { return null; }
+  if (r && r.apagado && !interno) return null; // dados apagados a pedido do titular: só sobra o registro da venda
   // Currículos gerados antes do preenchimento obrigatório também saem completos.
   if (r && r.analise && r.respostas) {
     try { ai.fillGaps(r.analise, r.respostas); if (!r.analise.pontuacao) r.analise.pontuacao = ai.pontuacao(r.analise, r.respostas); } catch (_) { /* mantém como está */ }
   }
   return r;
 }
-async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); }
+/* ---------------------------------------------------- privacidade (LGPD) --
+   apagarDados: pedido sem pagamento some por inteiro; pedido pago vira só o registro da venda
+   (valor, data, cobrança, UTM), para a contabilidade e a comissão de parceiros, sem dado pessoal.
+   Pedidos não pagos são apagados sozinhos depois de config.retencaoDias (padrão 90). */
+async function apagarFotos(id) {
+  for (const f of [`${id}.png`, `${id}.jpg`, `${id}.erro`]) await fsp.rm(path.join(FOTOS_PRO, f), { force: true });
+}
+const vendeu = r => !!(r.pago || r.pagoEm || (r.upsell && (r.upsell.pago || r.upsell.pagoEm)));
+async function apagarDados(id) {
+  const r = await readResult(id, { interno: true });
+  if (!r) return null;
+  await apagarFotos(id);
+  if (!vendeu(r)) { await fsp.rm(resultPath(id), { force: true }); parc.indexar({ id }); if (recup) recup.acompanhar({ id, pago: true }); return 'apagado'; }
+  const cob = c => c ? { id: c.id, gateway: c.gateway, ambiente: c.ambiente, status: c.status, valor: c.valor } : null;
+  const u = r.upsell;
+  const resto = {
+    id: r.id, criadoEm: r.criadoEm, apagado: true, apagadoEm: new Date().toISOString(),
+    pago: r.pago, pagoEm: r.pagoEm, pagamento: r.pagamento, cobranca: cob(r.cobranca), utm: r.utm,
+    upsell: u ? { pago: u.pago, pagoEm: u.pagoEm, pagamento: u.pagamento, cobranca: cob(u.cobranca), estorno: u.estorno } : undefined,
+    pessoal: { nome: '' }
+  };
+  await fsp.writeFile(resultPath(id), JSON.stringify(resto), { mode: 0o600 });
+  parc.indexar(resto); if (recup) recup.acompanhar({ id, pago: true });
+  return 'anonimizado';
+}
+async function limparAntigos() {
+  const dias = Math.max(7, Number(config.retencaoDias) || 90), limite = Date.now() - dias * 864e5;
+  let n = 0;
+  try {
+    for (const f of await fsp.readdir(RESULTS)) {
+      if (!f.endsWith('.json')) continue;
+      try {
+        const r = JSON.parse(await fsp.readFile(path.join(RESULTS, f), 'utf8'));
+        if (!vendeu(r) && Date.parse(r.criadoEm) < limite) { await apagarDados(r.id); n++; }
+      } catch (_) { /* arquivo corrompido: deixa */ }
+    }
+  } catch (_) { /* sem pasta */ }
+  if (n) console.log(`[privacidade] ${n} pedido(s) sem pagamento com mais de ${dias} dias apagado(s)`);
+  return n;
+}
+setTimeout(() => { limparAntigos(); setInterval(limparAntigos, 6 * 3600e3).unref(); }, 5000).unref();
+
+async function writeResult(r) { await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); if (recup) recup.acompanhar(r); }
+// Recuperação pelo WhatsApp (lib/recuperacao.js). Os links usam o endereço público do site.
+const siteBase = () => String(config.siteUrl || '').replace(/\/+$/, '');
+let recup = null;
+setImmediate(() => { recup = recuperacaoLib.criar({ DATA, RESULTS, config, readResult, oferta, siteUrl: siteBase }); });
 // Contador real de currículos gerados, mostrado na página inicial (só aparece a partir de 50).
 let totalCurriculos = 0;
 try { totalCurriculos = fs.readdirSync(RESULTS).filter(f => f.endsWith('.json')).length; } catch (_) { /* pasta vazia */ }
@@ -166,18 +207,22 @@ function maskEmail(s) {
   const m = String(s || '').match(/^(.)([^@]*)@(.)([^.]*)(.*)$/);
   return m ? `${m[1]}•••@${m[3]}•••${m[5]}` : (s ? '•••@•••' : '');
 }
-/* ------------------------------------------------- oferta de lançamento --
-   O contador de vendas é manual (painel). Enquanto houver vagas no lote, vale o
-   preço com desconto; depois, o preço de comparação (cheio). O valor fica travado
-   na cobrança Pix gerada, então quem gerou o Pix paga o que viu. */
+/* ----------------------------------------------- oferta por tempo limitado --
+   Sem data de fim, a página diz que o desconto "acaba em breve". Com data, o desconto
+   vale até o fim desse dia (fuso de MS) e depois volta o preço de comparação (cheio).
+   O valor fica travado na cobrança Pix gerada, então quem gerou o Pix paga o que viu. */
 const descontoPct = (por, de) => de > por && por > 0 ? Math.round((1 - por / de) * 100) : 0;
+// "Oferta por tempo limitado: acaba em breve" / "acaba hoje" / "vale até 15/12".
+function prazoOferta(of) {
+  if (!of.fim) return 'Oferta por tempo limitado: o desconto acaba em breve';
+  if (of.fim === of.hoje) return 'Último dia: o desconto acaba hoje, às 23h59';
+  return `Oferta por tempo limitado: o desconto vale até ${of.fim.slice(8, 10)}/${of.fim.slice(5, 7)}`;
+}
 function oferta() {
   const por = Number(config.preco.por), de = Math.max(Number(config.preco.de) || 0, por);
-  const limite = Math.max(0, Math.floor(Number(config.promoLimite) || 0));
-  const vendidos = Math.max(0, Math.floor(Number(config.vendidas) || 0));
-  const restam = Math.max(0, limite - vendidos);
-  const promo = restam > 0 && de > por;
-  return { de, por: promo ? por : de, desconto: promo ? descontoPct(por, de) : 0, promo, limite, vendidos, restam };
+  const fim = /^\d{4}-\d{2}-\d{2}$/.test(config.ofertaFim || '') ? config.ofertaFim : '';
+  const promo = de > por && (!fim || parceirosLib.dia() <= fim);
+  return { de, por: promo ? por : de, desconto: promo ? descontoPct(por, de) : 0, promo, fim: promo ? fim : '', hoje: parceirosLib.dia() };
 }
 
 function upsellView(r) {
@@ -289,7 +334,7 @@ async function landingHtml(req) {
     .replace(/\{\{PRECO_POR\}\}/g, brl(of.por))
     .replace(/\{\{PRECO_DE\}\}/g, of.promo ? `<s class="price__old">${brl(of.de)}</s>` : '')
     .replace(/\{\{DESCONTO\}\}/g, of.promo && of.desconto ? `<span class="price__off">-${of.desconto}%</span>` : '')
-    .replace(/\{\{ESCASSEZ\}\}/g, of.promo ? esc(of.restam === 1 ? 'Resta 1 vaga com o preço de lançamento' : `Restam ${of.restam} vagas com o preço de lançamento`) : '')
+    .replace(/\{\{ESCASSEZ\}\}/g, of.promo ? esc(prazoOferta(of)) : '')
     .replace('{{SCANNER}}', lp.scannerHtml())
     .replace(/<!--CONTADOR-->([\s\S]*?)<!--\/CONTADOR-->/g, (_, bloco) => totalCurriculos >= 50 ? bloco.replace('{{TOTAL}}', totalCurriculos.toLocaleString('pt-BR')) : '')
     .replace(/<!--SEMIMPORTAR-->([\s\S]*?)<!--\/SEMIMPORTAR-->/g, (_, bloco) => importarNoAr() ? '' : bloco)
@@ -411,6 +456,14 @@ function readRaw(req, limit) {
 async function readJSON(req, limit) {
   const raw = await readBody(req, limit);
   try { return JSON.parse(raw || '{}'); } catch (_) { throw Object.assign(new Error('JSON inválido'), { status: 400 }); }
+}
+// Pasta dos currículos enviados em pedaços (apagados depois de lidos ou em 1 h).
+const UPLOADS = path.join(DATA, 'uploads');
+const ARQ_MAX = Math.ceil(5 * 1048576 * 4 / 3) + 200; // 5 MB em base64 + o cabeçalho data:
+try { fs.mkdirSync(UPLOADS, { recursive: true, mode: 0o700 }); } catch (_) { /* criada depois */ }
+function limparUploads() {
+  fsp.readdir(UPLOADS).then(fs_ => Promise.all(fs_.map(f => fsp.stat(path.join(UPLOADS, f))
+    .then(st => { if (Date.now() - st.mtimeMs > 3600e3) return fsp.rm(path.join(UPLOADS, f), { force: true }); }).catch(() => {})))).catch(() => {});
 }
 function clientIp(req) { return (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || ''; }
 function cookies(req) {
@@ -606,6 +659,7 @@ async function handle(req, res) {
     return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
   }
   if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
+  if (m === 'GET' && p === '/privacidade') return serveFile(res, path.join(PUBLIC, 'privacidade.html'), 'no-cache');
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
   if (m === 'GET' && (mm = p.match(/^\/ebook\/([A-Za-z0-9_-]+)\/([1-3])\.pdf$/))) {
@@ -677,8 +731,40 @@ async function handle(req, res) {
       respostas: a, analise: result, meta
     };
     const utmA = utmDoCookie(req); if (utmA) rec.utm = utmA;
+    if (body.contatoWhats === true) rec.contatoWhats = true; // autorizou a Vaga Certa a chamar no WhatsApp sobre o resultado
     await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
+  }
+  /* Currículo grande (até 5 MB) chega em pedaços de até 1,4 MB antes do /api/importar,
+     porque o proxy do servidor aceita no máximo 2 MB por requisição. O arquivo vai como o
+     mesmo texto "data:...;base64,..." do envio direto, e é apagado depois de lido (ou em 1 h). */
+  const arqM = p.match(/^\/api\/arquivo(?:\/([A-Za-z0-9_-]{22}))?$/);
+  if (m === 'POST' && arqM) {
+    if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz.', usarQuiz: true });
+    const q = new URL(req.url, 'http://x').searchParams;
+    const offset = +q.get('offset') || 0, total = +q.get('total') || 0;
+    if (!(total > 0) || total > ARQ_MAX) return json(res, 413, { erro: 'Arquivo grande demais (máximo 5 MB). Envie um PDF menor ou uma foto do currículo.' });
+    let token = arqM[1];
+    if (!token) {
+      if (offset !== 0) return json(res, 400, { erro: 'Envio fora de ordem. Tente de novo.' });
+      if (rateLimited(`arq:${clientIp(req)}`, 12, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
+      token = crypto.randomBytes(16).toString('base64url');
+      limparUploads();
+    }
+    let chunk;
+    try { chunk = await readRaw(req, 1.5 * 1024 * 1024); } catch (_) { return json(res, 413, { erro: 'Pedaço grande demais.' }); }
+    const part = path.join(UPLOADS, token + '.part');
+    if (offset === 0) {
+      if (!/^data:[\w.+/-]+;base64,/.test(chunk.slice(0, 120).toString('latin1'))) return json(res, 400, { erro: 'Arquivo inválido.' });
+      await fsp.writeFile(part, chunk, { mode: 0o600 });
+    } else {
+      let size = -1; try { size = (await fsp.stat(part)).size; } catch (_) { /* expirou */ }
+      if (size !== offset) return json(res, 409, { erro: 'Envio fora de ordem. Tente de novo.' });
+      await fsp.appendFile(part, chunk);
+    }
+    const size = (await fsp.stat(part)).size;
+    if (size > total) { await fsp.rm(part, { force: true }); return json(res, 400, { erro: 'Tamanho não confere. Tente de novo.' }); }
+    return json(res, 200, { token, recebido: size, completo: size === total });
   }
   if (m === 'POST' && p === '/api/importar') {
     if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz: leva poucos minutos.', usarQuiz: true });
@@ -687,7 +773,13 @@ async function handle(req, res) {
     try { body = await readJSON(req, 1.95 * 1024 * 1024); } catch (_) { return json(res, 413, { erro: 'Arquivo grande demais. Envie um PDF menor ou uma foto do currículo.' }); }
     const { a: form, foto, erros } = cleanAnswers(body);
     if (erros.length) return json(res, 400, { erro: erros.join(' ') });
-    const entrada = await importador.extrair(body.arquivo);
+    let arquivo = body.arquivo;
+    if (!arquivo && typeof body.arquivoToken === 'string' && /^[A-Za-z0-9_-]{22}$/.test(body.arquivoToken)) {
+      const part = path.join(UPLOADS, body.arquivoToken + '.part');
+      try { arquivo = await fsp.readFile(part, 'latin1'); } catch (_) { return json(res, 400, { erro: 'O arquivo expirou. Escolha o arquivo de novo e envie.' }); }
+      fsp.rm(part, { force: true }).catch(() => {});
+    }
+    const entrada = await importador.extrair(arquivo);
     if (entrada.erro) return json(res, 400, { erro: entrada.erro });
     const contato = { vagas: form.vagas, vagaOutra: form.vagaOutra, nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, consentimento: true };
     let out;
@@ -706,6 +798,7 @@ async function handle(req, res) {
       respostas: out.a, analise: out.result, meta: out.meta
     };
     const utmI = utmDoCookie(req); if (utmI) rec.utm = utmI;
+    if (body.contatoWhats === true) rec.contatoWhats = true;
     const planoEnvio = cleanPlano(body);
     if (planoEnvio) rec.respostas.plano = planoEnvio;
     await writeResult(rec); totalCurriculos++;
@@ -992,10 +1085,13 @@ async function handleAdmin(req, res, p, m, url) {
 
   if (m === 'GET' && p === '/admin-secret') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.html')), { 'Content-Type': 'text/html; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin-parceiros.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-parceiros.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/admin-secret/admin-recuperacao.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-recuperacao.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
 
   // API do painel: exige o cabeçalho próprio (proteção extra contra CSRF).
   if (p.startsWith('/admin-secret/api/') && req.headers['x-vc-admin'] !== '1') return json(res, 403, { erro: 'Cabeçalho ausente' });
+
+  if (p.startsWith('/admin-secret/api/recuperacao')) return adminRecuperacao(req, res, p, m);
 
   /* Parceiros: cadastro, relatório por UTM, conversões manuais e repasses. */
   if (p.startsWith('/admin-secret/api/parceiros') || p.startsWith('/admin-secret/api/conversoes') || p.startsWith('/admin-secret/api/repasses')) return adminParceiros(req, res, p, m, url);
@@ -1021,7 +1117,7 @@ async function handleAdmin(req, res, p, m, url) {
       asaasKeyAmbiente: /^\$aact_prod_/.test(asaasCfg().apiKey) ? 'producao' : (/^\$aact_hmlg_/.test(asaasCfg().apiKey) ? 'sandbox' : ''),
       asaasWebhookToken: asaasCfg().webhookToken, webhookUrl: `${config.siteUrl.replace(/\/+$/, '')}/api/pagamento/webhook`,
       defaultPrompt: ai.DEFAULT_PROMPT, defaultModel: ai.DEFAULT_MODEL,
-      oferta: oferta(),
+      oferta: oferta(), ofertaFim: config.ofertaFim || '', retencaoDias: config.retencaoDias || 90,
       preco: config.preco,
       upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
       upsellNoAr: !!upsellOferta(),
@@ -1101,8 +1197,15 @@ async function handleAdmin(req, res, p, m, url) {
     if (typeof b.importarAtivo === 'boolean') { config.importarAtivo = b.importarAtivo; if (b.importarAtivo) importarPausaAte = 0; }
     if (typeof b.fotoIA === 'boolean') { config.fotoIA = b.fotoIA; if (b.fotoIA) fotoEspera.clear(); }
     if (typeof b.fotoIAModelo === 'string') config.fotoIAModelo = b.fotoIAModelo.trim().slice(0, 120) || ai.FOTO_MODEL;
-    if (b.promoLimite != null && isFinite(+b.promoLimite)) config.promoLimite = Math.max(0, Math.min(100000, Math.round(+b.promoLimite)));
-    if (b.vendidas != null && isFinite(+b.vendidas)) config.vendidas = Math.max(0, Math.min(100000, Math.round(+b.vendidas)));
+    if (b.retencaoDias != null) {
+      const d = Math.round(Number(b.retencaoDias));
+      if (!(d >= 7 && d <= 3650)) return json(res, 400, { erro: 'Prazo de guarda entre 7 e 3650 dias.' });
+      config.retencaoDias = d;
+    }
+    if (b.ofertaFim != null) {
+      if (b.ofertaFim !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(b.ofertaFim)) return json(res, 400, { erro: 'Data de fim da oferta inválida.' });
+      config.ofertaFim = b.ofertaFim;
+    }
     if (b.preco && typeof b.preco === 'object') {
       const por = Math.round(+b.preco.por * 100) / 100, de = Math.round(+b.preco.de * 100) / 100;
       // O Asaas não aceita cobrança abaixo de R$ 5,00.
@@ -1206,13 +1309,18 @@ async function handleAdmin(req, res, p, m, url) {
     try { return json(res, 200, await ai.testConnection(e)); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
   }
   if (m === 'GET' && p === '/admin-secret/api/resultados') {
+    const busca = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80), buscaDig = busca.replace(/\D/g, '');
     const files = (await fsp.readdir(RESULTS)).filter(f => f.endsWith('.json'));
     const list = [];
     for (const f of files) {
       try {
         const r = JSON.parse(await fsp.readFile(path.join(RESULTS, f), 'utf8'));
+        if (busca) {
+          const pe = r.pessoal || {}, alvo = `${pe.nome || ''} ${pe.email || ''} ${r.id}`.toLowerCase(), dig = String(pe.whatsapp || '').replace(/\D/g, '');
+          if (!(alvo.includes(busca) || (buscaDig.length >= 4 && dig.includes(buscaDig)))) continue;
+        }
         list.push({
-          id: r.id, criadoEm: r.criadoEm, nome: r.pessoal.nome, whatsapp: r.pessoal.whatsapp, email: r.pessoal.email,
+          id: r.id, criadoEm: r.criadoEm, nome: r.apagado ? '(dados apagados)' : r.pessoal.nome, apagado: !!r.apagado, contatoWhats: !!r.contatoWhats, whatsapp: r.pessoal.whatsapp, email: r.pessoal.email,
           vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
           fonte: r.meta && r.meta.fonte, modelo: r.meta && r.meta.modelo, erro: r.meta && r.meta.erro, vip: r.vip || null,
           cobranca: r.cobranca ? { id: r.cobranca.id, status: r.cobranca.status, ambiente: r.cobranca.ambiente } : null,
@@ -1231,6 +1339,18 @@ async function handleAdmin(req, res, p, m, url) {
     const { pessoal, ...rest } = r;
     return json(res, 200, { ...rest, pessoal: { ...pessoal, foto: pessoal.foto ? '(foto enviada)' : '' } });
   }
+  if (m === 'POST' && p === '/admin-secret/api/privacidade/limpar') return json(res, 200, { apagados: await limparAntigos() });
+  // LGPD: apagar os dados de uma pessoa (pedido de exclusão) e parar os avisos no WhatsApp.
+  if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/apagar$/))) {
+    const feito = await apagarDados(mm[1]);
+    return feito ? json(res, 200, { ok: true, feito }) : json(res, 404, { erro: 'Não encontrado' });
+  }
+  if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/sem-whats$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Não encontrado' });
+    r.contatoWhats = false; await writeResult(r);
+    return json(res, 200, { ok: true });
+  }
   if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/pago$/))) {
     const r = await readResult(mm[1]);
     if (!r) return json(res, 404, { erro: 'Não encontrado' });
@@ -1239,6 +1359,61 @@ async function handleAdmin(req, res, p, m, url) {
     if (r.pago) { r.pagoEm = r.pagoEm || new Date().toISOString(); r.vipAte = r.vipAte || new Date(Date.now() + 30 * 864e5).toISOString(); r.pagamento = r.pagamento || { modo: 'manual', valor: oferta().por }; }
     await writeResult(r);
     return json(res, 200, { ok: true, pago: r.pago });
+  }
+  return json(res, 404, { erro: 'Rota do painel não encontrada' });
+}
+
+/* Recuperação pelo WhatsApp: configuração, teste de conexão, envio de teste e relatório. */
+function recuperacaoView() {
+  const c = config.recuperacao;
+  return { ativo: !!c.ativo, url: c.url, instancia: c.instancia, apiKeyMasked: maskKey(c.apiKey), minutos: c.minutos, lembrete: !!c.lembrete, horas: c.horas,
+    horaIni: c.horaIni, horaFim: c.horaFim, desde: c.desde || '', msg: c.msg, padrao: recuperacaoLib.MSG_PADRAO };
+}
+async function adminRecuperacao(req, res, p, m) {
+  const c = config.recuperacao;
+  if (m === 'GET' && p === '/admin-secret/api/recuperacao') return json(res, 200, { config: recuperacaoView(), relatorio: await recup.relatorio() });
+  if (m === 'POST' && p === '/admin-secret/api/recuperacao') {
+    const b = await readJSON(req, 64 * 1024);
+    if (b.url != null) {
+      const u = String(b.url).trim().replace(/\/+$/, '');
+      if (u && !/^https?:\/\/[^\s/]+/.test(u)) return json(res, 400, { erro: 'Endereço da Evolution inválido. Exemplo: https://evolution.seudominio.com' });
+      c.url = u.slice(0, 200);
+    }
+    if (b.instancia != null) c.instancia = String(b.instancia).trim().slice(0, 100);
+    if (typeof b.apiKey === 'string' && b.apiKey.trim()) c.apiKey = b.apiKey.trim().slice(0, 300);
+    if (b.clearApiKey) { c.apiKey = ''; c.ativo = false; }
+    const n = (v, min, max) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : null; };
+    if (b.minutos != null && n(b.minutos, 5, 1440) != null) c.minutos = n(b.minutos, 5, 1440);
+    if (b.horas != null && n(b.horas, 1, 70) != null) c.horas = n(b.horas, 1, 70);
+    if (b.horaIni != null && n(b.horaIni, 0, 23) != null) c.horaIni = n(b.horaIni, 0, 23);
+    if (b.horaFim != null && n(b.horaFim, 1, 24) != null) c.horaFim = n(b.horaFim, 1, 24);
+    if (c.horaFim <= c.horaIni) return json(res, 400, { erro: 'O horário de fim precisa ser depois do início.' });
+    if (b.lembrete != null) c.lembrete = !!b.lembrete;
+    if (b.msg && typeof b.msg === 'object') {
+      for (const t of recuperacaoLib.TIPOS) if (typeof b.msg[t] === 'string') {
+        const txt = b.msg[t].trim().slice(0, 1500);
+        if (!txt) c.msg[t] = recuperacaoLib.MSG_PADRAO[t];
+        else if (!txt.includes('{link}')) return json(res, 400, { erro: 'Cada mensagem precisa ter {link}, para a pessoa abrir o resultado dela.' });
+        else c.msg[t] = txt;
+      }
+    }
+    if (b.ativo != null) {
+      if (b.ativo && !(c.url && c.instancia && c.apiKey)) return json(res, 400, { erro: 'Preencha o endereço, a instância e a chave da Evolution antes de ligar.' });
+      // Ao ligar, vale para quem gerar o resultado a partir de agora (ninguém antigo recebe em massa).
+      if (b.ativo && !c.ativo) c.desde = new Date().toISOString();
+      c.ativo = !!b.ativo;
+    }
+    await saveConfig();
+    return json(res, 200, { ok: true, config: recuperacaoView() });
+  }
+  if (m === 'POST' && p === '/admin-secret/api/recuperacao/testar') {
+    if (!(c.url && c.instancia && c.apiKey)) return json(res, 400, { erro: 'Preencha o endereço, a instância e a chave da Evolution.' });
+    return json(res, 200, await recup.testar());
+  }
+  if (m === 'POST' && p === '/admin-secret/api/recuperacao/enviar-teste') {
+    if (!(c.url && c.instancia && c.apiKey)) return json(res, 400, { erro: 'Preencha o endereço, a instância e a chave da Evolution.' });
+    const b = await readJSON(req, 4096);
+    return json(res, 200, await recup.enviarTeste(b.numero));
   }
   return json(res, 404, { erro: 'Rota do painel não encontrada' });
 }

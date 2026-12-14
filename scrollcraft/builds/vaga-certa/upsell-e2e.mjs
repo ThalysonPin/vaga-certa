@@ -1,6 +1,7 @@
 // Upsell de e-books: upload em pedaços pelo painel, oferta pós-compra, Pix próprio, webhook e download.
 // Uso: BASE=http://localhost:3002 DATA_DIR=... node upsell-e2e.mjs fixtures/sample.json   (com fixtures/mock-asaas.mjs rodando)
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4600';
@@ -16,7 +17,7 @@ fs.writeFileSync('lab/upsell/ebook-grande.pdf', big);
 fs.writeFileSync('lab/upsell/ebook-pequeno.pdf', Buffer.from('%PDF-1.4\npequeno\n%%EOF'));
 fs.writeFileSync('lab/upsell/nao-e-pdf.pdf', Buffer.from('isto nao e pdf'));
 
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const admin = await ctx.newPage();
 const errs = []; admin.on('pageerror', e => errs.push(String(e)));

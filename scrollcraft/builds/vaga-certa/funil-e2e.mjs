@@ -3,7 +3,9 @@
 // Uso: BASE=http://localhost:3002 DATA_DIR=... node funil-e2e.mjs fixtures/sample.json
 // Requer: mock-asaas (4600) e mock-openrouter (4700), servidor com OPENROUTER_BASE_URL=http://localhost:4700
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 import { passarPlano } from './fixtures/plano.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCKAI = 'http://localhost:4700';
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
@@ -131,7 +133,7 @@ v = await (await fetch(`${BASE}/api/resultado/${q.id}`)).json();
 ok(v.analise.pontuacao && v.analise.pontuacao.depois.total > 0, 'currículo gerado antes da mudança ganha pontuação ao abrir');
 
 // 5 · Navegador: caminho completo pelo celular, com PDF
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const errs = [];
 const ctxM = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 const pg = await ctxM.newPage(); pg.on('pageerror', e => errs.push(String(e)));
@@ -150,8 +152,17 @@ await pg.dispatchEvent('.upl', 'dragover', { dataTransfer: dt });
 ok(await pg.locator('.upl--over').count() === 1, 'arrastar um arquivo por cima destaca a caixa');
 await pg.dispatchEvent('.upl', 'drop', { dataTransfer: dt }); await pg.waitForSelector('.upl--ok');
 ok(/cv-arrastado\.docx/.test(await pg.textContent('.upl__file')), 'soltar o arquivo na caixa escolhe o currículo');
-await pg.setInputFiles('#cvFile', 'lab/e2e/d-simples.pdf'); await pg.waitForSelector('.upl__file:has-text("d-simples.pdf")');
-ok(/d-simples\.pdf/.test(await pg.textContent('.upl__file')), 'PDF escolhido aparece com nome e tamanho');
+// PDFs grandes de teste: o currículo simples + um comentário PDF com bytes aleatórios depois do %%EOF (~3 MB e ~6 MB).
+{ const base = fs.readFileSync('lab/e2e/d-simples.pdf'), pad = Buffer.from('\n%' + crypto.randomBytes(2300000).toString('base64').match(/.{1,120}/g).join('\n%') + '\n');
+  fs.mkdirSync('lab/funil', { recursive: true });
+  fs.writeFileSync('lab/funil/cv-grande.pdf', Buffer.concat([base, pad])); fs.writeFileSync('lab/funil/cv-6mb.pdf', Buffer.concat([base, pad, pad])); }
+ok(await pg.locator('.upl__drop').isHidden(), 'celular: "ou arraste o arquivo para cá" fica escondido');
+await pg.setInputFiles('#cvFile', 'lab/funil/cv-6mb.pdf'); await pg.waitForFunction(() => !document.getElementById('err').hidden);
+ok(/máximo 5 MB/.test(await pg.textContent('#err')), 'PDF acima de 5 MB é recusado: ' + await pg.textContent('#err'));
+await pg.setInputFiles('#cvFile', 'lab/funil/cv-grande.pdf'); await pg.waitForSelector('.upl__file:has-text("cv-grande.pdf")');
+ok(/cv-grande\.pdf.*3,0 MB/.test(await pg.textContent('.upl__file')), 'PDF de 3 MB aceito: ' + await pg.textContent('.upl__file'));
+const pedacos = []; pg.on('request', q => { if (q.url().includes('/api/arquivo')) pedacos.push(q.postData().length); });
+const imp = []; pg.on('request', q => { if (q.url().endsWith('/api/importar')) imp.push(q.postData().length); });
 await pg.screenshot({ path: 'lab/funil/enviar-arquivo.png' });
 await pg.click('#next');
 const visE = await passarPlano(pg);
@@ -159,11 +170,16 @@ ok(/Conquiste uma vaga de Auxiliar administrativo/.test(visE.plano), 'envio pass
 await pg.fill('[name=nome]', 'Lucas Pereira Gomes'); await pg.click('#next');
 await pg.fill('[name=whatsapp]', '67998887766'); await pg.click('#next');
 await pg.waitForSelector('#fileFoto', { state: 'attached' }); await pg.click('#next');
-await pg.waitForSelector('.consent'); ok(/d-simples\.pdf/.test(await pg.textContent('.review')), 'revisão mostra o arquivo');
-await pg.click('.consent');
+await pg.waitForSelector('.consent'); ok(/cv-grande\.pdf/.test(await pg.textContent('.review')), 'revisão mostra o arquivo');
+ok(await pg.locator('input[name=contatoWhats]').count() === 1 && !(await pg.isChecked('input[name=contatoWhats]')), 'com WhatsApp: autorização de avisos aparece desmarcada');
+await pg.click('.consent'); await pg.check('input[name=contatoWhats]');
 await Promise.all([pg.waitForURL(/\/resultado\//, { timeout: 60000 }), pg.click('#next')]);
 ai = await lastAI();
-ok(/Lucas Pereira Gomes/.test(JSON.stringify(ai.messages[1].content)), 'texto do PDF foi lido no servidor e enviado à IA');
+ok(/Lucas Pereira Gomes/.test(JSON.stringify(ai.messages[1].content)), 'texto do PDF de 3 MB foi lido no servidor e enviado à IA');
+ok(pedacos.length === 3 && pedacos.every(n => n <= 1400000) && imp[0] < 20000, `arquivo subiu em ${pedacos.length} pedaços (${pedacos.join(', ')} caracteres) e o /api/importar só levou o código (${imp[0]} caracteres)`);
+const idE = pg.url().split('/').pop();
+ok(JSON.parse(fs.readFileSync(`${process.env.DATA_DIR}/results/${idE}.json`, 'utf8')).contatoWhats === true, 'pedido guarda a autorização de avisos no WhatsApp');
+ok(fs.readdirSync(`${process.env.DATA_DIR}/uploads`).length === 0, 'arquivo temporário apagado depois de lido');
 await pg.waitForSelector('.plan h2');
 ok(/Conquiste uma vaga de Auxiliar administrativo/.test(await pg.textContent('.plan h2')), 'resultado do envio também mostra o plano');
 await pg.waitForSelector('.score .ring');

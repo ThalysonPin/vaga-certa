@@ -73,24 +73,26 @@ Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e serv
 
 | Suíte | O que cobre | Verificações |
 |---|---|---|
-| `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 67 |
+| `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, PDF de até 5 MB em pedaços, arrastar arquivo, autorização de avisos no WhatsApp, várias chaves, plano, pontuação, celular e computador | 73 |
 | `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra | 45 |
 | `fotoia-e2e.mjs` | Currículos lado a lado, currículo bônus com foto profissional feita por IA, aviso enquanto gera, falhas do modelo, PDF do bônus, chave no painel | 43 |
 | `parceiros-e2e.mjs` | Cadastro de parceiros, cookie de UTM, visitas sem robôs, vendas por link, filtros, conversão manual, repasse, estorno, login do parceiro que só vê as próprias UTMs, telas em 390 e 1280 px | 62 |
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
-| `oferta-e2e.mjs` | Preço, desconto, lote de lançamento, mudanças pelo painel | 26 |
+| `oferta-e2e.mjs` | Preço, desconto, oferta por tempo limitado (com ou sem data de fim), mudanças pelo painel | 29 |
+| `privacidade-e2e.mjs` | Política de privacidade, aviso de cookies (Clarity só com aceite), apagar dados, parar avisos, prazo de guarda | 37 |
+| `recuperacao-e2e.mjs` | Recuperação pelo WhatsApp (Evolution falsa): quem recebe, textos, lembrete, horário, quem pagou não recebe, falhas, painel | 38 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
 | `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |
 | `e2e.mjs` | Quiz completo em 390 px e 1280 px, sem erros de console | — |
 
 ```bash
 cd scrollcraft/builds/vaga-certa && npm install
-node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs & node fixtures/mock-abacatepay.mjs &
+node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs & node fixtures/mock-abacatepay.mjs & node fixtures/mock-evolution.mjs &
 ```
 
 ```bash
-PORT=3002 ASAAS_BASE_URL=http://localhost:4600 ABACATEPAY_BASE_URL=http://localhost:4800/v2 OPENROUTER_BASE_URL=http://localhost:4700 ANTHROPIC_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
+PORT=3002 RECUPERACAO_TICK_MS=250 RECUPERACAO_MINUTO_MS=200 RECUPERACAO_HORA_MS=1500 ASAAS_BASE_URL=http://localhost:4600 ABACATEPAY_BASE_URL=http://localhost:4800/v2 OPENROUTER_BASE_URL=http://localhost:4700 ANTHROPIC_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock ADMIN_PASSWORD=troque-esta-senha node server.js
 ```
 
 ```bash
@@ -118,7 +120,8 @@ lib/asaas.js         cobrança Pix (alternativa)
 lib/geo.js           cidade pelo IP (base própria em geo-br.bin.gz)
 lib/lp.js            vitrine de currículos da página inicial
 lib/parceiros.js     parceiros, conversões por UTM, lançamentos manuais e repasses
-public/              página inicial, quiz, resultado, CSS e JS do navegador
+lib/recuperacao.js   recuperação pelo WhatsApp (Evolution API) de quem não pagou
+public/              página inicial, quiz, resultado, política de privacidade, aviso de cookies, CSS e JS do navegador
 views/               painel /admin-secret e painel do parceiro /parceiro
 scripts/geo-br.mjs   gera a base de cidades a partir do DB-IP Lite
 scrollcraft/builds/vaga-certa/   testes de ponta a ponta e servidores falsos

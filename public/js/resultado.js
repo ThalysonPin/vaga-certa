@@ -8,6 +8,9 @@
 (function () {
   'use strict';
   var id = location.pathname.split('/').pop();
+  /* Eventos do funil no Clarity (aparecem em "Smart events" e servem de filtro). Cada um conta 1 vez por página. */
+  var vistos = {};
+  function evento(n) { if (vistos[n]) return; vistos[n] = 1; try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   var app = document.getElementById('app');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var esc = VC_CV.esc;
@@ -90,7 +93,7 @@
 
     html += paid ? unlockedBlock() : offerBlock();
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
-      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a></p></footer>';
+      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/privacidade" data-cookies>Cookies</a></p></footer>';
 
     app.innerHTML = html;
     app.setAttribute('aria-busy', 'false');
@@ -99,7 +102,18 @@
     watchFoto();
     if (!paid && R.pix) startPolling(); else stopPolling();
     if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
+    evento(paid ? 'resultado_pago_visto' : 'resultado_visto');
+    if (!paid) observarOferta();
   }
+  // "oferta_vista": a pessoa rolou até a oferta (ou chegou nela pelo botão do topo).
+  function observarOferta() {
+    var o = document.getElementById('liberar');
+    if (!o || vistos.oferta_vista || !('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { evento('oferta_vista'); io.disconnect(); } }, { threshold: 0.25 });
+    io.observe(o);
+  }
+  var barCta = document.getElementById('barCta');
+  if (barCta) barCta.addEventListener('click', function () { evento('clicou_liberar_topo'); });
 
   /* Plano personalizado (respostas do começo do quiz). O passo 1 conclui com o pagamento. */
   function planBlock(pl, paid) {
@@ -181,13 +195,14 @@
     ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']
   ];
 
+  // Escassez por tempo (o servidor decide até quando vale o desconto; sem data, "acaba em breve").
   function scarcity(pr) {
     if (!pr.promo) return '';
-    var pct = pr.limite ? Math.min(100, Math.round((pr.vendidos / pr.limite) * 100)) : 0;
+    var quando = !pr.fim ? 'acaba em breve' : pr.fim === pr.hoje ? 'acaba hoje, às 23h59' : 'vale só até ' + pr.fim.slice(8, 10) + '/' + pr.fim.slice(5, 7);
     return '<div class="scarce" role="status">' +
-      '<p class="scarce__left">' + (pr.restam === 1 ? 'Resta <b>1 vaga</b>' : 'Restam <b>' + pr.restam + ' vagas</b>') + ' com desconto</p>' +
-      '<span class="scarce__bar" aria-hidden="true"><i style="--p:' + Math.max(4, pct) + '%"></i></span>' +
-      '<p class="scarce__txt">Só os ' + pr.limite + ' primeiros pagam ' + money(pr.por) + ' com todos os bônus.</p></div>';
+      '<p class="scarce__left"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><circle cx="10" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.5V11l2.4 1.6M8 2.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
+      (pr.fim === pr.hoje ? 'Último dia da oferta' : 'Oferta por tempo limitado') + '</p>' +
+      '<p class="scarce__txt">O desconto' + (pr.desconto ? ' de <b>' + pr.desconto + '%</b>' : '') + ' ' + quando + '. Liberando agora, você paga ' + money(pr.por) + ' com todos os bônus.</p></div>';
   }
 
   function offerBlock() {
@@ -315,7 +330,10 @@
       return { frame: frame, fit: fit };
     });
     var all = function () { fits.forEach(function (f) { f.fit(); }); };
-    if ('ResizeObserver' in window) { ro = new ResizeObserver(all); fits.forEach(function (f) { ro.observe(f.frame); }); }
+    // Ajusta no próximo quadro: mudar o tamanho dentro do próprio aviso do ResizeObserver gera o erro
+    // "ResizeObserver loop completed with undelivered notifications" (aparecia no Clarity).
+    var raf = 0;
+    if ('ResizeObserver' in window) { ro = new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(all); }); fits.forEach(function (f) { ro.observe(f.frame); }); }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
   }
 
@@ -352,7 +370,7 @@
 
   /* ------------------------------------------------------ interação -- */
   app.addEventListener('click', function (ev) {
-    if (ev.target.id === 'pay') pay(ev.target);
+    if (ev.target.id === 'pay') { evento('clicou_pagar'); pay(ev.target); }
     if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
   });
@@ -395,7 +413,7 @@
         if (j.pix) { // AbacatePay: o Pix sai direto, sem pedir CPF
           R.pix = j.pix;
           document.getElementById('payArea').innerHTML = pixPanel(j.pix);
-          startPolling();
+          startPolling(); evento('pix_gerado');
           var c = document.getElementById('copyPix'); if (c) c.focus({ preventScroll: true });
           return;
         }
@@ -434,7 +452,7 @@
         if (j.pago) return load();
         R.pix = j.pix;
         document.getElementById('payArea').innerHTML = pixPanel(j.pix);
-        startPolling();
+        startPolling(); evento('pix_gerado');
         var c = document.getElementById('copyPix'); if (c) c.focus({ preventScroll: true });
       })
       .catch(function (e) { payMsg(e.message, true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
@@ -469,7 +487,7 @@
   }
   function copyPix(btn) {
     var ta = document.getElementById('pixCode');
-    var done = function () { btn.textContent = 'Código copiado'; payMsg('Agora cole no app do seu banco, em Pix copia e cola.'); setTimeout(function () { btn.textContent = 'Copiar código Pix'; }, 2500); };
+    var done = function () { evento('pix_copiado'); btn.textContent = 'Código copiado'; payMsg('Agora cole no app do seu banco, em Pix copia e cola.'); setTimeout(function () { btn.textContent = 'Copiar código Pix'; }, 2500); };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(ta.value).then(done, fallback);
     else fallback();
     function fallback() {
@@ -489,7 +507,7 @@
         .then(function (r) { return r.json(); })
         .then(function (j) {
           if (j.pago) {
-            stopPolling();
+            stopPolling(); evento('pagou'); try { if (window.clarity) window.clarity('set', 'pagou', 'sim'); } catch (_) { /* sem Clarity */ }
             return load().then(function () { var l = document.getElementById('liberar'); if (l) l.scrollIntoView({ block: 'start' }); });
           }
           pollTimer = setTimeout(tick, Date.now() - pollStart > 15 * 60e3 ? 15000 : 4000);

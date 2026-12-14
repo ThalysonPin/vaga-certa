@@ -1,5 +1,6 @@
 // Ponta a ponta: quiz real no navegador -> resultado -> proteção -> pagamento (modo teste) -> download.
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 import { passarPlano } from './fixtures/plano.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\
 const W = +(process.argv[2] || 1280), H = +(process.argv[3] || 900);
 const tag = W < 600 ? 'm' : 'd';
 
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true }));
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 const errors = [];

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4700', DATA = process.env.DATA_DIR;
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -44,7 +45,7 @@ ok((await view(sem)).fotoPro === null, 'sem foto: não tem currículo bônus');
 ok((await pedidos()) === antes + 1, 'sem foto: nenhum pedido de imagem');
 
 /* --------------------------------------- navegador: tudo junto na tela -- */
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const errs = [];
 async function pagina(w, h, extra = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, extraHTTPHeaders: ipf(), ...extra });

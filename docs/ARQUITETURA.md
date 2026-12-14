@@ -88,10 +88,28 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 - `parceiros.json` guarda parceiros (senha com scrypt), lançamentos manuais, repasses e o segredo que assina a sessão do parceiro. Trocar a senha ou bloquear o parceiro derruba as sessões abertas.
 - O relatório do parceiro é filtrado no servidor pelos `utm_source` dele e não leva código do pedido, dados do cliente nem observações internas.
 
+### Recuperação pelo WhatsApp
+- `lib/recuperacao.js` manda até 2 mensagens pela Evolution API (`POST /message/sendText/<instância>`, header `apikey`) para quem gerou o resultado e não pagou: a 1ª X minutos depois (texto "resultado" ou "pix", se já gerou o Pix) e um lembrete Y horas depois.
+- Só pedidos com `contatoWhats: true` (caixa opcional na revisão do quiz e do envio, aparece só com WhatsApp preenchido), criados depois de ligar (`recuperacao.desde`), dentro do horário escolhido (fuso de MS) e com no máximo 3 dias.
+- Antes de cada envio o pedido é lido de novo: pagou, não envia. Uma mensagem por minuto, uma por vez. Falha de envio tenta até 3 vezes.
+- O registro dos envios fica em `recuperacao.json` (separado dos pedidos, para não disputar escrita com o webhook de pagamento).
+- Configuração no painel (`/admin-secret/api/recuperacao`): endereço, instância, chave, tempos, horário, textos, teste de conexão e mensagem de teste.
+
+### Oferta por tempo limitado
+- Sem data de fim (`ofertaFim` vazio), a oferta diz que o desconto "acaba em breve". Com data, vale até o fim desse dia (fuso de MS) e depois a página cobra o preço de comparação. O valor fica travado no Pix já gerado.
+
+### Envio de arquivo grande
+- Currículo acima de ~1 MB (até 5 MB) sobe antes em pedaços de 1,4 MB para `/api/arquivo`, porque o proxy aceita no máximo 2 MB por requisição. O `/api/importar` recebe só o código (`arquivoToken`); o arquivo temporário em `uploads/` é apagado depois de lido ou em 1 hora.
+
 ### Privacidade
 - Contato mascarado na prévia, foto e PDFs só depois do pagamento.
 - Campos sensíveis marcados com `data-clarity-mask` para a gravação de sessões não capturar dados pessoais.
 - A cidade por IP é resolvida dentro do servidor; nenhum IP é enviado a terceiros.
+- Política de privacidade em `/privacidade` (`public/privacidade.html`), com controladora, operadores, bases legais, prazos, direitos e cookies. Link no rodapé e nas autorizações do quiz e do envio.
+- Aviso de cookies (`public/js/consent.js`): o Microsoft Clarity só carrega depois de "Aceitar"; a escolha fica em `localStorage.vc_cookies`. Qualquer elemento com `data-cookies` reabre o aviso.
+- Pedido de exclusão: botão "Apagar dados" no painel (`POST /admin-secret/api/resultados/:id/apagar`). Pedido sem pagamento some por inteiro (com a foto da IA); pedido pago vira só o registro da venda (`apagado: true`, pagamento, cobrança e UTM), que continua contando para parceiros e deixa de abrir no site.
+- "Parar avisos" (`.../sem-whats`) tira a autorização de WhatsApp do pedido.
+- Prazo de guarda: pedidos sem pagamento são apagados depois de `retencaoDias` (padrão 90, editável no painel), conferido na partida e a cada 6 horas (`POST /admin-secret/api/privacidade/limpar` roda na hora). Se mudar o prazo, atualize o item 5 da política.
 
 ## Testes
 

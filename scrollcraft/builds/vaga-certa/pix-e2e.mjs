@@ -1,5 +1,6 @@
 // Fluxo Pix contra um Asaas simulado (servidor isolado em DATA_DIR próprio).
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -10,7 +11,7 @@ const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const ok = (c, m) => console.log((c ? 'OK   ' : 'FALHA') + ' ' + m);
 
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const errors = [];
 

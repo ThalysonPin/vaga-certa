@@ -37,9 +37,9 @@
       var err = c.asaasUltimoErro;
       if (err && !$('asaasMsg').textContent) sayA('Último erro ao gerar Pix (' + dt(err.em) + '): ' + err.msg);
       var of = c.oferta || {};
-      $('promoLimite').value = of.limite != null ? of.limite : 50;
-      $('vendidas').value = of.vendidos || 0;
-      $('promoInfo').textContent = 'Vendidas: ' + (of.vendidos || 0) + ' de ' + (of.limite || 0) + '. ' + (of.promo ? 'Restam ' + of.restam + ' com desconto. A página cobra ' + brl(of.por) + '.' : 'Lote esgotado (ou sem desconto): a página cobra ' + brl(of.por) + '.');
+      $('ofertaFim').value = c.ofertaFim || '';
+      $('retencaoDias').value = c.retencaoDias || 90;
+      $('promoInfo').textContent = of.promo ? 'No ar: a página cobra ' + brl(of.por) + (of.fim ? ' até ' + of.fim.split('-').reverse().join('/') + '.' : ' e diz que o desconto acaba em breve.') : 'Sem desconto agora: a página cobra ' + brl(of.por) + '.';
       var pr = c.preco || {};
       $('precoPor').value = pr.por != null ? Number(pr.por).toFixed(2) : '';
       $('precoDe').value = pr.de != null ? Number(pr.de).toFixed(2) : '';
@@ -176,7 +176,7 @@
 
   $('savePromo').addEventListener('click', function () {
     var m = $('promoMsg');
-    api('config', { method: 'POST', body: { promoLimite: $('promoLimite').value, vendidas: $('vendidas').value || 0 } }).then(loadConfig)
+    api('config', { method: 'POST', body: { ofertaFim: $('ofertaFim').value || '' } }).then(loadConfig)
       .then(function () { m.textContent = 'Oferta salva.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });
@@ -336,9 +336,10 @@
   });
 
   function loadRows() {
-    return api('resultados').then(function (d) {
+    var q = $('busca').value.trim();
+    return api('resultados' + (q ? '?q=' + encodeURIComponent(q) : '')).then(function (d) {
       $('s-total').textContent = d.total; $('s-ia').textContent = d.ia; $('s-pagos').textContent = d.pagos;
-      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="7" class="small">Nenhum resultado ainda.</td></tr>'; return; }
+      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="7" class="small">' + (q ? 'Nada encontrado para essa busca.' : 'Nenhum resultado ainda.') + '</td></tr>'; return; }
       $('rows').innerHTML = d.itens.map(function (r) {
         var ger = (r.fonte === 'openrouter' || r.fonte === 'anthropic') ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
           : '<span class="tag tag--local">Local</span><div class="small">' + esc(r.erro || '') + '</div>';
@@ -352,16 +353,37 @@
           '<td>' + (r.pago ? '<span class="tag tag--pago">Pago</span><div class="small">' + esc((r.pagamento && r.pagamento.modo) || '') + '</div>' : '<span class="small">Prévia</span>') +
             (r.cobranca ? '<div class="small">Pix ' + esc(r.cobranca.status || '') + (r.cobranca.ambiente === 'sandbox' ? ' (sandbox)' : '') + '</div>' : '') +
             (r.upsell ? '<div class="small">' + (r.upsell.pago ? '<span class="tag tag--pago">E-books</span>' : 'E-books: ' + esc(r.upsell.status || 'pendente')) + '</div>' : '') + '</td>' +
-          '<td class="row"><a class="small" href="/resultado/' + esc(r.id) + '" target="_blank" rel="noopener">Abrir</a>' +
-          '<button class="vc-btn vc-btn--ghost vc-btn--sm" data-id="' + esc(r.id) + '" data-pago="' + (r.pago ? '0' : '1') + '" type="button">' + (r.pago ? 'Bloquear' : 'Liberar') + '</button></td></tr>';
+          '<td class="row">' + (r.apagado ? '<span class="small">Dados apagados</span>' :
+            '<a class="small" href="/resultado/' + esc(r.id) + '" target="_blank" rel="noopener">Abrir</a>' +
+            '<button class="vc-btn vc-btn--ghost vc-btn--sm" data-id="' + esc(r.id) + '" data-pago="' + (r.pago ? '0' : '1') + '" type="button">' + (r.pago ? 'Bloquear' : 'Liberar') + '</button>' +
+            (r.contatoWhats ? '<button class="linkbtn small" data-semwhats="' + esc(r.id) + '" type="button">Parar avisos</button>' : '') +
+            '<button class="linkbtn small" data-apagar="' + esc(r.id) + '" data-nome="' + esc(r.nome) + '" data-pagou="' + (r.pago ? '1' : '0') + '" type="button" style="color:#B42318">Apagar dados</button>') + '</td></tr>';
       }).join('');
     }).catch(function (e) { $('rows').innerHTML = '<tr><td colspan="7" class="small">' + esc(e.message) + '</td></tr>'; });
   }
   $('rows').addEventListener('click', function (ev) {
+    var del = ev.target.closest('button[data-apagar]');
+    if (del) {
+      var aviso = del.dataset.pagou === '1'
+        ? 'Apagar os dados de ' + del.dataset.nome + '?\n\nO pedido foi pago: fica só o registro da venda (valor, data, Pix e UTM). Nome, contato, respostas, currículo e foto são apagados e a página do resultado deixa de abrir. Não dá para desfazer.'
+        : 'Apagar o pedido de ' + del.dataset.nome + '?\n\nTudo é apagado (resultado, respostas, currículo e foto). Não dá para desfazer.';
+      if (!confirm(aviso)) return;
+      api('resultados/' + del.dataset.apagar + '/apagar', { method: 'POST', body: {} }).then(loadRows).catch(function (e) { alert(e.message); });
+      return;
+    }
+    var sw = ev.target.closest('button[data-semwhats]');
+    if (sw) { api('resultados/' + sw.dataset.semwhats + '/sem-whats', { method: 'POST', body: {} }).then(loadRows).catch(function (e) { alert(e.message); }); return; }
     var b = ev.target.closest('button[data-id]'); if (!b) return;
     api('resultados/' + b.dataset.id + '/pago', { method: 'POST', body: { pago: b.dataset.pago === '1' } }).then(loadRows).catch(function (e) { alert(e.message); });
   });
   $('reload').addEventListener('click', loadRows);
+  $('buscaForm').addEventListener('submit', function (ev) { ev.preventDefault(); loadRows(); });
+  $('saveRetencao').addEventListener('click', function () {
+    var m = $('retencaoMsg');
+    api('config', { method: 'POST', body: { retencaoDias: $('retencaoDias').value } }).then(loadConfig)
+      .then(function () { m.textContent = 'Prazo salvo.'; m.className = 'msg ok'; })
+      .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
+  });
 
   loadConfig().then(loadSaldos).catch(function (e) { say(e.message); });
   loadRows();

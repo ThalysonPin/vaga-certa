@@ -149,8 +149,9 @@ body.vc-result { background: var(--sc-surface); }
 .scarce__left { font-weight: 600; font-size: 1.05rem !important; }
 .scarce__txt { font-size: 0.88rem !important; }
 .scarce__left b { color: #B4410B; }
-.scarce__bar { height: 8px; border-radius: 8px; background: #F6E3BD; overflow: hidden; }
-.scarce__bar i { display: block; width: var(--p); height: 100%; border-radius: 8px; background: linear-gradient(90deg, #F0A020, #E0560F); }
+.scarce__left { display: flex; align-items: center; gap: 0.45rem; color: #B4410B !important; }
+.scarce__left svg { flex: none; }
+.scarce__txt b { color: #B4410B; }
 .pay-msg.bad { color: var(--vc-pen); }
 
 /* Liberado */

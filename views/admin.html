@@ -56,6 +56,7 @@
   .arte__info p { margin: 0; }
   @media (max-width: 560px) { .arte { grid-template-columns: 1fr; } }
   .tag--off { background: #F1F3F7; color: #5B6577; }
+  .tag--ok { background: #E7F6EC; color: #1A7F37; }
   .tag--bad { background: #FDECEC; color: #B42318; }
   .keys { list-style: none; margin: 0 0 0.7rem; padding: 0; display: grid; gap: 0.45rem; }
   .keys li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.8rem; padding: 0.6rem 0.8rem; border-radius: 12px; background: #F6F8FC; box-shadow: inset 0 0 0 1px #E3E8F2; }
@@ -208,16 +209,14 @@
     </div>
     <p class="small">Os três campos andam juntos: mudar o valor ou o preço de comparação recalcula o desconto; mudar o desconto recalcula o valor a partir do preço de comparação. O preço de comparação aparece riscado na oferta. Mínimo de R$ 5,00 (exigência do Asaas). Quem já gerou um Pix paga o valor daquele Pix.</p>
     <p class="msg" id="precoMsg" role="status" aria-live="polite"></p>
-    <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta de lançamento</h3>
+    <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta por tempo limitado</h3>
     <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
-      <div class="vc-field" style="max-width:15rem"><label for="promoLimite">Vagas com desconto</label>
-        <input class="vc-input" id="promoLimite" type="number" min="0" max="100000" step="1"></div>
-      <div class="vc-field" style="max-width:14rem"><label for="vendidas">Vendidas</label>
-        <input class="vc-input" id="vendidas" type="number" min="0" max="100000" step="1"></div>
+      <div class="vc-field" style="max-width:15rem"><label for="ofertaFim">O desconto vale até (opcional)</label>
+        <input class="vc-input" id="ofertaFim" type="date"></div>
       <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
     </div>
     <p class="small" id="promoInfo"></p>
-    <p class="small">O contador é manual: o site não soma as vendas sozinho. Atualize "Vendidas" com o total acumulado (site, WhatsApp, Pix direto, dinheiro). A página mostra "Restam N vagas" com base nesse número. Quando as vagas acabam, o preço volta ao preço de comparação. Para abrir um novo lote, aumente o número de vagas.</p>
+    <p class="small">Sem data, a página mostra "Oferta por tempo limitado: o desconto acaba em breve". Com data, mostra até que dia vale e, depois desse dia, a página passa a cobrar o preço de comparação. Quem já gerou o Pix paga o valor que viu.</p>
     <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
   </section>
 
@@ -326,6 +325,41 @@
     <p class="msg" id="asaasMsg" role="status" aria-live="polite"></p>
   </section>
 
+  <section class="panel" aria-labelledby="h-rec" id="recuperacao">
+    <div class="row" style="justify-content:space-between"><h2 id="h-rec">Recuperação pelo WhatsApp</h2><strong id="evEstado" class="small">Desligada</strong></div>
+    <p class="small">Quem gera o resultado e não paga recebe até 2 mensagens no WhatsApp, enviadas pela sua instância da Evolution API: a primeira alguns minutos depois (com o link do resultado, ou lembrando do Pix se já gerou) e um lembrete horas depois. Só recebe quem marcou no quiz que aceita avisos pelo WhatsApp, e só pedidos feitos depois que você ligar. Se pagar, não recebe mais nada. No máximo uma mensagem por minuto, só no horário escolhido (fuso de MS).</p>
+    <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
+      <div class="vc-field" style="flex:2 1 16rem"><label for="evUrl">Endereço da Evolution</label><input class="vc-input" id="evUrl" type="url" placeholder="https://evolution.seudominio.com" autocomplete="off"></div>
+      <div class="vc-field" style="flex:1 1 10rem"><label for="evInst">Nome da instância</label><input class="vc-input" id="evInst" type="text" autocomplete="off"></div>
+      <div class="vc-field" style="flex:2 1 14rem"><label for="evKey">Chave da API (apikey)</label><input class="vc-input" id="evKey" type="password" autocomplete="new-password" placeholder="Cole aqui para salvar ou trocar"></div>
+    </div>
+    <p class="small" id="evKeyInfo"></p>
+    <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
+      <div class="vc-field" style="max-width:11rem"><label for="evMin">1ª mensagem após (min)</label><input class="vc-input" id="evMin" type="number" min="5" max="1440"></div>
+      <div class="vc-field" style="max-width:11rem"><label for="evHoras">Lembrete após (horas)</label><input class="vc-input" id="evHoras" type="number" min="1" max="70"></div>
+      <div class="vc-field" style="max-width:8rem"><label for="evIni">Das (hora)</label><input class="vc-input" id="evIni" type="number" min="0" max="23"></div>
+      <div class="vc-field" style="max-width:8rem"><label for="evFim">Até (hora)</label><input class="vc-input" id="evFim" type="number" min="1" max="24"></div>
+      <label class="small" style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="evLembrete"> Enviar o lembrete</label>
+    </div>
+    <details style="margin-top:0.6rem"><summary>Textos das mensagens</summary>
+      <p class="small">Use {nome}, {link}, {preco} e {nota}. Toda mensagem precisa ter {link}. Apague o texto para voltar ao padrão.</p>
+      <div class="vc-field"><label for="evMsgResultado">Gerou o resultado e não gerou o Pix</label><textarea class="vc-input" id="evMsgResultado" rows="8"></textarea></div>
+      <div class="vc-field"><label for="evMsgPix">Gerou o Pix e não pagou</label><textarea class="vc-input" id="evMsgPix" rows="8"></textarea></div>
+      <div class="vc-field"><label for="evMsgLembrete">Lembrete</label><textarea class="vc-input" id="evMsgLembrete" rows="5"></textarea></div>
+    </details>
+    <div class="row" style="gap:0.6rem;flex-wrap:wrap;margin-top:0.8rem;align-items:center">
+      <button class="vc-btn vc-btn--sm" id="evSalvar" type="button">Salvar</button>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evTestar" type="button">Testar conexão</button>
+      <input class="vc-input" id="evNumTeste" type="tel" placeholder="Seu WhatsApp, para teste" style="max-width:14rem">
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evEnviarTeste" type="button">Enviar mensagem de teste</button>
+      <button class="vc-btn vc-btn--sm" id="evLigar" type="button">Ligar recuperação</button>
+    </div>
+    <p class="msg" id="evMsg" role="status" aria-live="polite"></p>
+    <div class="stats" id="evStats"></div>
+    <div class="tbl"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>Mensagem</th><th>Envio</th><th>Pagou</th></tr></thead>
+      <tbody id="evLista"></tbody></table></div>
+  </section>
+
   <section class="panel" aria-labelledby="h-parc">
     <div class="row" style="justify-content:space-between"><h2 id="h-parc">Parceiros e UTMs</h2><span class="small">Hoje: <span id="pHoje"></span></span></div>
     <p class="small" style="margin:0">Contam como conversão as vendas pagas em produção de quem chegou por um link com <code>utm_source</code> (vale o último link aberto nos 30 dias anteriores) e os lançamentos manuais. Estornos aparecem na lista e não geram comissão. Cada parceiro entra em <a href="/parceiro" target="_blank" rel="noopener">/parceiro</a> e vê só as conversões dos utm_source dele, sem dados dos clientes.</p>
@@ -404,6 +438,16 @@
 
   <section class="panel" aria-labelledby="h-res">
     <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
+    <form class="row" id="buscaForm" style="gap:0.6rem;flex-wrap:wrap;align-items:flex-end;margin:0.4rem 0 0.8rem">
+      <div class="vc-field" style="flex:1 1 16rem"><label for="busca">Buscar por nome, WhatsApp, e-mail ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
+      <button class="vc-btn vc-btn--sm" type="submit">Buscar</button>
+    </form>
+    <p class="small" style="margin:0 0 0.6rem">Privacidade (LGPD): "Apagar dados" atende um pedido de exclusão. Pedido sem pagamento some por inteiro; pedido pago fica só com o registro da venda (valor, data, Pix e UTM), sem nome, contato, respostas, currículo ou foto. "Parar avisos" tira a pessoa da recuperação pelo WhatsApp.</p>
+    <div class="row" style="gap:0.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.8rem">
+      <div class="vc-field" style="max-width:17rem"><label for="retencaoDias">Apagar pedidos sem pagamento depois de (dias)</label><input class="vc-input" id="retencaoDias" type="number" min="7" max="3650"></div>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="saveRetencao" type="button">Salvar prazo</button>
+      <span class="msg" id="retencaoMsg" role="status" aria-live="polite"></span>
+    </div>
     <div class="tbl"><table>
       <thead><tr><th>Data</th><th>Pessoa</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th></th></tr></thead>
       <tbody id="rows"><tr><td colspan="7" class="small">Carregando…</td></tr></tbody>
@@ -412,5 +456,6 @@
 </main>
 <script src="/admin-secret/admin.js"></script>
 <script src="/admin-secret/admin-parceiros.js"></script>
+<script src="/admin-secret/admin-recuperacao.js"></script>
 </body>
 </html>

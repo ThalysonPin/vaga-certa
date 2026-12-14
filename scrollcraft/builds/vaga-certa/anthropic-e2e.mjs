@@ -4,6 +4,7 @@
 // OPENROUTER_BASE_URL=http://localhost:4700 ANTHROPIC_BASE_URL=http://localhost:4700 OPENROUTER_API_KEY=mock (sem ANTHROPIC_API_KEY).
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4700', DATA = process.env.DATA_DIR;
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -121,7 +122,7 @@ ok(cfg.provedorIA === 'openrouter' && cfg.anthropicKeyFonte === 'nenhuma', 'apag
 
 // 10 · Painel no navegador
 await adm('config', { anthropicKey: BOA, provedorIA: 'anthropic' });
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 const errs = []; pg.on('pageerror', e => errs.push(e.message));
 await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]');

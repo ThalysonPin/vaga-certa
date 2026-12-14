@@ -237,7 +237,7 @@ body.vc-quiz { min-height: 100svh; background: linear-gradient(180deg, #fff 0%, 
 .qplan__pct { margin: 0; font-size: 0.85rem; color: var(--sc-ink-soft); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .qcompare__bar { animation: none; } .qgen li.is-on::before { animation: none; } }
 .upl__drop { margin: -0.3rem 0 0; text-align: center; font-size: 0.9rem; color: var(--sc-ink-soft); }
-@media (hover: none), (pointer: coarse) { .upl__drop { display: none; } }
+@media (hover: none), (pointer: coarse), (max-width: 640px) { .upl__drop { display: none; } }
 .upl--over { border-style: solid; border-color: var(--sc-accent); background: var(--vc-blue-50); box-shadow: 0 0 0 4px color-mix(in oklab, var(--sc-accent) 18%, transparent); }
 .upl--over .upl__drop { color: var(--sc-accent); font-weight: 600; }
 .vc-hint a { color: var(--sc-accent); }

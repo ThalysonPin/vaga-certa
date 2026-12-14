@@ -3,6 +3,7 @@
 // Uso: BASE=http://localhost:3002 DATA_DIR=... node ajustes-e2e.mjs fixtures/sample.json
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 import { passarPlano } from './fixtures/plano.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4600';
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
@@ -28,7 +29,7 @@ const pagar = async id => {
   await fetch(`${BASE}/api/pagamento/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': tok }, body: JSON.stringify({ event: 'PAYMENT_RECEIVED', payment: { id: rec.cobranca.id, externalReference: id } }) });
 };
 
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const errs = [];
 const phone = async ua => {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, userAgent: ua, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -67,7 +68,7 @@ for (const w of [375, 390, 430, 1280]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 800 } });
   const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
   await pg.goto(`${BASE}/`); await pg.waitForTimeout(300);
-  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms')).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
+  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms') && !s.src.endsWith('/js/consent.js')).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
   ok(r.sw <= w && r.scripts.length === 0 && r.btn < 800, `inicial ${w}px: sem rolagem lateral, sem scripts de efeito, botão na primeira tela (${Math.round(r.btn)}px)`);
   await pg.screenshot({ path: `lab/ajustes/lp-${w}.png`, fullPage: true });
   await ctx.close();

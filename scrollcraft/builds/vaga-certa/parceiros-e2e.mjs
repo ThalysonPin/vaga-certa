@@ -4,6 +4,7 @@
 // Requer: mock-abacatepay (4800) e mock-openrouter (4700); servidor com PARCEIROS_CONTAR_SANDBOX=1
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4800';
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -164,7 +165,7 @@ await adm(`parceiros/${pB.id}`, { ativo: true });
 
 // 11 · Telas
 await adm('conversoes', { source: 'vagascg', medium: 'grupos', valor: 12.9, dia: hoje, produto: 'Currículo' });
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const erros = [];
 for (const [w, h] of [[1280, 900], [390, 844]]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });

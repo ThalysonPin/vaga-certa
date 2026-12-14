@@ -8,6 +8,10 @@
   var ENVIAR = location.pathname === '/enviar';
   var KEY = ENVIAR ? 'vc_enviar_v1' : 'vc_quiz_v2';
   var FILE = null; // currículo enviado: fica só na memória (não vai para o rascunho)
+  /* Eventos no Clarity: cada tela vista vira "quiz_05_setores" / "enviar_05_setores", para ver
+     em que pergunta as pessoas desistem (Clarity > Smart events / filtro de eventos). */
+  var FLUXO = ENVIAR ? 'enviar' : 'quiz', vistos = {};
+  function evento(n) { if (vistos[n]) return; vistos[n] = 1; try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   if (ENVIAR) document.title = 'Enviar currículo · Vaga Certa';
   /* Navegador interno do Instagram/Facebook: ele oferece "Salvar as informações"
      sempre que vê um formulário ser enviado com nome, cidade, telefone etc. Por isso
@@ -24,7 +28,7 @@
     temExperiencia: '', experiencias: [{ cargo: '', empresa: '', inicio: '', fim: '', atual: false, atividades: '' }], informal: '',
     habilidades: [], habilidadeOutra: '', competencias: [],
     idiomas: [], turnos: [], inicioImediato: false, cnh: 'Não tenho', veiculo: false,
-    palavras: '', conquista: '', foto: '', consentimento: false,
+    palavras: '', conquista: '', foto: '', consentimento: false, contatoWhats: false,
     // Primeira parte: o plano (perguntas no estilo das plataformas de otimização de currículo)
     prazo: '3m', entrevistas: 3, obstaculo: '', setores: ['Aberto a todos os setores'], nivel: '', tipo: 'integral', modelo: 'qualquer',
     salMin: 1800, salMax: 3000, objetivo: ''
@@ -262,7 +266,7 @@
           '<dl class="review" data-clarity-mask="true">' + row('Nome', S.nome) + row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) +
           row('Vagas', vagas.join(', ')) + row('Escolaridade', [S.escolaridade.nivel, S.escolaridade.situacao].filter(Boolean).join(' · ')) +
           row('Experiência', exp) + row('Qualidades', S.competencias.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
-          '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar minhas respostas para gerar meu currículo e minha análise. Meus dados não são vendidos.</span></label>';
+          '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar minhas respostas para gerar meu currículo e minha análise. Meus dados não são vendidos. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>' + whatsConsent();
       },
       check: function () { return S.consentimento ? '' : 'Marque a autorização para gerar o resultado.'; },
       last: true
@@ -452,6 +456,11 @@
     },
     check: function () { return FILE ? '' : 'Escolha o arquivo ou tire uma foto do seu currículo.'; }
   };
+  // Autorização à parte (opcional) para a Vaga Certa chamar no WhatsApp sobre o resultado.
+  function whatsConsent() {
+    if (!S.whatsapp.replace(/\D/g, '')) return '';
+    return '<label class="consent"><input type="checkbox" name="contatoWhats"' + (S.contatoWhats ? ' checked' : '') + '> <span>Quero receber no WhatsApp avisos sobre o meu resultado, como o link para voltar a ele (no máximo 2 mensagens).</span></label>';
+  }
   var REVISAO_ENVIAR = {
     id: 'revisao',
     render: function () {
@@ -461,7 +470,7 @@
       return head('Tudo certo?', 'Confira antes de enviar', 'A Vaga Certa vai ler seu currículo e reescrever para essas vagas.') +
         '<dl class="review" data-clarity-mask="true">' + row('Arquivo', FILE ? FILE.nome : 'Nenhum') + row('Nome', S.nome) +
         row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) + row('Vagas', vagas.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
-        '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar meu currículo e minhas respostas para gerar meu novo currículo e minha análise. Meus dados não são vendidos.</span></label>';
+        '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar meu currículo e minhas respostas para gerar meu novo currículo e minha análise. Meus dados não são vendidos. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>' + whatsConsent();
     },
     check: function () { return S.consentimento ? '' : 'Marque a autorização para continuar.'; },
     last: true
@@ -490,18 +499,18 @@
         var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
         var d = c.toDataURL('image/jpeg', 0.85);
         URL.revokeObjectURL(url);
-        FILE = { nome: /\.\w+$/.test(nome) ? nome.replace(/\.\w+$/, '.jpg') : 'foto-do-curriculo.jpg', tamanho: Math.round(d.length * 0.75), dados: d };
+        evento('enviar_arquivo_ok'); FILE = { nome: /\.\w+$/.test(nome) ? nome.replace(/\.\w+$/, '.jpg') : 'foto-do-curriculo.jpg', tamanho: Math.round(d.length * 0.75), dados: d };
         show(false);
       };
       im.onerror = function () { URL.revokeObjectURL(url); fail('Não foi possível ler essa foto. Tente outra.'); };
       im.src = url;
       return;
     }
-    if (file.size > 1.35 * 1048576) { fail('Arquivo grande demais (máximo 1,3 MB). Envie um PDF menor ou uma foto do currículo.'); return; }
+    if (file.size > 5 * 1048576) { fail('Arquivo grande demais (máximo 5 MB). Envie um PDF menor ou uma foto do currículo.'); return; }
     var fr = new FileReader();
     fr.onload = function () {
       var d = String(fr.result).replace(/^data:[^;]*;/, 'data:' + (MIME[ext.toLowerCase()] || file.type) + ';');
-      FILE = { nome: nome, tamanho: file.size, dados: d };
+      FILE = { nome: nome, tamanho: file.size, dados: d }; evento('enviar_arquivo_ok');
       show(false);
     };
     fr.onerror = function () { fail('Não foi possível ler esse arquivo.'); };
@@ -535,6 +544,7 @@
   function show(focus) {
     var st = STEPS[at];
     clearTimeout(autoTimer);
+    evento(FLUXO + '_' + (at < 9 ? '0' : '') + (at + 1) + '_' + st.id);
     stepEl.innerHTML = st.render();
     stepEl.classList.remove('is-in'); void stepEl.offsetWidth; stepEl.classList.add('is-in');
     err.hidden = true;
@@ -691,7 +701,7 @@
     payload.momento = (S.nivel === 'primeiro' || S.obstaculo === 'primeiro') ? 'primeiro' : S.obstaculo === 'mudando' ? 'mudar' : S.objetivo === 'salario' ? 'crescer' : 'recolocacao';
     if (ENVIAR) {
       payload = { arquivo: FILE.dados, nome: S.nome, cidade: S.cidade, idade: S.idade, whatsapp: S.whatsapp, email: S.email, linkedin: S.linkedin,
-        vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento,
+        vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento, contatoWhats: S.contatoWhats,
         prazo: S.prazo, entrevistas: S.entrevistas, obstaculo: S.obstaculo, setores: S.setores, nivel: S.nivel, tipo: S.tipo, modelo: S.modelo,
         salMin: S.salMin, salMax: S.salMax, objetivo: S.objetivo, momento: payload.momento };
     }
@@ -703,22 +713,47 @@
     var timer = setInterval(function () {
       if (i < lis.length - 1) { lis[i].classList.remove('is-on'); lis[i].classList.add('is-done'); i++; lis[i].classList.add('is-on'); }
     }, 6000);
-    fetch(ENVIAR ? '/api/importar' : '/api/analisar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    prepararArquivo(payload)
+      .then(function (pl) { return fetch(ENVIAR ? '/api/importar' : '/api/analisar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pl) }); })
       .then(function (r) {
         return r.json().catch(function () { return { erro: r.status === 413 ? 'Arquivo grande demais. Envie um PDF menor ou uma foto do currículo.' : '' }; })
           .then(function (j) { if (!r.ok) { var e = new Error(j.erro || 'Não foi possível gerar agora.'); e.usarQuiz = j.usarQuiz; throw e; } return j; });
       })
       .then(function (j) {
-        clearInterval(timer);
+        clearInterval(timer); evento(FLUXO + '_resultado_gerado');
         try { localStorage.removeItem(KEY); localStorage.setItem('vc_last_result', j.id); } catch (_) { /* ok */ }
         location.href = '/resultado/' + j.id;
       })
       .catch(function (e) {
         clearInterval(timer);
-        load.hidden = true; $('#quiz').hidden = false;
+        load.hidden = true; $('#quiz').hidden = false; vistos[FLUXO + '_erro'] = 0; evento(FLUXO + '_erro');
         fail(e.message + (ENVIAR ? '' : ' Suas respostas continuam salvas.'));
         if (e.usarQuiz) err.insertAdjacentHTML('beforeend', ' <a href="/quiz">Fazer pelo quiz</a>');
       });
+  }
+
+  /* Arquivo acima de ~1 MB sobe antes, em pedaços de até 1,4 MB (o servidor aceita até 2 MB por
+     requisição); o /api/importar recebe só o código do arquivo já enviado. */
+  var PEDACO = 1400000;
+  function prepararArquivo(payload) {
+    if (!ENVIAR || !payload.arquivo || payload.arquivo.length <= PEDACO) return Promise.resolve(payload);
+    var dados = payload.arquivo, total = dados.length, token = '';
+    function manda(offset) {
+      var parte = dados.slice(offset, offset + PEDACO);
+      return fetch('/api/arquivo' + (token ? '/' + token : '') + '?offset=' + offset + '&total=' + total, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: parte })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (!r.ok) { var e = new Error(j.erro || 'Não foi possível enviar o arquivo. Tente de novo.'); e.usarQuiz = j.usarQuiz; throw e; }
+            token = j.token;
+            return j.completo ? null : manda(offset + parte.length);
+          });
+        });
+    }
+    return manda(0).then(function () {
+      var pl = {}; for (var k in payload) if (k !== 'arquivo') pl[k] = payload[k];
+      pl.arquivoToken = token;
+      return pl;
+    });
   }
 
   /* Arrastar o currículo para a caixa do envio (computador). */

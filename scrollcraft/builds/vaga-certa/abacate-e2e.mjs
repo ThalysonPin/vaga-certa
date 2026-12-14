@@ -3,6 +3,7 @@
 // Requer: mock-abacatepay (4800) e mock-asaas (4600); servidor com ABACATEPAY_BASE_URL=http://localhost:4800/v2
 import fs from 'node:fs';
 import { chromium } from 'playwright-core';
+import { semAvisoCookies } from './fixtures/sem-aviso.mjs';
 const BASE = process.env.BASE || 'http://localhost:3002', MOCK = 'http://localhost:4800', MOCKAS = 'http://localhost:4600';
 const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
 const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -109,7 +110,7 @@ ok(JSON.parse(fs.readFileSync(`${process.env.DATA_DIR}/results/${id4}.json`, 'ut
 await adm('config', { paymentMode: 'abacatepay' });
 
 // 6 · Navegador: pagar sem CPF, liberar sozinho e oferta extra pela AbacatePay
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 // IP próprio: o limite de Pix por IP não interfere nas outras suítes.
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, extraHTTPHeaders: ipf() });
 const errs = [];
