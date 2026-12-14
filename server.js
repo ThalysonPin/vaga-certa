@@ -731,7 +731,8 @@ async function handle(req, res) {
       respostas: a, analise: result, meta
     };
     const utmA = utmDoCookie(req); if (utmA) rec.utm = utmA;
-    if (body.contatoWhats === true) rec.contatoWhats = true; // autorizou a Vaga Certa a chamar no WhatsApp sobre o resultado
+    // Avisos sobre o resultado no WhatsApp (recuperação). "Parar avisos" no painel desliga para a pessoa.
+    if (rec.pessoal.whatsapp) rec.contatoWhats = true;
     await writeResult(rec); totalCurriculos++;
     return json(res, 200, { id });
   }
@@ -798,7 +799,7 @@ async function handle(req, res) {
       respostas: out.a, analise: out.result, meta: out.meta
     };
     const utmI = utmDoCookie(req); if (utmI) rec.utm = utmI;
-    if (body.contatoWhats === true) rec.contatoWhats = true;
+    if (rec.pessoal.whatsapp) rec.contatoWhats = true;
     const planoEnvio = cleanPlano(body);
     if (planoEnvio) rec.respostas.plano = planoEnvio;
     await writeResult(rec); totalCurriculos++;
@@ -1324,13 +1325,22 @@ async function handleAdmin(req, res, p, m, url) {
           vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
           fonte: r.meta && r.meta.fonte, modelo: r.meta && r.meta.modelo, erro: r.meta && r.meta.erro, vip: r.vip || null,
           cobranca: r.cobranca ? { id: r.cobranca.id, status: r.cobranca.status, ambiente: r.cobranca.ambiente } : null,
-          pagamento: r.pagamento || null,
+          pagamento: r.pagamento || null, utm: r.utm ? { source: r.utm.source || '', medium: r.utm.medium || '', campaign: r.utm.campaign || '' } : null,
           upsell: r.upsell ? { pago: !!r.upsell.pago, status: r.upsell.cobranca && r.upsell.cobranca.status } : null
         });
       } catch (_) { /* arquivo corrompido */ }
     }
     list.sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
-    return json(res, 200, { total: list.length, pagos: list.filter(x => x.pago).length, ia: list.filter(x => x.fonte === 'openrouter' || x.fonte === 'anthropic').length, itens: list.slice(0, 300) });
+    // Paginação (50 por página) e filtro "só pagos". Os números do topo contam todos os resultados da busca.
+    const soPagos = url.searchParams.get('status') === 'pagos';
+    const filtrada = soPagos ? list.filter(x => x.pago) : list;
+    const por = Math.min(200, Math.max(10, parseInt(url.searchParams.get('por'), 10) || 50));
+    const paginas = Math.max(1, Math.ceil(filtrada.length / por));
+    const pagina = Math.min(paginas, Math.max(1, parseInt(url.searchParams.get('pagina'), 10) || 1));
+    return json(res, 200, {
+      total: list.length, pagos: list.filter(x => x.pago).length, ia: list.filter(x => x.fonte === 'openrouter' || x.fonte === 'anthropic').length,
+      filtrados: filtrada.length, pagina, paginas, por, itens: filtrada.slice((pagina - 1) * por, pagina * por)
+    });
   }
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)$/))) {

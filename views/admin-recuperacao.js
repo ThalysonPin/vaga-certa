@@ -32,6 +32,8 @@
     ativo = !!c.ativo;
     $('evEstado').textContent = ativo ? 'Ligada desde ' + quando(c.desde) : 'Desligada';
     $('evEstado').style.color = ativo ? 'var(--sc-ok, #1a7f37)' : '';
+    var tab = document.getElementById('tab-recuperacao'); // bolinha verde na aba quando ligada
+    if (tab) { tab.classList.toggle('is-on', !!ativo); tab.title = ativo ? 'Recuperação ligada' : ''; }
     $('evLigar').textContent = ativo ? 'Desligar recuperação' : 'Ligar recuperação';
   }
   function relatorio(r) {

@@ -54,16 +54,16 @@ let log = await evoLog();
 ok(r.ok && log.length === 1 && log[0].number === '5567988887777' && /^\[Teste da Vaga Certa\]/.test(log[0].text) && /de 41 para 92/.test(log[0].text), 'mensagem de teste chega no número com 55 + DDD');
 
 // ---------------------------------------------------------------- pedidos
-const antigo = await novo({ whatsapp: '67911110001', contatoWhats: true }); // antes de ligar: nunca recebe
+const antigo = await novo({ whatsapp: '67911110001' }); // antes de ligar: nunca recebe
 await espera(400);
 c = (await adm('recuperacao', { ativo: true })).config;
 ok(c.ativo && c.desde, 'recuperação ligada em ' + c.desde);
-const A = await novo({ nome: 'ana maria souza', whatsapp: '67911110002', contatoWhats: true }); // sem Pix: "resultado" + lembrete
-const B = await novo({ whatsapp: '67911110003' }); // sem autorização: nada
-const C = await novo({ whatsapp: '67911110004', contatoWhats: true }); await pix(C); // Pix pendente: "pix" + lembrete
-const D = await novo({ whatsapp: '67911110005', contatoWhats: true }); await pix(D); await pagar(D); // pagou logo: nada
-const F = await novo({ whatsapp: '11900000000', contatoWhats: true }); // número sem WhatsApp: 3 tentativas e para
-ok(rec(A).contatoWhats === true && !rec(B).contatoWhats, 'pedido guarda a autorização de contato só quando marcada');
+const A = await novo({ nome: 'ana maria souza', whatsapp: '67911110002' }); // sem Pix: "resultado" + lembrete
+const B = await novo({ whatsapp: '', email: 'b@exemplo.com' }); // sem WhatsApp: nada
+const C = await novo({ whatsapp: '67911110004' }); await pix(C); // Pix pendente: "pix" + lembrete
+const D = await novo({ whatsapp: '67911110005' }); await pix(D); await pagar(D); // pagou logo: nada
+const F = await novo({ whatsapp: '11900000000' }); // número sem WhatsApp: 3 tentativas e para
+ok(rec(A).contatoWhats === true && !rec(B).contatoWhats, 'pedido com WhatsApp entra na recuperação; sem WhatsApp, não');
 ok(rec(D).pago, 'pedido D pago antes da 1ª mensagem');
 
 await espera(4500);
@@ -72,7 +72,7 @@ const ma = para(log, '5567911110002'), mc = para(log, '5567911110004');
 ok(ma.length >= 1 && /Oi, Ana!/.test(ma[0].text) && ma[0].text.includes(`/resultado/${A}`) && /R\$ 12,90/.test(ma[0].text) && /acaba em breve/.test(ma[0].text), '1ª mensagem (resultado) com nome, link e preço');
 ok(mc.length >= 1 && /gerou o Pix de R\$ 12,90/.test(mc[0].text) && mc[0].text.includes(`/resultado/${C}`), '1ª mensagem de quem gerou o Pix fala do Pix pendente');
 ok(!para(log, '5567911110001').length, 'pedido de antes de ligar não recebe nada');
-ok(!para(log, '5567911110003').length, 'sem autorização de contato não recebe nada');
+ok(!para(log, '5567911110003').length, 'sem WhatsApp não recebe nada');
 ok(!para(log, '5567911110005').length, 'quem pagou não recebe nada');
 const gaps = log.slice(1).map(x => Date.parse(x.em)).sort().map((t, i, a) => i ? t - a[i - 1] : 999).slice(1);
 ok(gaps.every(g => g >= 170), 'uma mensagem por vez, com intervalo mínimo (' + gaps.join(', ') + ' ms)');
@@ -94,7 +94,7 @@ ok(rel.pagaram === 1 && rel.itens.some(i => i.id === C && i.pagou), 'quem paga d
 
 // Pagou entre a 1ª mensagem e o lembrete: não recebe o lembrete
 await adm('recuperacao', { horas: 70 });
-const G = await novo({ whatsapp: '67911110006', contatoWhats: true });
+const G = await novo({ whatsapp: '67911110006' });
 await espera(2500);
 ok(para(await evoLog(), '5567911110006').length === 1, '1ª mensagem enviada para G');
 await pix(G); await pagar(G); await adm('recuperacao', { horas: 4 });
@@ -104,16 +104,22 @@ ok(para(await evoLog(), '5567911110006').length === 1, 'G pagou depois da 1ª: o
 // Fora do horário: espera
 const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Campo_Grande', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
 await adm('recuperacao', h < 23 ? { horaIni: h + 1, horaFim: 24 } : { horaIni: 0, horaFim: 23 });
-const H = await novo({ whatsapp: '67911110007', contatoWhats: true });
+const H = await novo({ whatsapp: '67911110007' });
 await espera(2000);
 ok(!para(await evoLog(), '5567911110007').length, 'fora do horário escolhido não envia');
 await adm('recuperacao', { horaIni: 0, horaFim: 24 });
 await espera(2000);
 ok(para(await evoLog(), '5567911110007').length === 1, 'quando entra no horário, envia');
 
+// "Parar avisos" no painel: a pessoa sai da recuperação
+const J = await novo({ whatsapp: '67911110009' });
+await adm(`resultados/${J}/sem-whats`, {});
+await espera(2000);
+ok(!para(await evoLog(), '5567911110009').length && rec(J).contatoWhats === false, '"Parar avisos": não envia');
+
 // Desligar: nada mais sai
 await adm('recuperacao', { ativo: false });
-const I = await novo({ whatsapp: '67911110008', contatoWhats: true });
+const I = await novo({ whatsapp: '67911110008' });
 await espera(2000);
 ok(!para(await evoLog(), '5567911110008').length, 'desligada: não envia');
 
@@ -127,7 +133,7 @@ ok(c.msg.resultado === c.padrao.resultado, 'texto vazio volta ao padrão');
 const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errs = []; pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]');
+await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]'); await pg.click('[data-aba-btn=recuperacao]');
 await pg.waitForFunction(() => document.getElementById('evInst').value === 'vc');
 ok(/Desligada/.test(await pg.textContent('#evEstado')) && /evo-test|Chave salva/.test(await pg.textContent('#evKeyInfo')), 'painel mostra estado e chave mascarada');
 ok(await pg.locator('#evLista tr').count() >= 8, 'painel lista os envios (' + await pg.locator('#evLista tr').count() + ' linhas)');
@@ -139,7 +145,7 @@ await pg.click('#evLigar'); await pg.waitForFunction(() => /Desligada/.test(docu
 await pg.locator('#recuperacao').screenshot({ path: 'lab/recuperacao/painel.png' });
 // Oferta por tempo no painel
 const amanha = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(new Date(Date.now() + 864e5));
-await pg.fill('#ofertaFim', amanha); await pg.click('#savePromo');
+await pg.click('[data-aba-btn=pagamento]'); await pg.fill('#ofertaFim', amanha); await pg.click('#savePromo');
 await pg.waitForFunction(() => /até \d\d\/\d\d\/\d{4}/.test(document.getElementById('promoInfo').textContent));
 ok(true, 'painel da oferta: ' + await pg.textContent('#promoInfo'));
 await pg.fill('#ofertaFim', ''); await pg.click('#savePromo'); await pg.waitForFunction(() => /em breve/.test(document.getElementById('promoInfo').textContent));

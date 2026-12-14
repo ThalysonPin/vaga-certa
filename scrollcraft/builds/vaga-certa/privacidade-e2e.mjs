@@ -36,10 +36,10 @@ html = await (await fetch(`${BASE}/`)).text();
 ok(/href="\/privacidade">Política de privacidade/.test(html) && /data-cookies/.test(html), 'página inicial tem link da política e das preferências de cookies');
 ok(!/clarity\.ms\/tag/.test(html) && /\/js\/consent\.js/.test(html), 'Clarity não vem direto no HTML (só pelo aviso de cookies)');
 for (const pg of ['quiz', 'enviar']) { const h = await (await fetch(`${BASE}/${pg}`)).text(); ok(!/clarity\.ms\/tag/.test(h) && /consent\.js/.test(h), `/${pg} sem Clarity direto, com aviso de cookies`); }
-ok((fs.readFileSync('../../../public/js/quiz.js', 'utf8').match(/não são vendidos\. <a href="\/privacidade"[^>]*>Política de privacidade/g) || []).length === 2, 'autorização do quiz e do envio tem link para a política');
+ok((fs.readFileSync('../../../public/js/quiz.js', 'utf8').match(/minha análise\. <a href="\/privacidade"[^>]*>Política de privacidade/g) || []).length === 2 && !/não são vendidos/.test(fs.readFileSync('../../../public/js/quiz.js', 'utf8')), 'autorização do quiz e do envio tem link para a política');
 
 // ---------------------------------------------------------------- busca, parar avisos e apagar
-const semPagar = await novo({ nome: 'Rita Apagar Silva', whatsapp: '67922220001', contatoWhats: true });
+const semPagar = await novo({ nome: 'Rita Apagar Silva', whatsapp: '67922220001' });
 fs.writeFileSync(`${DATA}/fotos-pro/${semPagar}.png`, 'x');
 let lista = await adm('resultados?q=rita apagar');
 ok(lista.itens.length === 1 && lista.itens[0].id === semPagar && lista.itens[0].contatoWhats, 'busca por nome no painel acha só o pedido');
@@ -123,7 +123,7 @@ ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 
 // Painel: busca e apagar com confirmação
 pg = await nova(1280, 900);
 pg.on('dialog', d => d.accept());
-await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]');
+await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]'); await pg.click('[data-aba-btn=resultados]');
 await pg.waitForFunction(() => document.getElementById('retencaoDias').value === '90');
 await pg.fill('#busca', 'Recente Sem Pagar'); await pg.click('#buscaForm button[type=submit]');
 await pg.waitForFunction(() => document.querySelectorAll('#rows tr').length === 1 && /Recente/.test(document.getElementById('rows').textContent));

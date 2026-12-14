@@ -21,7 +21,7 @@ page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 const shot = async n => page.screenshot({ path: `${OUT}/${tag}-${n}.png`, fullPage: false });
 const next = async () => { await page.click('#next'); await page.waitForTimeout(250); };
 
-{ const a0 = await ctx.newPage(); await a0.goto(`${BASE}/admin-secret`); await a0.fill('#senha', env.ADMIN_PASSWORD); await a0.click('button[type=submit]'); await a0.waitForSelector('input[name=pm]'); await a0.waitForTimeout(300); await a0.click('label:has-text("Desligado")'); await a0.waitForTimeout(300); await a0.close(); }
+{ const a0 = await ctx.newPage(); await a0.goto(`${BASE}/admin-secret`); await a0.fill('#senha', env.ADMIN_PASSWORD); await a0.click('button[type=submit]'); await a0.click('[data-aba-btn=pagamento]'); await a0.waitForSelector('input[name=pm]'); await a0.waitForTimeout(300); await a0.click('label:has-text("Desligado")'); await a0.waitForTimeout(300); await a0.close(); }
 await page.goto(`${BASE}/quiz`);
 await page.evaluate(() => localStorage.clear()); await page.reload();
 // 1 · plano (perguntas do começo)
@@ -41,7 +41,7 @@ await page.click('text=Tarde'); await page.click('label:has-text("Posso começar
 await page.fill('[name=palavras]', 'esforçado, educado, curioso'); await page.fill('[name=conquista]', 'Organizei o estoque de peças da oficina numa planilha'); await next();
 await page.setInputFiles('#fileFoto', 'lab/foto-teste.jpg'); await page.waitForTimeout(700); await shot('13-foto'); await next();
 await next(); console.log('validação consentimento:', await page.textContent('#err'));
-await page.click('.consent'); await shot('14-revisao');
+await page.check('.consent input'); await shot('14-revisao');
 await Promise.all([page.waitForURL(/\/resultado\//, { timeout: 90000 }), page.click('#next')]);
 await page.waitForSelector('.rintro h1'); await page.waitForTimeout(800);
 const url = page.url(); const id = url.split('/').pop(); console.log('resultado:', url);
@@ -67,9 +67,9 @@ const dl = await page.request.get(`${BASE}/curriculo/${id}/simples`, { maxRedire
 // admin -> modo teste
 { const c2 = await browser.newContext(); const a2 = await c2.newPage(); await a2.goto(`${BASE}/admin-secret`); await a2.fill('#senha', 'errada123'); await a2.click('button[type=submit]'); console.log('senha errada:', await a2.textContent('#e')); await c2.close(); }
 const admin = await ctx.newPage();
-await admin.goto(`${BASE}/admin-secret`); await admin.waitForSelector('#rows tr td');
+await admin.goto(`${BASE}/admin-secret`); await admin.click('[data-aba-btn=resultados]'); await admin.waitForSelector('#rows tr td');
 await admin.waitForTimeout(500); await admin.screenshot({ path: `${OUT}/${tag}-30-admin.png`, fullPage: true });
-await admin.click('label:has-text("Teste")'); await admin.waitForTimeout(400); console.log('admin:', await admin.textContent('#msg'));
+await admin.click('[data-aba-btn=pagamento]'); await admin.click('label:has-text("Teste")'); await admin.waitForTimeout(400); console.log('admin:', await admin.textContent('#msg'));
 
 await page.click('#pay'); await page.waitForSelector('.unlocked', { timeout: 10000 }); await page.waitForTimeout(500);
 console.log('liberado. watermark presente:', await page.locator('.wm').count(), '| contato:', (await page.textContent('.cv--foto .cv__contact')));

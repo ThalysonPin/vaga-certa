@@ -335,11 +335,24 @@
     (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).then(function () { b.textContent = 'Copiado'; setTimeout(function () { b.textContent = 'Copiar'; }, 1500); }).catch(function () { document.execCommand('copy'); });
   });
 
+  var pagina = 1;
+  // Origem da venda: utm_source / utm_medium (e a campanha, se houver). Sem UTM = acesso direto.
+  function utmCell(u) {
+    if (!u || !u.source) return '<span class="small">Direto</span>';
+    return '<div class="utm"><b>' + esc(u.source) + '</b>' + (u.medium ? '<div class="small">' + esc(u.medium) + '</div>' : '') + (u.campaign ? '<div class="small">' + esc(u.campaign) + '</div>' : '') + '</div>';
+  }
+  function pager(d) {
+    $('pager').hidden = d.paginas <= 1;
+    $('pgInfo').textContent = 'Página ' + d.pagina + ' de ' + d.paginas + ' · ' + d.filtrados + (d.filtrados === 1 ? ' resultado' : ' resultados');
+    $('pgPrev').disabled = d.pagina <= 1; $('pgNext').disabled = d.pagina >= d.paginas;
+  }
   function loadRows() {
-    var q = $('busca').value.trim();
-    return api('resultados' + (q ? '?q=' + encodeURIComponent(q) : '')).then(function (d) {
+    var q = $('busca').value.trim(), st = $('fStatus').value;
+    var qs = '?pagina=' + pagina + (q ? '&q=' + encodeURIComponent(q) : '') + (st ? '&status=' + st : '');
+    return api('resultados' + qs).then(function (d) {
       $('s-total').textContent = d.total; $('s-ia').textContent = d.ia; $('s-pagos').textContent = d.pagos;
-      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="7" class="small">' + (q ? 'Nada encontrado para essa busca.' : 'Nenhum resultado ainda.') + '</td></tr>'; return; }
+      pagina = d.pagina; pager(d);
+      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="8" class="small">' + (q ? 'Nada encontrado para essa busca.' : st ? 'Nenhuma venda ainda.' : 'Nenhum resultado ainda.') + '</td></tr>'; return; }
       $('rows').innerHTML = d.itens.map(function (r) {
         var ger = (r.fonte === 'openrouter' || r.fonte === 'anthropic') ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
           : '<span class="tag tag--local">Local</span><div class="small">' + esc(r.erro || '') + '</div>';
@@ -353,13 +366,14 @@
           '<td>' + (r.pago ? '<span class="tag tag--pago">Pago</span><div class="small">' + esc((r.pagamento && r.pagamento.modo) || '') + '</div>' : '<span class="small">Prévia</span>') +
             (r.cobranca ? '<div class="small">Pix ' + esc(r.cobranca.status || '') + (r.cobranca.ambiente === 'sandbox' ? ' (sandbox)' : '') + '</div>' : '') +
             (r.upsell ? '<div class="small">' + (r.upsell.pago ? '<span class="tag tag--pago">E-books</span>' : 'E-books: ' + esc(r.upsell.status || 'pendente')) + '</div>' : '') + '</td>' +
+          '<td>' + utmCell(r.utm) + '</td>' +
           '<td class="row">' + (r.apagado ? '<span class="small">Dados apagados</span>' :
             '<a class="small" href="/resultado/' + esc(r.id) + '" target="_blank" rel="noopener">Abrir</a>' +
             '<button class="vc-btn vc-btn--ghost vc-btn--sm" data-id="' + esc(r.id) + '" data-pago="' + (r.pago ? '0' : '1') + '" type="button">' + (r.pago ? 'Bloquear' : 'Liberar') + '</button>' +
             (r.contatoWhats ? '<button class="linkbtn small" data-semwhats="' + esc(r.id) + '" type="button">Parar avisos</button>' : '') +
             '<button class="linkbtn small" data-apagar="' + esc(r.id) + '" data-nome="' + esc(r.nome) + '" data-pagou="' + (r.pago ? '1' : '0') + '" type="button" style="color:#B42318">Apagar dados</button>') + '</td></tr>';
       }).join('');
-    }).catch(function (e) { $('rows').innerHTML = '<tr><td colspan="7" class="small">' + esc(e.message) + '</td></tr>'; });
+    }).catch(function (e) { $('rows').innerHTML = '<tr><td colspan="8" class="small">' + esc(e.message) + '</td></tr>'; });
   }
   $('rows').addEventListener('click', function (ev) {
     var del = ev.target.closest('button[data-apagar]');
@@ -377,7 +391,11 @@
     api('resultados/' + b.dataset.id + '/pago', { method: 'POST', body: { pago: b.dataset.pago === '1' } }).then(loadRows).catch(function (e) { alert(e.message); });
   });
   $('reload').addEventListener('click', loadRows);
-  $('buscaForm').addEventListener('submit', function (ev) { ev.preventDefault(); loadRows(); });
+  $('buscaForm').addEventListener('submit', function (ev) { ev.preventDefault(); pagina = 1; loadRows(); });
+  $('fStatus').addEventListener('change', function () { pagina = 1; loadRows(); });
+  function irPara(n) { pagina = n; loadRows().then(function () { document.getElementById('h-res').scrollIntoView({ block: 'start' }); }); }
+  $('pgPrev').addEventListener('click', function () { irPara(pagina - 1); });
+  $('pgNext').addEventListener('click', function () { irPara(pagina + 1); });
   $('saveRetencao').addEventListener('click', function () {
     var m = $('retencaoMsg');
     api('config', { method: 'POST', body: { retencaoDias: $('retencaoDias').value } }).then(loadConfig)

@@ -126,7 +126,7 @@ const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applic
 const pg = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
 const errs = []; pg.on('pageerror', e => errs.push(e.message));
 await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]');
-await pg.waitForSelector('#anthropicKeyInfo');
+await pg.click('[data-aba-btn=ia]'); await pg.waitForSelector('#anthropicKeyInfo');
 await pg.waitForFunction(() => /Chave ativa/.test(document.getElementById('anthropicKeyInfo').textContent));
 ok(await pg.isChecked('input[name=prov][value=anthropic]') && /Anthropic \(claude-opus-5-5\)/.test(await pg.textContent('#provInfo')), 'painel: “Anthropic” marcado e o texto diz quem escreve agora');
 ok(/sempre feita pela OpenRouter/.test(await pg.textContent('#provInfo')), 'painel avisa que a foto continua pela OpenRouter');

@@ -57,6 +57,9 @@
   @media (max-width: 560px) { .arte { grid-template-columns: 1fr; } }
   .tag--off { background: #F1F3F7; color: #5B6577; }
   .tag--ok { background: #E7F6EC; color: #1A7F37; }
+  .pager { display: flex; align-items: center; justify-content: center; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.9rem; }
+  .pager[hidden] { display: none; }
+  .utm b { font-weight: 600; }
   .tag--bad { background: #FDECEC; color: #B42318; }
   .keys { list-style: none; margin: 0 0 0.7rem; padding: 0; display: grid; gap: 0.45rem; }
   .keys li { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.8rem; padding: 0.6rem 0.8rem; border-radius: 12px; background: #F6F8FC; box-shadow: inset 0 0 0 1px #E3E8F2; }
@@ -77,6 +80,30 @@
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   @media (max-width: 760px) { .filtros { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  /* Abas do painel */
+  .painel-top { display: grid; gap: 0.2rem; }
+  .painel-top p { margin: 0; color: var(--sc-ink-soft); }
+  .abas { position: sticky; top: var(--top-h, 62px); z-index: 4; display: flex; gap: 0.35rem; overflow-x: auto; scrollbar-width: none;
+    margin: -0.6rem calc(var(--sc-gutter) * -1) 0; padding: 0.6rem var(--sc-gutter); background: var(--sc-surface);
+    box-shadow: 0 1px 0 #DFE6F1; }
+  .abas::-webkit-scrollbar { display: none; }
+  .aba-btn { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; flex: none; border: 0; cursor: pointer;
+    padding: 0.6rem 0.95rem; border-radius: 999px; background: transparent; color: var(--sc-ink-soft); font: 500 0.95rem/1 var(--sc-font-body, inherit); white-space: nowrap;
+    transition: background-color .15s, color .15s; }
+  .aba-btn:hover { background: #fff; color: var(--sc-ink); }
+  .aba-btn[aria-selected="true"] { background: #fff; color: #1F4FD8; font-weight: 600; box-shadow: inset 0 0 0 1px #C9D6F2, 0 1px 2px rgba(20,33,61,.06); }
+  .aba-btn:focus-visible { outline: 2px solid #1F4FD8; outline-offset: 2px; }
+  .aba-dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: #1A7F37; }
+  .aba-btn.is-on .aba-dot { display: inline-block; }
+  .aba { display: grid; gap: 2rem; }
+  .aba[hidden] { display: none; }
+  @media (max-width: 560px) {
+    .aba-btn { padding: 0.55rem 0.8rem; font-size: 0.9rem; }
+    .abas { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+    .abas.fim { -webkit-mask-image: none; mask-image: none; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; justify-self: stretch; }
+    .seg label { border-radius: 12px; text-align: center; }
+  }
 </style>
 </head>
 <body>
@@ -85,8 +112,17 @@
   <form method="post" action="/admin-secret/logout"><button type="submit">Sair</button></form>
 </header>
 <main class="wrap">
-  <h1>Painel da IA</h1>
+  <div class="painel-top"><h1>Painel</h1><p class="small" id="abaDesc"></p></div>
+  <nav class="abas" id="abas" role="tablist" aria-label="Seções do painel">
+    <button type="button" role="tab" class="aba-btn" id="tab-resultados" data-aba-btn="resultados" aria-controls="aba-resultados" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="M3 17h14M5 14V9m5 5V5m5 9v-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Resultados</span></button>
+    <button type="button" role="tab" class="aba-btn" id="tab-pagamento" data-aba-btn="pagamento" aria-controls="aba-pagamento" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 8.5h15M6 12.5h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Pagamento e oferta</span></button>
+    <button type="button" role="tab" class="aba-btn" id="tab-parceiros" data-aba-btn="parceiros" aria-controls="aba-parceiros" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="2.6" stroke="currentColor" stroke-width="1.7"/><circle cx="14" cy="8" r="2.1" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 16c.6-2.6 2.3-4 4.5-4s3.9 1.4 4.5 4M12 12.3c.6-.2 1.3-.3 2-.3 1.9 0 3.2 1.2 3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Parceiros</span></button>
+    <button type="button" role="tab" class="aba-btn" id="tab-recuperacao" data-aba-btn="recuperacao" aria-controls="aba-recuperacao" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="M3.5 16.5l1-3.2A6.5 6.5 0 1 1 7 15.6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Recuperação</span><i class="aba-dot" aria-hidden="true"></i></button>
+    <button type="button" role="tab" class="aba-btn" id="tab-ia" data-aba-btn="ia" aria-controls="aba-ia" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span>IA</span></button>
+    <button type="button" role="tab" class="aba-btn" id="tab-site" data-aba-btn="site" aria-controls="aba-site" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 10h15M10 2.5c2 2.2 3 4.7 3 7.5s-1 5.3-3 7.5c-2-2.2-3-4.7-3-7.5s1-5.3 3-7.5z" stroke="currentColor" stroke-width="1.7"/></svg><span>Site</span></button>
+  </nav>
 
+  <div class="aba" id="aba-resultados" role="tabpanel" aria-labelledby="tab-resultados" hidden>
   <section class="panel" aria-labelledby="h-num">
     <h2 id="h-num">Resumo</h2>
     <div class="stats">
@@ -95,7 +131,260 @@
       <div><b id="s-pagos">0</b><span>liberados (pagos)</span></div>
     </div>
   </section>
+  <section class="panel" aria-labelledby="h-res">
+    <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
+    <form class="row" id="buscaForm" style="gap:0.6rem;flex-wrap:wrap;align-items:flex-end;margin:0.4rem 0 0.8rem">
+      <div class="vc-field" style="flex:1 1 16rem"><label for="busca">Buscar por nome, WhatsApp, e-mail ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
+      <div class="vc-field" style="max-width:12rem"><label for="fStatus">Mostrar</label><select class="vc-input" id="fStatus"><option value="">Todos</option><option value="pagos">Só pagos</option></select></div>
+      <button class="vc-btn vc-btn--sm" type="submit">Buscar</button>
+    </form>
+    <p class="small" style="margin:0 0 0.6rem">Privacidade (LGPD): "Apagar dados" atende um pedido de exclusão. Pedido sem pagamento some por inteiro; pedido pago fica só com o registro da venda (valor, data, Pix e UTM), sem nome, contato, respostas, currículo ou foto. "Parar avisos" tira a pessoa da recuperação pelo WhatsApp.</p>
+    <div class="row" style="gap:0.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.8rem">
+      <div class="vc-field" style="max-width:17rem"><label for="retencaoDias">Apagar pedidos sem pagamento depois de (dias)</label><input class="vc-input" id="retencaoDias" type="number" min="7" max="3650"></div>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="saveRetencao" type="button">Salvar prazo</button>
+      <span class="msg" id="retencaoMsg" role="status" aria-live="polite"></span>
+    </div>
+    <div class="tbl"><table>
+      <thead><tr><th>Data</th><th>Pessoa</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th>Origem (UTM)</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="8" class="small">Carregando…</td></tr></tbody>
+    </table></div>
+    <nav class="pager" id="pager" aria-label="Páginas dos resultados" hidden>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="pgPrev" type="button">‹ Anterior</button>
+      <span class="small" id="pgInfo"></span>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="pgNext" type="button">Próxima ›</button>
+    </nav>
+  </section>
+  </div>
 
+  <div class="aba" id="aba-pagamento" role="tabpanel" aria-labelledby="tab-pagamento" hidden>
+  <section class="panel" aria-labelledby="h-pg">
+    <h2 id="h-pg">Pagamento</h2>
+    <div class="seg" role="radiogroup" aria-label="Modo de pagamento">
+      <label><input type="radio" name="pm" value="desligado"> Desligado</label>
+      <label><input type="radio" name="pm" value="teste"> Teste (libera sem cobrar)</label>
+      <label><input type="radio" name="pm" value="abacatepay"> AbacatePay (Pix) <span class="tag tag--pago">principal</span></label>
+      <label><input type="radio" name="pm" value="asaas"> Asaas (Pix)</label>
+    </div>
+    <p class="msg" id="pmMsg" role="status" aria-live="polite"></p>
+    <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. AbacatePay e Asaas geram um Pix de verdade e liberam quando o pagamento é confirmado. Na AbacatePay o cliente não precisa digitar CPF; no Asaas, precisa. Só dá para escolher um gateway depois de salvar a chave dele abaixo. Quem já gerou um Pix no gateway anterior continua sendo liberado normalmente.</p>
+    <h3 style="margin:0.6rem 0 0;font-size:1rem">Preço do currículo</h3>
+    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
+      <div class="vc-field" style="max-width:11rem"><label for="precoPor">Valor (R$)</label>
+        <input class="vc-input" id="precoPor" type="number" min="5" max="10000" step="0.01" inputmode="decimal"></div>
+      <div class="vc-field" style="max-width:13rem"><label for="precoDe">Preço de comparação (R$)</label>
+        <input class="vc-input" id="precoDe" type="number" min="5" max="10000" step="0.01" inputmode="decimal"></div>
+      <div class="vc-field" style="max-width:9rem"><label for="precoPct">Desconto (%)</label>
+        <input class="vc-input" id="precoPct" type="number" min="0" max="95" step="1" inputmode="numeric"></div>
+      <button class="vc-btn vc-btn--sm" id="savePreco" type="button">Salvar preço</button>
+    </div>
+    <p class="small">Os três campos andam juntos: mudar o valor ou o preço de comparação recalcula o desconto; mudar o desconto recalcula o valor a partir do preço de comparação. O preço de comparação aparece riscado na oferta. Mínimo de R$ 5,00 (exigência do Asaas). Quem já gerou um Pix paga o valor daquele Pix.</p>
+    <p class="msg" id="precoMsg" role="status" aria-live="polite"></p>
+    <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta por tempo limitado</h3>
+    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
+      <div class="vc-field" style="max-width:15rem"><label for="ofertaFim">O desconto vale até (opcional)</label>
+        <input class="vc-input" id="ofertaFim" type="date"></div>
+      <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
+    </div>
+    <p class="small" id="promoInfo"></p>
+    <p class="small">Sem data, a página mostra "Oferta por tempo limitado: o desconto acaba em breve". Com data, mostra até que dia vale e, depois desse dia, a página passa a cobrar o preço de comparação. Quem já gerou o Pix paga o valor que viu.</p>
+    <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
+  </section>
+  <section class="panel" aria-labelledby="h-up">
+    <div class="row" style="justify-content:space-between"><h2 id="h-up">Upsell: e-books</h2><span class="tag" id="upStatus"></span></div>
+    <p class="small">Aparece para quem acabou de liberar o currículo, com um Pix separado. Depois de pago, a pessoa baixa os e-books na mesma página.</p>
+    <label class="switch"><input type="checkbox" id="upAtivo"> Oferta ligada</label>
+    <div class="grid2">
+      <div class="vc-field"><label for="upTitulo">Título da oferta</label><input class="vc-input" id="upTitulo" maxlength="120"></div>
+      <div class="vc-field"><label for="upDescricao">Frase curta</label><input class="vc-input" id="upDescricao" maxlength="300"></div>
+      <div class="vc-field"><label for="upPreco">Preço (R$)</label><input class="vc-input" id="upPreco" type="number" min="0" step="0.01" inputmode="decimal"></div>
+      <div class="vc-field"><label for="upPrecoDe">Preço "de" riscado (R$, opcional)</label><input class="vc-input" id="upPrecoDe" type="number" min="0" step="0.01" inputmode="decimal"></div>
+    </div>
+    <div class="arte">
+      <div class="arte__prev" id="upImgPrev"><span class="small">Sem imagem</span></div>
+      <div class="arte__info">
+        <strong>Arte da oferta</strong>
+        <p class="small" id="upImgInfo">Aparece no topo da oferta. Use uma imagem horizontal, como 1200 × 675 (16:9). JPG, PNG ou WebP.</p>
+        <div class="row">
+          <label class="vc-btn vc-btn--sm" style="cursor:pointer"><span id="upImgBtn">Enviar imagem</span><input type="file" id="upImg" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="upImgDel" hidden>Remover imagem</button>
+        </div>
+      </div>
+    </div>
+    <div id="ebooks" style="display:grid;gap:0.7rem"></div>
+    <div class="row"><button class="vc-btn" id="saveUp" type="button">Salvar upsell</button></div>
+    <p class="msg" id="upMsg" role="status" aria-live="polite"></p>
+  </section>
+  <section class="panel" aria-labelledby="h-ab">
+    <h2 id="h-ab">AbacatePay <span class="tag tag--pago">principal</span></h2>
+    <div class="vc-field">
+      <label for="abacateKey">Chave da API da AbacatePay</label>
+      <input class="vc-input" id="abacateKey" type="password" autocomplete="off" placeholder="abc_prod_... ou abc_dev_...">
+      <p class="vc-hint" id="abacateKeyInfo">Nenhuma chave salva.</p>
+      <p class="vc-hint">Crie em AbacatePay: Integração, Chaves de API (versão 2). Permissões: TRANSPARENT:CREATE e TRANSPARENT:READ (STORE:READ é opcional, para o teste mostrar o nome da loja). Chave <b>abc_dev_</b> é de teste e não cobra de verdade; <b>abc_prod_</b> é de produção.</p>
+    </div>
+    <div class="vc-field">
+      <label for="abWhUrl">URL do webhook (cole na AbacatePay: Integração, Webhooks, Webhook v2)</label>
+      <div class="row"><input class="vc-input" id="abWhUrl" readonly style="flex:1 1 20rem"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="abWhUrl">Copiar</button></div>
+    </div>
+    <div class="vc-field">
+      <label for="abWhSecret">Secret do webhook</label>
+      <div class="row"><input class="vc-input" id="abWhSecret" readonly style="flex:1 1 20rem" placeholder="Clique em Gerar secret"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="abWhSecret">Copiar</button><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="genAbSecret">Gerar secret</button></div>
+      <p class="vc-hint">Cole no campo “Secret” do webhook. Eventos: transparent.completed (e transparent.refunded e transparent.disputed, para bloquear estornos). Crie o webhook no mesmo modo da chave (teste ou produção). Sem webhook a página ainda confere o pagamento sozinha a cada poucos segundos enquanto o cliente está nela.</p>
+    </div>
+    <div class="row">
+      <button class="vc-btn" id="saveAbacate" type="button">Salvar AbacatePay</button>
+      <button class="vc-btn vc-btn--ghost" id="testAbacate" type="button">Testar conexão</button>
+      <button class="vc-btn vc-btn--ghost" id="clearAbacate" type="button">Apagar chave</button>
+    </div>
+    <p class="msg" id="abacateMsg" role="status" aria-live="polite"></p>
+  </section>
+  <section class="panel" aria-labelledby="h-as">
+    <h2 id="h-as">Asaas</h2>
+    <div class="seg" role="radiogroup" aria-label="Ambiente do Asaas">
+      <label><input type="radio" name="aenv" value="sandbox"> Sandbox (testes)</label>
+      <label><input type="radio" name="aenv" value="producao"> Produção</label>
+    </div>
+    <div class="vc-field">
+      <label for="asaasKey">Chave da API do Asaas</label>
+      <input class="vc-input" id="asaasKey" type="password" autocomplete="off" placeholder="$aact_...">
+      <p class="vc-hint" id="asaasKeyInfo">Nenhuma chave salva.</p>
+      <p class="msg bad" id="asaasWarn" hidden></p>
+    </div>
+    <div class="vc-field">
+      <label for="whUrl">URL do webhook (cole no Asaas: Integrações, Webhooks)</label>
+      <div class="row"><input class="vc-input" id="whUrl" readonly style="flex:1 1 20rem"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="whUrl">Copiar</button></div>
+      <p class="vc-hint">Precisa ser um endereço público com HTTPS. Em localhost o webhook não chega, mas a página confere o pagamento sozinha a cada poucos segundos.</p>
+    </div>
+    <div class="vc-field">
+      <label for="whToken">Token de autenticação do webhook</label>
+      <div class="row"><input class="vc-input" id="whToken" readonly style="flex:1 1 20rem" placeholder="Clique em Gerar token"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="whToken">Copiar</button><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="genToken">Gerar token</button></div>
+      <p class="vc-hint">Cole este token no campo “Token de autenticação” do webhook no Asaas. Eventos: PAYMENT_RECEIVED e PAYMENT_CONFIRMED (e PAYMENT_REFUNDED, se quiser bloquear estornos).</p>
+    </div>
+    <div class="row">
+      <button class="vc-btn" id="saveAsaas" type="button">Salvar Asaas</button>
+      <button class="vc-btn vc-btn--ghost" id="testAsaas" type="button">Testar conexão</button>
+      <button class="vc-btn vc-btn--ghost" id="clearAsaas" type="button">Apagar chave</button>
+    </div>
+    <p class="msg" id="asaasMsg" role="status" aria-live="polite"></p>
+  </section>
+  </div>
+
+  <div class="aba" id="aba-parceiros" role="tabpanel" aria-labelledby="tab-parceiros" hidden>
+  <section class="panel" aria-labelledby="h-parc">
+    <div class="row" style="justify-content:space-between"><h2 id="h-parc">Parceiros e UTMs</h2><span class="small">Hoje: <span id="pHoje"></span></span></div>
+    <p class="small" style="margin:0">Contam como conversão as vendas pagas em produção de quem chegou por um link com <code>utm_source</code> (vale o último link aberto nos 30 dias anteriores) e os lançamentos manuais. Estornos aparecem na lista e não geram comissão. Cada parceiro entra em <a href="/parceiro" target="_blank" rel="noopener">/parceiro</a> e vê só as conversões dos utm_source dele, sem dados dos clientes.</p>
+
+    <form id="pFiltro" class="filtros">
+      <div class="vc-field"><label for="fDe">De</label><input class="vc-input" type="date" id="fDe"></div>
+      <div class="vc-field"><label for="fAte">Até</label><input class="vc-input" type="date" id="fAte"></div>
+      <div class="vc-field"><label for="fSource">utm_source</label><select class="vc-input" id="fSource"><option value="">Todos</option></select></div>
+      <div class="vc-field"><label for="fMedium">utm_medium</label><select class="vc-input" id="fMedium"><option value="">Todos</option></select></div>
+      <div class="row filtros__acoes">
+        <button class="vc-btn vc-btn--sm" type="submit">Filtrar</button>
+        <button class="linkbtn" type="button" data-periodo="semana">Esta semana</button>
+        <button class="linkbtn" type="button" data-periodo="semana-passada">Semana passada</button>
+        <button class="linkbtn" type="button" data-periodo="30">30 dias</button>
+        <button class="linkbtn" type="button" data-periodo="tudo">Tudo</button>
+      </div>
+    </form>
+    <div class="stats" id="pStats"></div>
+    <div class="tbl"><table><thead><tr><th>utm_source</th><th>Parceiro</th><th>Visitas</th><th>Vendas</th><th>Estornos</th><th>Faturamento</th><th>Comissão</th></tr></thead><tbody id="pPorSource"></tbody></table></div>
+    <details>
+      <summary><b>Conversões no filtro</b> <span class="small" id="pConvN"></span></summary>
+      <div class="tbl"><table><thead><tr><th>Data</th><th>UTM</th><th>Produto</th><th>Valor</th><th>Comissão</th><th>Situação</th><th>Origem</th><th></th></tr></thead><tbody id="pConv"></tbody></table></div>
+    </details>
+
+    <h3 class="h3">Parceiros</h3>
+    <div class="tbl"><table><thead><tr><th>Parceiro</th><th>Usuário</th><th>utm_source</th><th>Comissão</th><th>A receber</th><th>Situação</th><th></th></tr></thead><tbody id="pLista"></tbody></table></div>
+    <form id="pForm" class="sub">
+      <h4 id="pFormTit">Novo parceiro</h4>
+      <input type="hidden" id="pId">
+      <div class="grid2">
+        <div class="vc-field"><label for="pNome">Nome (página ou pessoa)</label><input class="vc-input" id="pNome" maxlength="80" required></div>
+        <div class="vc-field"><label for="pUsuario">Usuário para entrar</label><input class="vc-input" id="pUsuario" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="vagascg"></div>
+        <div class="vc-field"><label for="pSenha">Senha <span class="small" id="pSenhaDica">(mínimo 8 caracteres)</span></label><input class="vc-input" id="pSenha" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="vc-field"><label for="pComissao">Comissão (%)</label><input class="vc-input" id="pComissao" type="number" min="0" max="100" step="0.5" value="50" required></div>
+        <div class="vc-field" style="grid-column:1/-1"><label for="pUtms">utm_source do parceiro (separe por vírgula)</label><input class="vc-input" id="pUtms" required placeholder="vagascg"><span class="small">Letras minúsculas, números, ponto, hífen ou sublinhado. Cada utm_source pertence a um parceiro só.</span></div>
+      </div>
+      <label class="switch"><input type="checkbox" id="pAtivo" checked> Acesso liberado</label>
+      <div class="row"><button class="vc-btn vc-btn--sm" type="submit" id="pSalvar">Criar parceiro</button><button class="linkbtn" type="button" id="pCancelar" hidden>Cancelar edição</button></div>
+      <p class="msg" id="pMsg" role="status"></p>
+    </form>
+
+    <div class="grid2">
+      <form id="mForm" class="sub">
+        <h4>Adicionar conversão manual</h4>
+        <p class="small" style="margin:0">Para uma venda que não passou pelo link (por exemplo, paga direto no seu Pix). Entra nos relatórios e na comissão do dono do utm_source.</p>
+        <div class="grid2">
+          <div class="vc-field"><label for="mDia">Data</label><input class="vc-input" type="date" id="mDia" required></div>
+          <div class="vc-field"><label for="mValor">Valor da venda (R$)</label><input class="vc-input" id="mValor" type="number" min="0.01" step="0.01" required></div>
+          <div class="vc-field"><label for="mSource">utm_source</label><input class="vc-input" id="mSource" list="mSources" required autocapitalize="none"><datalist id="mSources"></datalist></div>
+          <div class="vc-field"><label for="mMedium">utm_medium <span class="small">(opcional)</span></label><input class="vc-input" id="mMedium" placeholder="story, feed, grupos…" autocapitalize="none"></div>
+          <div class="vc-field"><label for="mCampaign">utm_campaign <span class="small">(opcional)</span></label><input class="vc-input" id="mCampaign" autocapitalize="none"></div>
+          <div class="vc-field"><label for="mProduto">Produto</label><select class="vc-input" id="mProduto"></select></div>
+          <div class="vc-field" style="grid-column:1/-1"><label for="mNota">Observação <span class="small">(só você vê)</span></label><input class="vc-input" id="mNota" maxlength="140"></div>
+        </div>
+        <div class="row"><button class="vc-btn vc-btn--sm" type="submit">Adicionar conversão</button></div>
+        <p class="msg" id="mMsg" role="status"></p>
+      </form>
+      <form id="rForm" class="sub">
+        <h4>Registrar repasse</h4>
+        <p class="small" style="margin:0">Quando você paga o parceiro. O valor sai do saldo "a receber" e aparece no painel dele.</p>
+        <div class="grid2">
+          <div class="vc-field" style="grid-column:1/-1"><label for="rParceiro">Parceiro</label><select class="vc-input" id="rParceiro" required></select></div>
+          <div class="vc-field"><label for="rDia">Data</label><input class="vc-input" type="date" id="rDia" required></div>
+          <div class="vc-field"><label for="rValor">Valor (R$)</label><input class="vc-input" id="rValor" type="number" min="0.01" step="0.01" required></div>
+          <div class="vc-field" style="grid-column:1/-1"><label for="rNota">Observação <span class="small">(o parceiro vê)</span></label><input class="vc-input" id="rNota" maxlength="140" placeholder="Pix da semana 01/12 a 07/12"></div>
+        </div>
+        <div class="row"><button class="vc-btn vc-btn--sm" type="submit">Registrar repasse</button></div>
+        <p class="msg" id="rMsg" role="status"></p>
+      </form>
+    </div>
+    <div class="grid2">
+      <div><h4>Conversões manuais</h4><ul class="keys" id="mLista"></ul></div>
+      <div><h4>Repasses</h4><ul class="keys" id="rLista"></ul></div>
+    </div>
+  </section>
+  </div>
+
+  <div class="aba" id="aba-recuperacao" role="tabpanel" aria-labelledby="tab-recuperacao" hidden>
+  <section class="panel" aria-labelledby="h-rec" id="recuperacao">
+    <div class="row" style="justify-content:space-between"><h2 id="h-rec">Recuperação pelo WhatsApp</h2><strong id="evEstado" class="small">Desligada</strong></div>
+    <p class="small">Quem gera o resultado e não paga recebe até 2 mensagens no WhatsApp, enviadas pela sua instância da Evolution API: a primeira alguns minutos depois (com o link do resultado, ou lembrando do Pix se já gerou) e um lembrete horas depois. Recebe quem informou o WhatsApp no quiz ou no envio, só em pedidos feitos depois que você ligar. Se alguém pedir para parar, use "Parar avisos" na lista de resultados. Se pagar, não recebe mais nada. No máximo uma mensagem por minuto, só no horário escolhido (fuso de MS).</p>
+    <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
+      <div class="vc-field" style="flex:2 1 16rem"><label for="evUrl">Endereço da Evolution</label><input class="vc-input" id="evUrl" type="url" placeholder="https://evolution.seudominio.com" autocomplete="off"></div>
+      <div class="vc-field" style="flex:1 1 10rem"><label for="evInst">Nome da instância</label><input class="vc-input" id="evInst" type="text" autocomplete="off"></div>
+      <div class="vc-field" style="flex:2 1 14rem"><label for="evKey">Chave da API (apikey)</label><input class="vc-input" id="evKey" type="password" autocomplete="new-password" placeholder="Cole aqui para salvar ou trocar"></div>
+    </div>
+    <p class="small" id="evKeyInfo"></p>
+    <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
+      <div class="vc-field" style="max-width:11rem"><label for="evMin">1ª mensagem após (min)</label><input class="vc-input" id="evMin" type="number" min="5" max="1440"></div>
+      <div class="vc-field" style="max-width:11rem"><label for="evHoras">Lembrete após (horas)</label><input class="vc-input" id="evHoras" type="number" min="1" max="70"></div>
+      <div class="vc-field" style="max-width:8rem"><label for="evIni">Das (hora)</label><input class="vc-input" id="evIni" type="number" min="0" max="23"></div>
+      <div class="vc-field" style="max-width:8rem"><label for="evFim">Até (hora)</label><input class="vc-input" id="evFim" type="number" min="1" max="24"></div>
+      <label class="small" style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="evLembrete"> Enviar o lembrete</label>
+    </div>
+    <details style="margin-top:0.6rem"><summary>Textos das mensagens</summary>
+      <p class="small">Use {nome}, {link}, {preco} e {nota}. Toda mensagem precisa ter {link}. Apague o texto para voltar ao padrão.</p>
+      <div class="vc-field"><label for="evMsgResultado">Gerou o resultado e não gerou o Pix</label><textarea class="vc-input" id="evMsgResultado" rows="8"></textarea></div>
+      <div class="vc-field"><label for="evMsgPix">Gerou o Pix e não pagou</label><textarea class="vc-input" id="evMsgPix" rows="8"></textarea></div>
+      <div class="vc-field"><label for="evMsgLembrete">Lembrete</label><textarea class="vc-input" id="evMsgLembrete" rows="5"></textarea></div>
+    </details>
+    <div class="row" style="gap:0.6rem;flex-wrap:wrap;margin-top:0.8rem;align-items:center">
+      <button class="vc-btn vc-btn--sm" id="evSalvar" type="button">Salvar</button>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evTestar" type="button">Testar conexão</button>
+      <input class="vc-input" id="evNumTeste" type="tel" placeholder="Seu WhatsApp, para teste" style="max-width:14rem">
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evEnviarTeste" type="button">Enviar mensagem de teste</button>
+      <button class="vc-btn vc-btn--sm" id="evLigar" type="button">Ligar recuperação</button>
+    </div>
+    <p class="msg" id="evMsg" role="status" aria-live="polite"></p>
+    <div class="stats" id="evStats"></div>
+    <div class="tbl"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>Mensagem</th><th>Envio</th><th>Pagou</th></tr></thead>
+      <tbody id="evLista"></tbody></table></div>
+  </section>
+  </div>
+
+  <div class="aba" id="aba-ia" role="tabpanel" aria-labelledby="tab-ia" hidden>
   <section class="panel" aria-labelledby="h-ia">
     <h2 id="h-ia">Inteligência artificial</h2>
     <label style="display:block;font-weight:600;margin-bottom:0.4rem">Quem escreve os currículos e as cartas</label>
@@ -186,40 +475,9 @@
     </div>
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
   </section>
+  </div>
 
-  <section class="panel" aria-labelledby="h-pg">
-    <h2 id="h-pg">Pagamento</h2>
-    <div class="seg" role="radiogroup" aria-label="Modo de pagamento">
-      <label><input type="radio" name="pm" value="desligado"> Desligado</label>
-      <label><input type="radio" name="pm" value="teste"> Teste (libera sem cobrar)</label>
-      <label><input type="radio" name="pm" value="abacatepay"> AbacatePay (Pix) <span class="tag tag--pago">principal</span></label>
-      <label><input type="radio" name="pm" value="asaas"> Asaas (Pix)</label>
-    </div>
-    <p class="msg" id="pmMsg" role="status" aria-live="polite"></p>
-    <p class="small">Desligado mostra “pagamento sendo ativado”. Teste libera o download na hora, só para validar o funil. AbacatePay e Asaas geram um Pix de verdade e liberam quando o pagamento é confirmado. Na AbacatePay o cliente não precisa digitar CPF; no Asaas, precisa. Só dá para escolher um gateway depois de salvar a chave dele abaixo. Quem já gerou um Pix no gateway anterior continua sendo liberado normalmente.</p>
-    <h3 style="margin:0.6rem 0 0;font-size:1rem">Preço do currículo</h3>
-    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
-      <div class="vc-field" style="max-width:11rem"><label for="precoPor">Valor (R$)</label>
-        <input class="vc-input" id="precoPor" type="number" min="5" max="10000" step="0.01" inputmode="decimal"></div>
-      <div class="vc-field" style="max-width:13rem"><label for="precoDe">Preço de comparação (R$)</label>
-        <input class="vc-input" id="precoDe" type="number" min="5" max="10000" step="0.01" inputmode="decimal"></div>
-      <div class="vc-field" style="max-width:9rem"><label for="precoPct">Desconto (%)</label>
-        <input class="vc-input" id="precoPct" type="number" min="0" max="95" step="1" inputmode="numeric"></div>
-      <button class="vc-btn vc-btn--sm" id="savePreco" type="button">Salvar preço</button>
-    </div>
-    <p class="small">Os três campos andam juntos: mudar o valor ou o preço de comparação recalcula o desconto; mudar o desconto recalcula o valor a partir do preço de comparação. O preço de comparação aparece riscado na oferta. Mínimo de R$ 5,00 (exigência do Asaas). Quem já gerou um Pix paga o valor daquele Pix.</p>
-    <p class="msg" id="precoMsg" role="status" aria-live="polite"></p>
-    <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta por tempo limitado</h3>
-    <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
-      <div class="vc-field" style="max-width:15rem"><label for="ofertaFim">O desconto vale até (opcional)</label>
-        <input class="vc-input" id="ofertaFim" type="date"></div>
-      <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
-    </div>
-    <p class="small" id="promoInfo"></p>
-    <p class="small">Sem data, a página mostra "Oferta por tempo limitado: o desconto acaba em breve". Com data, mostra até que dia vale e, depois desse dia, a página passa a cobrar o preço de comparação. Quem já gerou o Pix paga o valor que viu.</p>
-    <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
-  </section>
-
+  <div class="aba" id="aba-site" role="tabpanel" aria-labelledby="tab-site" hidden>
   <section class="panel" aria-labelledby="h-site">
     <h2 id="h-site">Site e suporte</h2>
     <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
@@ -243,219 +501,51 @@
     <p class="small">O WhatsApp aparece depois da compra e enquanto o Pix aguarda pagamento. Deixe vazio para esconder. “Enviar meu currículo” deixa a pessoa mandar o currículo que já tem (PDF, Word ou foto) em vez de responder o quiz inteiro. Esse caminho precisa da IA ligada e com saldo no provedor escolhido; sem isso, o botão some sozinho e todos vão para o quiz.</p>
     <p class="msg" id="siteMsg" role="status" aria-live="polite"></p>
   </section>
+  </div>
 
-  <section class="panel" aria-labelledby="h-up">
-    <div class="row" style="justify-content:space-between"><h2 id="h-up">Upsell: e-books</h2><span class="tag" id="upStatus"></span></div>
-    <p class="small">Aparece para quem acabou de liberar o currículo, com um Pix separado. Depois de pago, a pessoa baixa os e-books na mesma página.</p>
-    <label class="switch"><input type="checkbox" id="upAtivo"> Oferta ligada</label>
-    <div class="grid2">
-      <div class="vc-field"><label for="upTitulo">Título da oferta</label><input class="vc-input" id="upTitulo" maxlength="120"></div>
-      <div class="vc-field"><label for="upDescricao">Frase curta</label><input class="vc-input" id="upDescricao" maxlength="300"></div>
-      <div class="vc-field"><label for="upPreco">Preço (R$)</label><input class="vc-input" id="upPreco" type="number" min="0" step="0.01" inputmode="decimal"></div>
-      <div class="vc-field"><label for="upPrecoDe">Preço "de" riscado (R$, opcional)</label><input class="vc-input" id="upPrecoDe" type="number" min="0" step="0.01" inputmode="decimal"></div>
-    </div>
-    <div class="arte">
-      <div class="arte__prev" id="upImgPrev"><span class="small">Sem imagem</span></div>
-      <div class="arte__info">
-        <strong>Arte da oferta</strong>
-        <p class="small" id="upImgInfo">Aparece no topo da oferta. Use uma imagem horizontal, como 1200 × 675 (16:9). JPG, PNG ou WebP.</p>
-        <div class="row">
-          <label class="vc-btn vc-btn--sm" style="cursor:pointer"><span id="upImgBtn">Enviar imagem</span><input type="file" id="upImg" accept="image/jpeg,image/png,image/webp" hidden></label>
-          <button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="upImgDel" hidden>Remover imagem</button>
-        </div>
-      </div>
-    </div>
-    <div id="ebooks" style="display:grid;gap:0.7rem"></div>
-    <div class="row"><button class="vc-btn" id="saveUp" type="button">Salvar upsell</button></div>
-    <p class="msg" id="upMsg" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="panel" aria-labelledby="h-ab">
-    <h2 id="h-ab">AbacatePay <span class="tag tag--pago">principal</span></h2>
-    <div class="vc-field">
-      <label for="abacateKey">Chave da API da AbacatePay</label>
-      <input class="vc-input" id="abacateKey" type="password" autocomplete="off" placeholder="abc_prod_... ou abc_dev_...">
-      <p class="vc-hint" id="abacateKeyInfo">Nenhuma chave salva.</p>
-      <p class="vc-hint">Crie em AbacatePay: Integração, Chaves de API (versão 2). Permissões: TRANSPARENT:CREATE e TRANSPARENT:READ (STORE:READ é opcional, para o teste mostrar o nome da loja). Chave <b>abc_dev_</b> é de teste e não cobra de verdade; <b>abc_prod_</b> é de produção.</p>
-    </div>
-    <div class="vc-field">
-      <label for="abWhUrl">URL do webhook (cole na AbacatePay: Integração, Webhooks, Webhook v2)</label>
-      <div class="row"><input class="vc-input" id="abWhUrl" readonly style="flex:1 1 20rem"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="abWhUrl">Copiar</button></div>
-    </div>
-    <div class="vc-field">
-      <label for="abWhSecret">Secret do webhook</label>
-      <div class="row"><input class="vc-input" id="abWhSecret" readonly style="flex:1 1 20rem" placeholder="Clique em Gerar secret"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="abWhSecret">Copiar</button><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="genAbSecret">Gerar secret</button></div>
-      <p class="vc-hint">Cole no campo “Secret” do webhook. Eventos: transparent.completed (e transparent.refunded e transparent.disputed, para bloquear estornos). Crie o webhook no mesmo modo da chave (teste ou produção). Sem webhook a página ainda confere o pagamento sozinha a cada poucos segundos enquanto o cliente está nela.</p>
-    </div>
-    <div class="row">
-      <button class="vc-btn" id="saveAbacate" type="button">Salvar AbacatePay</button>
-      <button class="vc-btn vc-btn--ghost" id="testAbacate" type="button">Testar conexão</button>
-      <button class="vc-btn vc-btn--ghost" id="clearAbacate" type="button">Apagar chave</button>
-    </div>
-    <p class="msg" id="abacateMsg" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="panel" aria-labelledby="h-as">
-    <h2 id="h-as">Asaas</h2>
-    <div class="seg" role="radiogroup" aria-label="Ambiente do Asaas">
-      <label><input type="radio" name="aenv" value="sandbox"> Sandbox (testes)</label>
-      <label><input type="radio" name="aenv" value="producao"> Produção</label>
-    </div>
-    <div class="vc-field">
-      <label for="asaasKey">Chave da API do Asaas</label>
-      <input class="vc-input" id="asaasKey" type="password" autocomplete="off" placeholder="$aact_...">
-      <p class="vc-hint" id="asaasKeyInfo">Nenhuma chave salva.</p>
-      <p class="msg bad" id="asaasWarn" hidden></p>
-    </div>
-    <div class="vc-field">
-      <label for="whUrl">URL do webhook (cole no Asaas: Integrações, Webhooks)</label>
-      <div class="row"><input class="vc-input" id="whUrl" readonly style="flex:1 1 20rem"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="whUrl">Copiar</button></div>
-      <p class="vc-hint">Precisa ser um endereço público com HTTPS. Em localhost o webhook não chega, mas a página confere o pagamento sozinha a cada poucos segundos.</p>
-    </div>
-    <div class="vc-field">
-      <label for="whToken">Token de autenticação do webhook</label>
-      <div class="row"><input class="vc-input" id="whToken" readonly style="flex:1 1 20rem" placeholder="Clique em Gerar token"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copy="whToken">Copiar</button><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="genToken">Gerar token</button></div>
-      <p class="vc-hint">Cole este token no campo “Token de autenticação” do webhook no Asaas. Eventos: PAYMENT_RECEIVED e PAYMENT_CONFIRMED (e PAYMENT_REFUNDED, se quiser bloquear estornos).</p>
-    </div>
-    <div class="row">
-      <button class="vc-btn" id="saveAsaas" type="button">Salvar Asaas</button>
-      <button class="vc-btn vc-btn--ghost" id="testAsaas" type="button">Testar conexão</button>
-      <button class="vc-btn vc-btn--ghost" id="clearAsaas" type="button">Apagar chave</button>
-    </div>
-    <p class="msg" id="asaasMsg" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="panel" aria-labelledby="h-rec" id="recuperacao">
-    <div class="row" style="justify-content:space-between"><h2 id="h-rec">Recuperação pelo WhatsApp</h2><strong id="evEstado" class="small">Desligada</strong></div>
-    <p class="small">Quem gera o resultado e não paga recebe até 2 mensagens no WhatsApp, enviadas pela sua instância da Evolution API: a primeira alguns minutos depois (com o link do resultado, ou lembrando do Pix se já gerou) e um lembrete horas depois. Só recebe quem marcou no quiz que aceita avisos pelo WhatsApp, e só pedidos feitos depois que você ligar. Se pagar, não recebe mais nada. No máximo uma mensagem por minuto, só no horário escolhido (fuso de MS).</p>
-    <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
-      <div class="vc-field" style="flex:2 1 16rem"><label for="evUrl">Endereço da Evolution</label><input class="vc-input" id="evUrl" type="url" placeholder="https://evolution.seudominio.com" autocomplete="off"></div>
-      <div class="vc-field" style="flex:1 1 10rem"><label for="evInst">Nome da instância</label><input class="vc-input" id="evInst" type="text" autocomplete="off"></div>
-      <div class="vc-field" style="flex:2 1 14rem"><label for="evKey">Chave da API (apikey)</label><input class="vc-input" id="evKey" type="password" autocomplete="new-password" placeholder="Cole aqui para salvar ou trocar"></div>
-    </div>
-    <p class="small" id="evKeyInfo"></p>
-    <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
-      <div class="vc-field" style="max-width:11rem"><label for="evMin">1ª mensagem após (min)</label><input class="vc-input" id="evMin" type="number" min="5" max="1440"></div>
-      <div class="vc-field" style="max-width:11rem"><label for="evHoras">Lembrete após (horas)</label><input class="vc-input" id="evHoras" type="number" min="1" max="70"></div>
-      <div class="vc-field" style="max-width:8rem"><label for="evIni">Das (hora)</label><input class="vc-input" id="evIni" type="number" min="0" max="23"></div>
-      <div class="vc-field" style="max-width:8rem"><label for="evFim">Até (hora)</label><input class="vc-input" id="evFim" type="number" min="1" max="24"></div>
-      <label class="small" style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="evLembrete"> Enviar o lembrete</label>
-    </div>
-    <details style="margin-top:0.6rem"><summary>Textos das mensagens</summary>
-      <p class="small">Use {nome}, {link}, {preco} e {nota}. Toda mensagem precisa ter {link}. Apague o texto para voltar ao padrão.</p>
-      <div class="vc-field"><label for="evMsgResultado">Gerou o resultado e não gerou o Pix</label><textarea class="vc-input" id="evMsgResultado" rows="8"></textarea></div>
-      <div class="vc-field"><label for="evMsgPix">Gerou o Pix e não pagou</label><textarea class="vc-input" id="evMsgPix" rows="8"></textarea></div>
-      <div class="vc-field"><label for="evMsgLembrete">Lembrete</label><textarea class="vc-input" id="evMsgLembrete" rows="5"></textarea></div>
-    </details>
-    <div class="row" style="gap:0.6rem;flex-wrap:wrap;margin-top:0.8rem;align-items:center">
-      <button class="vc-btn vc-btn--sm" id="evSalvar" type="button">Salvar</button>
-      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evTestar" type="button">Testar conexão</button>
-      <input class="vc-input" id="evNumTeste" type="tel" placeholder="Seu WhatsApp, para teste" style="max-width:14rem">
-      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evEnviarTeste" type="button">Enviar mensagem de teste</button>
-      <button class="vc-btn vc-btn--sm" id="evLigar" type="button">Ligar recuperação</button>
-    </div>
-    <p class="msg" id="evMsg" role="status" aria-live="polite"></p>
-    <div class="stats" id="evStats"></div>
-    <div class="tbl"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>Mensagem</th><th>Envio</th><th>Pagou</th></tr></thead>
-      <tbody id="evLista"></tbody></table></div>
-  </section>
-
-  <section class="panel" aria-labelledby="h-parc">
-    <div class="row" style="justify-content:space-between"><h2 id="h-parc">Parceiros e UTMs</h2><span class="small">Hoje: <span id="pHoje"></span></span></div>
-    <p class="small" style="margin:0">Contam como conversão as vendas pagas em produção de quem chegou por um link com <code>utm_source</code> (vale o último link aberto nos 30 dias anteriores) e os lançamentos manuais. Estornos aparecem na lista e não geram comissão. Cada parceiro entra em <a href="/parceiro" target="_blank" rel="noopener">/parceiro</a> e vê só as conversões dos utm_source dele, sem dados dos clientes.</p>
-
-    <form id="pFiltro" class="filtros">
-      <div class="vc-field"><label for="fDe">De</label><input class="vc-input" type="date" id="fDe"></div>
-      <div class="vc-field"><label for="fAte">Até</label><input class="vc-input" type="date" id="fAte"></div>
-      <div class="vc-field"><label for="fSource">utm_source</label><select class="vc-input" id="fSource"><option value="">Todos</option></select></div>
-      <div class="vc-field"><label for="fMedium">utm_medium</label><select class="vc-input" id="fMedium"><option value="">Todos</option></select></div>
-      <div class="row filtros__acoes">
-        <button class="vc-btn vc-btn--sm" type="submit">Filtrar</button>
-        <button class="linkbtn" type="button" data-periodo="semana">Esta semana</button>
-        <button class="linkbtn" type="button" data-periodo="semana-passada">Semana passada</button>
-        <button class="linkbtn" type="button" data-periodo="30">30 dias</button>
-        <button class="linkbtn" type="button" data-periodo="tudo">Tudo</button>
-      </div>
-    </form>
-    <div class="stats" id="pStats"></div>
-    <div class="tbl"><table><thead><tr><th>utm_source</th><th>Parceiro</th><th>Visitas</th><th>Vendas</th><th>Estornos</th><th>Faturamento</th><th>Comissão</th></tr></thead><tbody id="pPorSource"></tbody></table></div>
-    <details>
-      <summary><b>Conversões no filtro</b> <span class="small" id="pConvN"></span></summary>
-      <div class="tbl"><table><thead><tr><th>Data</th><th>UTM</th><th>Produto</th><th>Valor</th><th>Comissão</th><th>Situação</th><th>Origem</th><th></th></tr></thead><tbody id="pConv"></tbody></table></div>
-    </details>
-
-    <h3 class="h3">Parceiros</h3>
-    <div class="tbl"><table><thead><tr><th>Parceiro</th><th>Usuário</th><th>utm_source</th><th>Comissão</th><th>A receber</th><th>Situação</th><th></th></tr></thead><tbody id="pLista"></tbody></table></div>
-    <form id="pForm" class="sub">
-      <h4 id="pFormTit">Novo parceiro</h4>
-      <input type="hidden" id="pId">
-      <div class="grid2">
-        <div class="vc-field"><label for="pNome">Nome (página ou pessoa)</label><input class="vc-input" id="pNome" maxlength="80" required></div>
-        <div class="vc-field"><label for="pUsuario">Usuário para entrar</label><input class="vc-input" id="pUsuario" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="vagascg"></div>
-        <div class="vc-field"><label for="pSenha">Senha <span class="small" id="pSenhaDica">(mínimo 8 caracteres)</span></label><input class="vc-input" id="pSenha" type="password" autocomplete="new-password" minlength="8"></div>
-        <div class="vc-field"><label for="pComissao">Comissão (%)</label><input class="vc-input" id="pComissao" type="number" min="0" max="100" step="0.5" value="50" required></div>
-        <div class="vc-field" style="grid-column:1/-1"><label for="pUtms">utm_source do parceiro (separe por vírgula)</label><input class="vc-input" id="pUtms" required placeholder="vagascg"><span class="small">Letras minúsculas, números, ponto, hífen ou sublinhado. Cada utm_source pertence a um parceiro só.</span></div>
-      </div>
-      <label class="switch"><input type="checkbox" id="pAtivo" checked> Acesso liberado</label>
-      <div class="row"><button class="vc-btn vc-btn--sm" type="submit" id="pSalvar">Criar parceiro</button><button class="linkbtn" type="button" id="pCancelar" hidden>Cancelar edição</button></div>
-      <p class="msg" id="pMsg" role="status"></p>
-    </form>
-
-    <div class="grid2">
-      <form id="mForm" class="sub">
-        <h4>Adicionar conversão manual</h4>
-        <p class="small" style="margin:0">Para uma venda que não passou pelo link (por exemplo, paga direto no seu Pix). Entra nos relatórios e na comissão do dono do utm_source.</p>
-        <div class="grid2">
-          <div class="vc-field"><label for="mDia">Data</label><input class="vc-input" type="date" id="mDia" required></div>
-          <div class="vc-field"><label for="mValor">Valor da venda (R$)</label><input class="vc-input" id="mValor" type="number" min="0.01" step="0.01" required></div>
-          <div class="vc-field"><label for="mSource">utm_source</label><input class="vc-input" id="mSource" list="mSources" required autocapitalize="none"><datalist id="mSources"></datalist></div>
-          <div class="vc-field"><label for="mMedium">utm_medium <span class="small">(opcional)</span></label><input class="vc-input" id="mMedium" placeholder="story, feed, grupos…" autocapitalize="none"></div>
-          <div class="vc-field"><label for="mCampaign">utm_campaign <span class="small">(opcional)</span></label><input class="vc-input" id="mCampaign" autocapitalize="none"></div>
-          <div class="vc-field"><label for="mProduto">Produto</label><select class="vc-input" id="mProduto"></select></div>
-          <div class="vc-field" style="grid-column:1/-1"><label for="mNota">Observação <span class="small">(só você vê)</span></label><input class="vc-input" id="mNota" maxlength="140"></div>
-        </div>
-        <div class="row"><button class="vc-btn vc-btn--sm" type="submit">Adicionar conversão</button></div>
-        <p class="msg" id="mMsg" role="status"></p>
-      </form>
-      <form id="rForm" class="sub">
-        <h4>Registrar repasse</h4>
-        <p class="small" style="margin:0">Quando você paga o parceiro. O valor sai do saldo "a receber" e aparece no painel dele.</p>
-        <div class="grid2">
-          <div class="vc-field" style="grid-column:1/-1"><label for="rParceiro">Parceiro</label><select class="vc-input" id="rParceiro" required></select></div>
-          <div class="vc-field"><label for="rDia">Data</label><input class="vc-input" type="date" id="rDia" required></div>
-          <div class="vc-field"><label for="rValor">Valor (R$)</label><input class="vc-input" id="rValor" type="number" min="0.01" step="0.01" required></div>
-          <div class="vc-field" style="grid-column:1/-1"><label for="rNota">Observação <span class="small">(o parceiro vê)</span></label><input class="vc-input" id="rNota" maxlength="140" placeholder="Pix da semana 01/12 a 07/12"></div>
-        </div>
-        <div class="row"><button class="vc-btn vc-btn--sm" type="submit">Registrar repasse</button></div>
-        <p class="msg" id="rMsg" role="status"></p>
-      </form>
-    </div>
-    <div class="grid2">
-      <div><h4>Conversões manuais</h4><ul class="keys" id="mLista"></ul></div>
-      <div><h4>Repasses</h4><ul class="keys" id="rLista"></ul></div>
-    </div>
-  </section>
-
-  <section class="panel" aria-labelledby="h-res">
-    <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
-    <form class="row" id="buscaForm" style="gap:0.6rem;flex-wrap:wrap;align-items:flex-end;margin:0.4rem 0 0.8rem">
-      <div class="vc-field" style="flex:1 1 16rem"><label for="busca">Buscar por nome, WhatsApp, e-mail ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
-      <button class="vc-btn vc-btn--sm" type="submit">Buscar</button>
-    </form>
-    <p class="small" style="margin:0 0 0.6rem">Privacidade (LGPD): "Apagar dados" atende um pedido de exclusão. Pedido sem pagamento some por inteiro; pedido pago fica só com o registro da venda (valor, data, Pix e UTM), sem nome, contato, respostas, currículo ou foto. "Parar avisos" tira a pessoa da recuperação pelo WhatsApp.</p>
-    <div class="row" style="gap:0.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.8rem">
-      <div class="vc-field" style="max-width:17rem"><label for="retencaoDias">Apagar pedidos sem pagamento depois de (dias)</label><input class="vc-input" id="retencaoDias" type="number" min="7" max="3650"></div>
-      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="saveRetencao" type="button">Salvar prazo</button>
-      <span class="msg" id="retencaoMsg" role="status" aria-live="polite"></span>
-    </div>
-    <div class="tbl"><table>
-      <thead><tr><th>Data</th><th>Pessoa</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th></th></tr></thead>
-      <tbody id="rows"><tr><td colspan="7" class="small">Carregando…</td></tr></tbody>
-    </table></div>
-  </section>
 </main>
 <script src="/admin-secret/admin.js"></script>
 <script src="/admin-secret/admin-parceiros.js"></script>
 <script src="/admin-secret/admin-recuperacao.js"></script>
+<script>
+/* Abas do painel: lembra a última aba (localStorage) e aceita link direto (#pagamento, #parceiros...). */
+(function () {
+  var DESC = { resultados: 'Resumo, resultados gerados e vendas.', pagamento: 'Modo de pagamento, preço, oferta, e-books e gateways.',
+    parceiros: 'Parceiros, links com UTM, conversões e repasses.', recuperacao: 'Mensagens automáticas no WhatsApp para quem não pagou.',
+    ia: 'Provedor, chaves, modelo e prompt da IA.', site: 'Suporte, envio de currículo, foto por IA e destaque da página inicial.' };
+  var btns = [].slice.call(document.querySelectorAll('[data-aba-btn]'));
+  var ids = btns.map(function (b) { return b.dataset.abaBtn; });
+  var top = document.querySelector('.top');
+  function altura() { if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px'); }
+  function abrir(id, foco) {
+    if (ids.indexOf(id) < 0) id = 'resultados';
+    btns.forEach(function (b) {
+      var on = b.dataset.abaBtn === id;
+      b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
+      document.getElementById('aba-' + b.dataset.abaBtn).hidden = !on;
+      if (on) { if (foco) b.focus(); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    });
+    document.getElementById('abaDesc').textContent = DESC[id] || '';
+    try { localStorage.setItem('vc_admin_aba', id); } catch (_) { /* sem armazenamento */ }
+    if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+    window.scrollTo(0, 0);
+  }
+  btns.forEach(function (b, i) {
+    b.addEventListener('click', function () { abrir(b.dataset.abaBtn); });
+    b.addEventListener('keydown', function (ev) {
+      var n = ev.key === 'ArrowRight' ? i + 1 : ev.key === 'ArrowLeft' ? i - 1 : ev.key === 'Home' ? 0 : ev.key === 'End' ? ids.length - 1 : null;
+      if (n == null) return;
+      ev.preventDefault(); abrir(ids[(n + ids.length) % ids.length], true);
+    });
+  });
+  window.addEventListener('hashchange', function () { abrir(location.hash.slice(1)); });
+  var salvo = null; try { salvo = localStorage.getItem('vc_admin_aba'); } catch (_) { /* ok */ }
+  var barra = document.getElementById('abas');
+  function fimBarra() { barra.classList.toggle('fim', barra.scrollLeft + barra.clientWidth >= barra.scrollWidth - 4); }
+  barra.addEventListener('scroll', fimBarra, { passive: true });
+  altura(); fimBarra(); window.addEventListener('resize', function () { altura(); fimBarra(); });
+  abrir(ids.indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : salvo);
+})();
+</script>
 </body>
 </html>

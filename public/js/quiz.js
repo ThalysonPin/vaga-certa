@@ -28,7 +28,7 @@
     temExperiencia: '', experiencias: [{ cargo: '', empresa: '', inicio: '', fim: '', atual: false, atividades: '' }], informal: '',
     habilidades: [], habilidadeOutra: '', competencias: [],
     idiomas: [], turnos: [], inicioImediato: false, cnh: 'Não tenho', veiculo: false,
-    palavras: '', conquista: '', foto: '', consentimento: false, contatoWhats: false,
+    palavras: '', conquista: '', foto: '', consentimento: false,
     // Primeira parte: o plano (perguntas no estilo das plataformas de otimização de currículo)
     prazo: '3m', entrevistas: 3, obstaculo: '', setores: ['Aberto a todos os setores'], nivel: '', tipo: 'integral', modelo: 'qualquer',
     salMin: 1800, salMax: 3000, objetivo: ''
@@ -266,7 +266,7 @@
           '<dl class="review" data-clarity-mask="true">' + row('Nome', S.nome) + row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) +
           row('Vagas', vagas.join(', ')) + row('Escolaridade', [S.escolaridade.nivel, S.escolaridade.situacao].filter(Boolean).join(' · ')) +
           row('Experiência', exp) + row('Qualidades', S.competencias.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
-          '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar minhas respostas para gerar meu currículo e minha análise. Meus dados não são vendidos. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>' + whatsConsent();
+          '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar minhas respostas para gerar meu currículo e minha análise. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>';
       },
       check: function () { return S.consentimento ? '' : 'Marque a autorização para gerar o resultado.'; },
       last: true
@@ -456,11 +456,6 @@
     },
     check: function () { return FILE ? '' : 'Escolha o arquivo ou tire uma foto do seu currículo.'; }
   };
-  // Autorização à parte (opcional) para a Vaga Certa chamar no WhatsApp sobre o resultado.
-  function whatsConsent() {
-    if (!S.whatsapp.replace(/\D/g, '')) return '';
-    return '<label class="consent"><input type="checkbox" name="contatoWhats"' + (S.contatoWhats ? ' checked' : '') + '> <span>Quero receber no WhatsApp avisos sobre o meu resultado, como o link para voltar a ele (no máximo 2 mensagens).</span></label>';
-  }
   var REVISAO_ENVIAR = {
     id: 'revisao',
     render: function () {
@@ -470,7 +465,7 @@
       return head('Tudo certo?', 'Confira antes de enviar', 'A Vaga Certa vai ler seu currículo e reescrever para essas vagas.') +
         '<dl class="review" data-clarity-mask="true">' + row('Arquivo', FILE ? FILE.nome : 'Nenhum') + row('Nome', S.nome) +
         row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) + row('Vagas', vagas.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
-        '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar meu currículo e minhas respostas para gerar meu novo currículo e minha análise. Meus dados não são vendidos. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>' + whatsConsent();
+        '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar meu currículo e minhas respostas para gerar meu novo currículo e minha análise. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>';
     },
     check: function () { return S.consentimento ? '' : 'Marque a autorização para continuar.'; },
     last: true
@@ -701,7 +696,7 @@
     payload.momento = (S.nivel === 'primeiro' || S.obstaculo === 'primeiro') ? 'primeiro' : S.obstaculo === 'mudando' ? 'mudar' : S.objetivo === 'salario' ? 'crescer' : 'recolocacao';
     if (ENVIAR) {
       payload = { arquivo: FILE.dados, nome: S.nome, cidade: S.cidade, idade: S.idade, whatsapp: S.whatsapp, email: S.email, linkedin: S.linkedin,
-        vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento, contatoWhats: S.contatoWhats,
+        vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento,
         prazo: S.prazo, entrevistas: S.entrevistas, obstaculo: S.obstaculo, setores: S.setores, nivel: S.nivel, tipo: S.tipo, modelo: S.modelo,
         salMin: S.salMin, salMax: S.salMax, objetivo: S.objetivo, momento: payload.momento };
     }

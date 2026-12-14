@@ -189,7 +189,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, d
 await ctx.addCookies([{ name: 'vc_admin', value: cookie.split('=')[1], url: BASE }]);
 const pg = await ctx.newPage();
 pg.on('pageerror', e => erros.push('admin: ' + e.message));
-await pg.goto(`${BASE}/admin-secret`);
+await pg.goto(`${BASE}/admin-secret`); await pg.click('[data-aba-btn=parceiros]');
 await pg.waitForFunction(() => document.querySelectorAll('#pLista tr').length >= 2);
 await pg.selectOption('#fSource', 'vagascg');
 await pg.click('#pFiltro button[type=submit]');

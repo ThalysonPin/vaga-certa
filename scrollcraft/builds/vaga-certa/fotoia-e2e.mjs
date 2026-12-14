@@ -151,7 +151,7 @@ await adm('config', { fotoIAModelo: '' });
 /* -------------------------------------------------- painel -- */
 const admPg = await pagina(1280, 900);
 await admPg.goto(`${BASE}/admin-secret`); await admPg.fill('#senha', env.ADMIN_PASSWORD); await admPg.click('button[type=submit]');
-await admPg.waitForSelector('#fotoIA');
+await admPg.click('[data-aba-btn=site]'); await admPg.waitForSelector('#fotoIA');
 ok(await admPg.isChecked('#fotoIA') && (await admPg.inputValue('#fotoIAModelo')) === 'google/gemini-3.1-flash-image' && /Está no ar/.test(await admPg.textContent('#fotoIAInfo')), 'painel mostra a chave ligada, o modelo e "Está no ar"');
 await admPg.uncheck('#fotoIA'); await admPg.click('#saveSite'); await sleep(500);
 ok((await adm('config')).fotoIA === false && /Desligado/.test(await admPg.textContent('#fotoIAInfo')), 'desligar pelo painel funciona');

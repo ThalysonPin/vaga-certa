@@ -90,7 +90,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 
 ### Recuperação pelo WhatsApp
 - `lib/recuperacao.js` manda até 2 mensagens pela Evolution API (`POST /message/sendText/<instância>`, header `apikey`) para quem gerou o resultado e não pagou: a 1ª X minutos depois (texto "resultado" ou "pix", se já gerou o Pix) e um lembrete Y horas depois.
-- Só pedidos com `contatoWhats: true` (caixa opcional na revisão do quiz e do envio, aparece só com WhatsApp preenchido), criados depois de ligar (`recuperacao.desde`), dentro do horário escolhido (fuso de MS) e com no máximo 3 dias.
+- Só pedidos com `contatoWhats: true` (marcado em todo pedido com WhatsApp; "Parar avisos" no painel desliga), criados depois de ligar (`recuperacao.desde`), dentro do horário escolhido (fuso de MS) e com no máximo 3 dias.
 - Antes de cada envio o pedido é lido de novo: pagou, não envia. Uma mensagem por minuto, uma por vez. Falha de envio tenta até 3 vezes.
 - O registro dos envios fica em `recuperacao.json` (separado dos pedidos, para não disputar escrita com o webhook de pagamento).
 - Configuração no painel (`/admin-secret/api/recuperacao`): endereço, instância, chave, tempos, horário, textos, teste de conexão e mensagem de teste.
@@ -119,3 +119,8 @@ Servidores falsos em `scrollcraft/builds/vaga-certa/fixtures/`:
 - `mock-abacatepay.mjs` (porta 4800): cria e consulta Pix, reaproveita o Pix pendente do mesmo `externalId`, recusa chave inválida e permite marcar como pago ou estornado.
 
 As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375, 390 e 1280 px e checam rolagem lateral, erros de console, textos e arquivos baixados.
+
+## Painel (`/admin-secret`)
+
+- Organizado em abas: Resultados (resumo e lista paginada, 50 por página, com filtro "Só pagos" e a origem UTM de cada pedido), Pagamento e oferta (modo, preço, oferta por tempo, e-books, AbacatePay, Asaas), Parceiros, Recuperação, IA e Site.
+- A aba aberta fica no endereço (`#pagamento`, `#parceiros`...) e é lembrada no navegador (`localStorage vc_admin_aba`). A barra de abas fica presa no topo ao rolar e aceita as setas do teclado. A aba Recuperação mostra uma bolinha verde quando a recuperação está ligada.

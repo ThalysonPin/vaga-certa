@@ -69,7 +69,7 @@ ok(perto((await adm('config')).preco.por, 29.9), 'preço recusado não altera o 
 const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errs = []; pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]');
+await pg.goto(`${BASE}/admin-secret`); await pg.fill('#senha', env.ADMIN_PASSWORD); await pg.click('button[type=submit]'); await pg.click('[data-aba-btn=pagamento]');
 await pg.waitForFunction(() => document.getElementById('precoPor').value !== '');
 await pg.fill('#precoDe', '64.50'); await pg.fill('#precoPor', '12.90');
 ok(await pg.inputValue('#precoPct') === '80', 'painel: valor 12,90 e comparação 64,50 mostram 80% de desconto');

@@ -22,7 +22,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 const admin = await ctx.newPage();
 const errs = []; admin.on('pageerror', e => errs.push(String(e)));
 await admin.goto(`${BASE}/admin-secret`); await admin.fill('#senha', env.ADMIN_PASSWORD); await admin.click('button[type=submit]');
-await admin.waitForSelector('#ebooks .ebook');
+await admin.click('[data-aba-btn=pagamento]'); await admin.waitForSelector('#ebooks .ebook');
 ok((await admin.textContent('#upStatus')).includes('Desligado'), 'upsell começa desligado');
 
 await admin.setInputFiles('input[data-up="3"]', 'lab/upsell/nao-e-pdf.pdf'); await admin.waitForTimeout(800);
@@ -114,11 +114,11 @@ const id2 = await novo(); const rr = rec(id2); rr.pago = true; fs.writeFileSync(
 ok((await fetch(`${BASE}/ebook/${id2}/1.pdf`, { redirect: 'manual' })).status === 303, 'quem não comprou os e-books não baixa');
 
 ok(!errs.length, 'sem erros de JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
-await admin.reload(); await admin.waitForSelector('#rows tr td'); await admin.waitForTimeout(300);
+await admin.reload(); await admin.click('[data-aba-btn=resultados]'); await admin.waitForSelector('#rows tr td'); await admin.waitForTimeout(300);
 ok((await admin.locator('#rows .tag--pago:has-text("E-books")').count()) >= 1, 'lista do painel marca quem comprou os e-books');
 admin.on('dialog', d => d.accept());
 const arteUrl = await admin.locator('#upImgPrev img').getAttribute('src');
-await admin.click('#upImgDel'); await admin.waitForFunction(() => /Imagem removida/.test(document.getElementById('upMsg').textContent));
+await admin.click('[data-aba-btn=pagamento]'); await admin.click('#upImgDel'); await admin.waitForFunction(() => /Imagem removida/.test(document.getElementById('upMsg').textContent));
 ok((await fetch(BASE + arteUrl)).status === 404 && await admin.locator('#upImgPrev img').count() === 0, 'remover a arte tira a imagem do ar');
 const id3 = await novo(); const r3 = rec(id3); r3.pago = true; fs.writeFileSync(`${process.env.DATA_DIR}/results/${id3}.json`, JSON.stringify(r3));
 const v3 = await (await fetch(`${BASE}/api/resultado/${id3}`)).json();

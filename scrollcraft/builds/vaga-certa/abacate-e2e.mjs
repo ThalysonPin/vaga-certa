@@ -116,7 +116,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, de
 const errs = [];
 const admin = await ctx.newPage(); admin.on('pageerror', e => errs.push(String(e)));
 await admin.goto(`${BASE}/admin-secret`); await admin.fill('#senha', env.ADMIN_PASSWORD); await admin.click('button[type=submit]');
-await admin.waitForSelector('#abacateKey');
+await admin.click('[data-aba-btn=pagamento]'); await admin.waitForSelector('#abacateKey');
 ok(await admin.isChecked('input[name=pm][value=abacatepay]') && /principal/.test(await admin.textContent('label:has(input[value=abacatepay])')), 'painel mostra AbacatePay marcada como principal');
 ok((await admin.inputValue('#abWhSecret')) === secret && /modo teste/.test(await admin.textContent('#abacateKeyInfo')), 'painel mostra o secret e avisa que a chave é de teste');
 await adm('config', { clearAsaasKey: true });

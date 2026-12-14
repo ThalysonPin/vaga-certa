@@ -18,7 +18,7 @@ const errors = [];
 // Admin: modo Asaas, chave de sandbox fictícia, token do webhook.
 const admin = await ctx.newPage();
 await admin.goto(`${BASE}/admin-secret`); await admin.fill('#senha', env.ADMIN_PASSWORD); await admin.click('button[type=submit]');
-await admin.waitForSelector('#asaasKey');
+await admin.click('[data-aba-btn=pagamento]'); await admin.waitForSelector('#asaasKey');
 await admin.click('label:has-text("Sandbox")'); await admin.waitForTimeout(300);
 await admin.fill('#asaasKey', '$aact_hmlg_000TESTE'); await admin.click('#saveAsaas'); await admin.waitForTimeout(400);
 await admin.click('#genToken'); await admin.waitForTimeout(500);
@@ -88,7 +88,7 @@ const id3 = await mk();
 await d.goto(`${BASE}/resultado/${id3}`); await d.click('#pay'); await d.fill('#cpf', '52998224725'); await d.click('#genPix'); await d.waitForSelector('.pix');
 await d.locator('#liberar').screenshot({ path: `${OUT}/pix-desktop.png` });
 
-await admin.reload(); await admin.waitForSelector('#rows tr td'); await admin.waitForTimeout(400);
+await admin.reload(); await admin.click('[data-aba-btn=resultados]'); await admin.waitForSelector('#rows tr td'); await admin.waitForTimeout(400);
 await admin.locator('#h-res').scrollIntoViewIfNeeded(); await admin.screenshot({ path: `${OUT}/admin-lista.png`, fullPage: true });
 ok(!errors.length, 'sem erros de console' + (errors.length ? ': ' + errors.join(' | ') : ''));
 await browser.close();
