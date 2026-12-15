@@ -216,12 +216,15 @@ body.vc-result { background: var(--sc-surface); }
 .pix__body { display: flex; gap: 1.2rem; align-items: center; }
 .pix__qr { width: 176px; height: 176px; flex: none; border-radius: 12px; background: #fff; padding: 8px; box-shadow: inset 0 0 0 1px #DCE4F1; image-rendering: pixelated; }
 .pix__steps { margin: 0; padding-left: 1.15rem; display: grid; gap: 0.45rem; font-size: 0.95rem; line-height: 1.45; }
+.pix__quem { display: flex; gap: 0.65rem; align-items: flex-start; margin: 0; padding: 0.75rem 0.9rem; border-radius: 14px; background: #E7F5EE; color: #0E5A3E; font-size: 0.92rem; line-height: 1.45; }
+.pix__quem svg { flex: none; width: 22px; height: 22px; margin-top: 1px; color: #11875D; }
+.pix__quem b { color: #0B4A33; }
 .pix__code { width: 100%; resize: none; border: 1.5px solid #CFD8E6; border-radius: 12px; padding: 0.7rem 0.85rem; font: 0.8rem/1.4 var(--sc-font-mono); color: var(--sc-ink-soft); background: #fff; word-break: break-all; }
 @media (max-width: 560px) {
   .pix { padding: 1.05rem; }
   /* No celular quem paga costuma estar no mesmo aparelho: o botão de copiar vem primeiro, o QR fica menor. */
   .pix { display: flex; flex-direction: column; }
-  .pix > #copyPix { order: 1; } .pix > .pix__code { order: 2; } .pix > .pix__body { order: 3; } .pix > .vc-note { order: 4; }
+  .pix > .pix__quem { order: 0; } .pix > #copyPix { order: 1; } .pix > .pix__code { order: 2; } .pix > .pix__body { order: 3; } .pix > .vc-note { order: 4; }
   .pix__body { flex-direction: column; align-items: stretch; }
   .pix__qr { width: 150px; height: 150px; align-self: center; order: 2; }
 }

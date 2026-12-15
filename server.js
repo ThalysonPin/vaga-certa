@@ -400,7 +400,21 @@ function confereUpsell(r, pay) {
 }
 // O Asaas manda só o base64 da imagem; a AbacatePay já manda o "data:image/png;base64,...".
 const qrUrl = c => !c.qr ? '' : (String(c.qr).startsWith('data:image/') ? c.qr : `data:image/png;base64,${c.qr}`);
-const pixPublico = c => ({ qr: qrUrl(c), copiaECola: c.copiaECola, expira: c.expira, valor: c.valor });
+/* Quem aparece como recebedor no app do banco: campos 59 (nome) e 60 (cidade) do código Pix (padrão EMV do BC).
+   Vai junto do Pix para a página avisar antes, e a pessoa não achar que é golpe ao ver um nome que não é "Vaga Certa". */
+function recebedorDoPix(code) {
+  const s = String(code || ''), o = {};
+  for (let k = 0; k + 4 <= s.length;) {
+    const id = s.slice(k, k + 2), n = parseInt(s.slice(k + 2, k + 4), 10);
+    if (!/^\d{2}$/.test(id) || !Number.isFinite(n)) break;
+    o[id] = s.slice(k + 4, k + 4 + n); k += 4 + n;
+  }
+  const nome = (o['59'] || '').trim();
+  if (!nome) return null;
+  const titulo = t => t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, l) => a + l.toUpperCase()).replace(/ (D[aeo]s?|E) /g, x => x.toLowerCase());
+  return { nome: titulo(nome), cidade: titulo((o['60'] || '').trim()) };
+}
+const pixPublico = c => ({ qr: qrUrl(c), copiaECola: c.copiaECola, expira: c.expira, valor: c.valor, recebedor: recebedorDoPix(c.copiaECola) });
 const ultimoErro = { asaas: null, abacatepay: null }; // mostrado no painel para não depender dos logs
 const anotarErro = (g, err) => { ultimoErro[g] = { msg: String(err.message || err), em: new Date().toISOString() }; };
 async function pixAbacate(ref, valor, descricao, tipo) {

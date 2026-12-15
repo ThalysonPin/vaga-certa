@@ -465,6 +465,9 @@
   function pixPanel(px) {
     return '<div class="pix" data-clarity-mask="true">' +
       '<div class="pix__head"><span class="pix__dot" aria-hidden="true"></span><strong>Aguardando o pagamento de ' + money(+px.valor || R.preco.por) + '</strong></div>' +
+      (px.recebedor ? '<p class="pix__quem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span>No app do banco, o Pix aparece no nome de <b>' + esc(px.recebedor.nome) + '</b>' + (px.recebedor.cidade ? ' (' + esc(px.recebedor.cidade) + ')' : '') +
+        ', responsável pela Vaga Certa. Pode pagar tranquilo: o valor é de ' + money(+px.valor || R.preco.por) + ' e o seu currículo libera aqui na hora.</span></p>' : '') +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
         '<ol class="pix__steps"><li>Copie o código' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +

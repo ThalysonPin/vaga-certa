@@ -2,6 +2,10 @@
 // /__log lista as chamadas; /__pay?id= marca como paga; /__status?id=&s= troca o status (REFUNDED etc.).
 import http from 'node:http';
 import crypto from 'node:crypto';
+// Código Pix no padrão EMV (como o de verdade): recebedor no campo 59, cidade no 60.
+const tlv = (id, v) => id + String(v.length).padStart(2, '0') + v;
+const brCode = valor => '000201' + '010212' + tlv('26', '0014br.gov.bcb.pix' + tlv('25', 'qr.exemplo.com/v2/cob/' + crypto.randomBytes(8).toString('hex'))) +
+  '52040000' + '5303986' + tlv('54', valor.toFixed(2)) + '5802BR' + tlv('59', 'MARIA TESTE DA SILVA') + tlv('60', 'CAMPO GRANDE') + tlv('62', tlv('05', '***')) + '6304ABCD';
 
 const PORT = +process.env.MOCK_PORT || 4800;
 const pix = new Map(), log = [];
@@ -41,7 +45,7 @@ http.createServer(async (req, res) => {
     const agora = Date.now();
     const p = {
       id: 'pix_char_' + crypto.randomBytes(8).toString('hex'), amount: d.amount, status: 'PENDING', devMode,
-      brCode: '00020101021226950014br.gov.bcb.pix' + crypto.randomBytes(10).toString('hex'), brCodeBase64: PNG,
+      brCode: brCode(d.amount / 100), brCodeBase64: PNG,
       platformFee: 80, receiptUrl: null, createdAt: new Date(agora).toISOString(), updatedAt: new Date(agora).toISOString(),
       expiresAt: new Date(agora + (d.expiresIn || 86400) * 1000).toISOString(), metadata: d.metadata || {}, externalId: d.externalId || null
     };
