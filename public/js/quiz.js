@@ -113,7 +113,7 @@
       id: 'contato',
       render: function () {
         return head('', 'Como o RH fala com você?', 'Use um e-mail com seu nome. Se o seu for antigo, crie um novo, é grátis.') + '<div class="qgrid">' +
-          field('whatsapp', 'WhatsApp', S.whatsapp, { type: 'tel', auto: 'tel', mode: 'tel', ph: '(67) 99999-0000', max: 16 }) +
+          field('whatsapp', 'WhatsApp', S.whatsapp, { type: 'tel', auto: 'tel', mode: 'tel', ph: '(67) 99999-0000', max: 22 }) +
           field('email', 'E-mail', S.email, { type: 'email', auto: 'email', ph: 'seu.nome@gmail.com', attrs: ' autocapitalize="none" autocorrect="off" spellcheck="false"' }) +
           field('linkedin', 'LinkedIn', S.linkedin, { opt: true, full: true, type: 'url', ph: 'linkedin.com/in/seu-nome', max: 160, attrs: ' autocapitalize="none" autocorrect="off" spellcheck="false"' }) + '</div>';
       },
@@ -609,7 +609,12 @@
       persist(); return;
     }
     if (t.name === 'whatsapp') {
-      var d = t.value.replace(/\D/g, '').slice(0, 11);
+      // O celular costuma preencher com +55 ("+55 67 99888-7766"): tira o 55 antes de limitar a 11 dígitos,
+      // senão o número fica cortado ("(55) 67998-8877") e sai errado no currículo.
+      var d = t.value.replace(/\D/g, '');
+      if (d.length > 11 && d.slice(0, 2) === '55') d = d.slice(2);
+      if (d.length > 11 && d.charAt(0) === '0') d = d.replace(/^0+/, '');
+      d = d.slice(0, 11);
       t.value = d.length > 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4) : d.length > 2 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d;
     }
     if (t.type !== 'checkbox' && t.type !== 'radio') collect();

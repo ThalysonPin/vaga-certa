@@ -587,11 +587,21 @@ function planoView(r) {
   return { cargo: ai.vagaNomes(r.respostas)[0] || 'emprego', ate: ate.toISOString(), semanas, entrevistas: e, candidaturas: cand };
 }
 
+/* WhatsApp do Brasil: tira o +55 (e o 0 de operadora) e formata "(67) 99888-7766". Outro formato fica como veio. */
+function foneBR(s) {
+  const v = String(s || '').trim();
+  if (/^\+(?!\s*55)/.test(v)) return v; // número de fora do Brasil
+  let d = v.replace(/\D/g, '');
+  if (d.length > 11 && d.startsWith('55')) d = d.slice(2);
+  if (d.length > 11 && d.startsWith('0')) d = d.replace(/^0+/, '');
+  if (d.length !== 10 && d.length !== 11) return v;
+  return `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
+}
 function cleanAnswers(b) {
   const a = {
     vagas: arr(b.vagas, 3, 40), vagaOutra: str(b.vagaOutra, 80), momento: str(b.momento, 20),
     nome: str(b.nome, 90), cidade: str(b.cidade, 90), idade: str(b.idade, 3).replace(/\D/g, ''),
-    whatsapp: str(b.whatsapp, 25), email: str(b.email, 120), linkedin: str(b.linkedin, 160),
+    whatsapp: foneBR(str(b.whatsapp, 25)), email: str(b.email, 120), linkedin: str(b.linkedin, 160),
     escolaridade: {
       nivel: str(b.escolaridade && b.escolaridade.nivel, 60), curso: str(b.escolaridade && b.escolaridade.curso, 100),
       instituicao: str(b.escolaridade && b.escolaridade.instituicao, 100), situacao: str(b.escolaridade && b.escolaridade.situacao, 30),
