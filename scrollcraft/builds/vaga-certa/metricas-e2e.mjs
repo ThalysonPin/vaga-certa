@@ -74,6 +74,34 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
+// 1c. Por origem (utm_source)
+{
+  const lib = require('../../../lib/metricas.js');
+  const dia = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(d ? new Date(d) : new Date());
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vc-met-')); fs.mkdirSync(path.join(tmp, 'results'));
+  const ontem = new Date(Date.now() - 86400e3).toISOString();
+  const mk = (id, quando, src, pago) => ({ id, criadoEm: quando, ...(src ? { utm: { source: src, medium: 'zap', campaign: '' } } : {}), cobranca: { ambiente: 'producao', criadaEm: quando }, ...(pago ? { pago: true, pagoEm: quando, pagamento: { modo: 'abacatepay', valor: 17.9 } } : {}) });
+  fs.writeFileSync(path.join(tmp, 'results', 'a.json'), JSON.stringify(mk('a', ontem, 'parceria-cg', true)));
+  fs.writeFileSync(path.join(tmp, 'results', 'b.json'), JSON.stringify(mk('b', ontem, null, false)));
+  // Instalação que já tinha somado os pedidos antes de existir a conta por origem
+  const m0 = lib.criar({ DATA: tmp, RESULTS: path.join(tmp, 'results'), dia }); await m0.backfill(); await espera(3300);
+  const db0 = JSON.parse(fs.readFileSync(path.join(tmp, 'metricas.json'), 'utf8')); delete db0.src; delete db0.backfillSrc; delete db0.inicioSrc;
+  fs.writeFileSync(path.join(tmp, 'metricas.json'), JSON.stringify(db0));
+  const m = lib.criar({ DATA: tmp, RESULTS: path.join(tmp, 'results'), dia }); await m.backfill();
+  let cg = m.relatorio({ source: 'parceria-cg' }), dir = m.relatorio({ source: '(direto)' }), tudo = m.relatorio({});
+  ok(cg.totais.resultado === 1 && cg.totais.venda === 1 && cg.totais.receita === 17.9 && dir.totais.resultado === 1 && !dir.totais.venda && tudo.totais.resultado === 2, 'pedidos antigos entram na origem deles (parceria-cg: 1 venda; direto: 0)');
+  const req = ip => ({ headers: { 'user-agent': 'Mozilla/5.0', 'x-forwarded-for': ip }, socket: {} });
+  m.evento('lp', req('10.1.0.1'), 'parceria-cg'); m.evento('lp', req('10.1.0.2'), 'parceria-cg'); m.evento('lp', req('10.1.0.3'));
+  await espera(5);
+  m.pedido(mk('c', new Date().toISOString(), 'parceria-cg', false));
+  cg = m.relatorio({ source: 'parceria-cg', de: dia(), ate: dia() }); dir = m.relatorio({ source: '(direto)', de: dia(), ate: dia() });
+  ok(cg.funil.lp === 2 && cg.funil.resultado === 1 && cg.funil.pix === 1 && cg.funil.venda === 0 && dir.funil.lp === 1 && dir.funil.resultado === 0, 'funil por origem: 2 visitas de parceria-cg → 1 resultado; 1 visita direta → 0');
+  ok(m.relatorio({ source: 'parceria-cg' }).totais.resultado === 2 && m.relatorio({}).totais.lp === 3, 'pedido novo soma na origem e no total');
+  ok(JSON.stringify(m.relatorio({}).origens) === JSON.stringify(['parceria-cg', '(direto)']), 'lista de origens, da que mais traz gente: ' + m.relatorio({}).origens.join(', '));
+  ok(Object.keys(m.relatorio({ source: 'nao-existe' }).totais).length === 0, 'origem sem dados: tudo zerado');
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 // 2. No site de verdade
 const login = await fetch(`${BASE}/admin-secret/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'senha=' + encodeURIComponent(env.ADMIN_PASSWORD) });
 const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
@@ -92,7 +120,7 @@ async function contexto() {
 }
 // Pessoa A: home duas vezes (conta 1), recusa cookies, abre o quiz e começa
 let ctx = await contexto(); let pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto(`${BASE}/`); await pg.waitForSelector('#vcCk'); await pg.reload(); await pg.waitForSelector('#vcCk');
+await pg.goto(`${BASE}/?utm_source=teste-src&utm_medium=zap`); await pg.waitForSelector('#vcCk'); await pg.reload(); await pg.waitForSelector('#vcCk');
 await pg.click('[data-ck=nao]');
 await pg.goto(`${BASE}/quiz`); await pg.waitForLoadState('networkidle');
 await passarPlano(pg, { vagas: ['Auxiliar administrativo', 'Recepcionista', 'Atendente'] });
@@ -135,6 +163,8 @@ ok(dif('resultado') === 3 && dif('resultado_visto') === 2 && dif('oferta_vista')
 ok(dif('pix') === 1 && dif('venda') === 1 && dif('receita') === 12.9, 'Pix gerado, venda e receita (R$ 12,90) → ' + [dif('pix'), dif('venda'), dif('receita')].join(' / '));
 ok(dif('saida_vista') === 1 && dif('saida_cta') === 1 && !dif('saida_sair'), 'aviso de saída: visto e clicado');
 const met = JSON.parse(fs.readFileSync(path.join(DATA, 'metricas.json'), 'utf8'));
+const ts = (await adm('metricas?de=&ate=&source=teste-src')).funil;
+ok(ts.lp === 1 && ts.quiz_visto === 1 && ts.quiz_inicio === 1 && ts.cookies_nao === 1 && !ts.envio_visto && ts.resultado === 0, 'API por origem: teste-src tem 1 visita, 1 quiz começado e nada da outra pessoa');
 ok(!/Lucas|Gomes|5299|@/.test(JSON.stringify(met)), 'o arquivo de métricas só tem números (nada pessoal)');
 
 // 3. Painel
@@ -149,11 +179,34 @@ ok(/Conversão do funil/.test(kpis) && /R\$\s?12,90/.test(kpis), 'aba Métricas:
 ok(/Taxa de upsell/.test(await pd.textContent('#mtUp')) && /Taxa de clique/.test(await pd.textContent('#mtSaida')) && /Taxa de aceite/.test(await pd.textContent('#mtCk')), 'upsell, aviso de saída e cookies com as taxas');
 await pd.click('[data-mt=hoje]'); await pd.waitForTimeout(500);
 ok((await pd.locator('#mtDias tr').count()) === 1, '"Hoje": uma linha na tabela por dia');
+// Período personalizado
+const ontemD = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(new Date(Date.now() - 86400e3));
+const hojeD = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(new Date());
+await pd.click('[data-mt=pers]');
+ok(await pd.isVisible('#mtPers') && (await pd.inputValue('#mtDe')) === hojeD && (await pd.inputValue('#mtAte')) === hojeD, 'Personalizado: abre as datas já preenchidas com o período da tela');
+await pd.fill('#mtDe', hojeD); await pd.fill('#mtAte', ontemD); await pd.click('#mtPers button[type=submit]');
+ok(/antes da final/.test(await pd.textContent('#mtPersErro')), 'data inicial depois da final: avisa');
+await pd.fill('#mtDe', ontemD); await pd.fill('#mtAte', ontemD); await pd.click('#mtPers button[type=submit]'); await pd.waitForTimeout(500);
+ok(/Nada neste período/.test(await pd.textContent('#mtDias')) && /Compraram\s*0/.test((await pd.textContent('#mtLeg')).replace(/\s+/g, ' ')), 'período só com ontem: nada no funil');
+await pd.fill('#mtAte', hojeD); await pd.click('#mtPers button[type=submit]'); await pd.waitForTimeout(500);
+ok((await pd.locator('#mtDias tr').count()) === 1 && /Compraram\s*1/.test((await pd.textContent('#mtLeg')).replace(/\s+/g, ' ')), 'período de ontem a hoje: a venda de hoje aparece');
+// Origem
+ok((await pd.locator('#mtSrc option[value="teste-src"]').count()) === 1 && (await pd.locator('#mtSrc option[value="(direto)"]').textContent()) === 'Sem UTM (direto)', 'lista de origens com teste-src e "Sem UTM (direto)"');
+await pd.selectOption('#mtSrc', 'teste-src'); await pd.waitForTimeout(500);
+const legSrc = (await pd.textContent('#mtLeg')).replace(/\s+/g, ' ');
+ok(/Visitas na página inicial\s*1(?!\d)/.test(legSrc) && /Compraram\s*0/.test(legSrc) && /^teste-src · /.test(await pd.textContent('#mtDesde')), 'origem teste-src: 1 visita, 0 compras, nome da origem no topo' + (falhas ? ' → ' + legSrc.slice(0, 120) + ' | ' + (await pd.textContent('#mtDesde')).slice(0, 60) : ''));
+await pd.locator('#h-met').locator('xpath=ancestor::section').screenshot({ path: `${OUT}/origem-1280.png` });
+await pd.reload(); await pd.click('[data-aba-btn=metricas]'); await pd.waitForTimeout(700);
+ok((await pd.inputValue('#mtSrc')) === 'teste-src' && await pd.isVisible('#mtPers'), 'origem e período continuam escolhidos ao voltar ao painel');
+await pd.selectOption('#mtSrc', ''); await pd.waitForTimeout(300);
 await pd.click('[data-mt=tudo]'); await pd.waitForTimeout(400);
+ok(!(await pd.isVisible('#mtPers')), 'outro período esconde as datas');
 await pd.locator('#h-met').locator('xpath=ancestor::section').screenshot({ path: `${OUT}/funil-1280.png` });
 await pd.locator('#aba-metricas').screenshot({ path: `${OUT}/painel-1280.png` });
 await pd.setViewportSize({ width: 390, height: 844 }); await pd.waitForTimeout(300);
+await pd.selectOption('#mtSrc', 'teste-src'); await pd.click('[data-mt=pers]'); await pd.waitForTimeout(500);
 await pd.locator('#h-met').locator('xpath=ancestor::section').screenshot({ path: `${OUT}/funil-390.png` });
+await pd.selectOption('#mtSrc', ''); await pd.click('[data-mt="7"]'); await pd.waitForTimeout(300);
 ok(!errs.length, 'sem erros de JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await browser.close();
 await adm('config', { paymentMode: 'desligado', asaasEnv: 'sandbox' });

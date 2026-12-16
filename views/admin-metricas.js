@@ -3,7 +3,9 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var H = { 'X-VC-Admin': '1' };
-  var periodo = '7', carregado = false;
+  var periodo = '7', carregado = false, origem = '', pers = { de: '', ate: '' };
+  try { var salvo = JSON.parse(localStorage.getItem('vc_admin_met') || 'null'); if (salvo) { periodo = salvo.periodo || periodo; origem = salvo.origem || ''; pers = salvo.pers || pers; } } catch (_) { /* sem localStorage */ }
+  function guardar() { try { localStorage.setItem('vc_admin_met', JSON.stringify({ periodo: periodo, origem: origem, pers: pers })); } catch (_) { /* ok */ } }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var nf = new Intl.NumberFormat('pt-BR');
   function n(v) { return nf.format(v || 0); }
@@ -21,6 +23,7 @@
     if (periodo === 'hoje') return { de: hoje, ate: hoje };
     if (periodo === '7') return { de: somaDias(hoje, -6), ate: hoje };
     if (periodo === '30') return { de: somaDias(hoje, -29), ate: hoje };
+    if (periodo === 'pers') return { de: pers.de, ate: pers.ate };
     return { de: '', ate: '' };
   }
 
@@ -140,27 +143,59 @@
 
     var ini = d.inicio ? new Date(d.inicio) : null;
     var quando = ini ? ini.toLocaleDateString('pt-BR', { timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit' }) + ' às ' + ini.toLocaleTimeString('pt-BR', { timeZone: 'America/Campo_Grande', hour: '2-digit', minute: '2-digit' }) : '';
-    $('mtDesde').textContent = ini
-      ? 'Funil e conversão: desde ' + quando + ', quando as visitas começaram a ser contadas. Vendas, receita e ticket: o período todo, com os pedidos antigos.'
-      : 'As visitas começam a ser contadas a partir da próxima visita. Vendas, receita e ticket já incluem os pedidos antigos.';
+    var qual = d.source ? (d.source === '(direto)' ? 'Sem UTM (direto)' : d.source) + ' · ' : '';
+    var iv2 = periodo === 'pers' && pers.de ? diaBr(pers.de) + ' a ' + diaBr(pers.ate) + ' · ' : '';
+    $('mtDesde').textContent = qual + iv2 + (ini
+      ? 'Funil e conversão: desde ' + quando + ', quando as visitas ' + (d.source ? 'por origem ' : '') + 'começaram a ser contadas. Vendas, receita e ticket: o período todo, com os pedidos antigos.'
+      : 'As visitas começam a ser contadas a partir da próxima visita. Vendas, receita e ticket já incluem os pedidos antigos.');
   }
 
   function carregar() {
     var hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(new Date());
     var iv = intervalo(hoje);
-    return fetch('/admin-secret/api/metricas?de=' + iv.de + '&ate=' + iv.ate, { headers: H, credentials: 'same-origin', cache: 'no-store' })
+    return fetch('/admin-secret/api/metricas?de=' + iv.de + '&ate=' + iv.ate + '&source=' + encodeURIComponent(origem), { headers: H, credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { if (r.status === 401) { location.reload(); throw new Error('Sessão expirada'); } return r.json(); })
-      .then(function (d) { carregado = true; render(d); })
+      .then(function (d) { carregado = true; origens(d.origens || []); render(d); })
       .catch(function (e) { $('mtFunil').innerHTML = '<li class="small">' + esc(e.message) + '</li>'; });
   }
 
+  // Lista de origens: as que já trouxeram gente, mais a escolhida (mesmo sem dados no período).
+  function origens(lista) {
+    var sel = $('mtSrc'), atual = origem;
+    if (atual && lista.indexOf(atual) < 0) lista = lista.concat([atual]);
+    var html = '<option value="">Todas as origens</option>' + lista.map(function (s) {
+      return '<option value="' + esc(s) + '">' + esc(s === '(direto)' ? 'Sem UTM (direto)' : s) + '</option>';
+    }).join('');
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+    sel.value = atual;
+  }
+  function marcar() {
+    [].forEach.call(document.querySelectorAll('[data-mt]'), function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-mt') === periodo ? 'true' : 'false'); });
+    $('mtPers').hidden = periodo !== 'pers';
+    $('mtDe').value = pers.de; $('mtAte').value = pers.ate;
+  }
   [].forEach.call(document.querySelectorAll('[data-mt]'), function (b) {
     b.addEventListener('click', function () {
-      periodo = b.getAttribute('data-mt');
-      [].forEach.call(document.querySelectorAll('[data-mt]'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-      carregar();
+      var p = b.getAttribute('data-mt');
+      if (p === 'pers') {
+        // Abre as datas já preenchidas com o período que estava na tela.
+        if (!pers.de) { var hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Campo_Grande' }).format(new Date()), iv = intervalo(hoje); pers = { de: iv.de || somaDias(hoje, -6), ate: iv.ate || hoje }; }
+        periodo = 'pers'; marcar(); guardar(); $('mtDe').focus();
+        return carregar();
+      }
+      periodo = p; marcar(); guardar(); carregar();
     });
   });
+  $('mtPers').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var de = $('mtDe').value, ate = $('mtAte').value;
+    if (!de || !ate) { $('mtPersErro').textContent = 'Escolha as duas datas.'; return; }
+    if (de > ate) { $('mtPersErro').textContent = 'A data inicial precisa ser antes da final.'; return; }
+    $('mtPersErro').textContent = '';
+    pers = { de: de, ate: ate }; guardar(); carregar();
+  });
+  $('mtSrc').addEventListener('change', function () { origem = this.value; guardar(); carregar(); });
+  marcar();
   // Carrega quando a aba abre (e a cada 60 s enquanto ela estiver aberta).
   var aba = $('aba-metricas');
   function aberta() { return aba && !aba.hidden; }

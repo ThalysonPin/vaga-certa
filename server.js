@@ -676,7 +676,8 @@ async function handle(req, res) {
   // Métricas: o navegador manda só o nome da etapa (texto puro). Responde 204 sempre.
   if (m === 'POST' && p === '/api/m') {
     const nome = String(await readBody(req, 64).catch(() => '')).trim();
-    met.evento(nome, req);
+    const u = utmDoCookie(req);
+    met.evento(nome, req, u && u.source);
     res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
   }
   // Aviso de saída (página inicial e quiz): preço, desconto e prazo reais da oferta.
@@ -1339,7 +1340,8 @@ async function handleAdmin(req, res, p, m, url) {
   }
   if (m === 'GET' && p === '/admin-secret/api/metricas') {
     const D = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
-    return json(res, 200, { ...met.relatorio({ de: D(url.searchParams.get('de')), ate: D(url.searchParams.get('ate')) }), hoje: parceirosLib.dia() });
+    const src = String(url.searchParams.get('source') || '').slice(0, 60);
+    return json(res, 200, { ...met.relatorio({ de: D(url.searchParams.get('de')), ate: D(url.searchParams.get('ate')), source: /^([a-z0-9._-]+|\(direto\))$/.test(src) ? src : '' }), hoje: parceirosLib.dia() });
   }
   if (m === 'GET' && p === '/admin-secret/api/resultados') {
     const busca = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80), buscaDig = busca.replace(/\D/g, '');
