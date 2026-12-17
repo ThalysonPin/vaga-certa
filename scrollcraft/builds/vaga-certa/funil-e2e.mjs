@@ -31,7 +31,7 @@ ok(!/R\$|Restam \d+ vagas|price__/.test(html), 'página inicial sem preços nem 
 ok(!/\bIA\b/.test(txt), 'página inicial sem a palavra "IA" (fala Vaga Certa)');
 ok(!/Dourados/.test(txt.replace(/vagas\.de\.emprego\.dourados/g, '')) && !/Exemplos fictícios/.test(txt), 'sem "Dourados" fixo e sem o aviso de exemplos fictícios');
 ok(/<b>\+100<\/b><span>pessoas passaram de fase em processos seletivos com nossos currículos otimizados<\/span>/.test(html) && /class="results__num">\+100</.test(html), 'resultados em destaque: no topo e na faixa abaixo dos currículos');
-ok(/Faça seu currículo hoje e ganhe <mark>3 bônus exclusivos!<\/mark>/.test(html) && (html.match(/class="gift__n"/g) || []).length === 3, 'seção "3 bônus exclusivos" com os 3 bônus');
+ok(/Faça seu currículo hoje e ganhe <mark>2 bônus exclusivos!<\/mark>/.test(html) && (html.match(/class="gift__n"/g) || []).length === 2 && !/Close Friends/.test(html), 'seção "2 bônus exclusivos" com os 2 bônus, sem Close Friends');
 const lpIp = async (ip, extra = {}) => (await fetch(`${BASE}/`, { headers: { 'X-Forwarded-For': ip, ...extra } })).text();
 ok(/Para quem procura emprego em <b class="cidade">Dourados<\/b>/.test(await lpIp('38.10.138.5')), 'cidade pelo IP: visitante de Dourados vê "Dourados"');
 ok(/Para quem procura emprego na sua cidade/.test(await lpIp('8.8.8.8')), 'IP sem cidade conhecida: "na sua cidade"');

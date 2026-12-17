@@ -429,7 +429,7 @@
           '<ol class="qplan__steps">' +
             '<li class="is-next"><b>Crie um currículo que se destaque</b><span>Agora: a Vaga Certa monta seus dois currículos prontos para os filtros (ATS). Leva uns 5 minutos.</span><em>Próximo passo</em></li>' +
             '<li><b>Candidate-se às vagas certas</b><span>' + candidaturas() + ' candidaturas por semana em vagas de ' + esc(cargo()) + ' em ' + esc(S.cidade.split(',')[0] || 'sua cidade') + '.</span></li>' +
-            '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e vagas antecipadas no Close Friends.</span></li>' +
+            '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e o grupo secreto de vagas no WhatsApp.</span></li>' +
           '</ol><p class="qplan__pct">0% concluído</p></div>';
       },
       check: none

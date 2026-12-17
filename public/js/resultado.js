@@ -130,7 +130,7 @@
       '<ol class="plan__steps">' +
         '<li class="' + (paid ? 'is-done' : 'is-next') + '"><b>Crie um currículo que se destaque</b><span>' + (paid ? 'Feito: seus currículos estão prontos para baixar.' : 'Seu currículo está pronto. Libere para baixar os PDFs.') + '</span></li>' +
         '<li class="' + (paid ? 'is-next' : '') + '"><b>Candidate-se às vagas certas</b><span>' + esc(pl.candidaturas) + ' candidaturas por semana, para chegar perto da sua meta de ' + pl.entrevistas + ' entrevista' + (pl.entrevistas > 1 ? 's' : '') + ' por semana.</span></li>' +
-        '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e vagas antecipadas no Close Friends.</span></li>' +
+        '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e o grupo secreto de vagas no WhatsApp.</span></li>' +
       '</ol></section>';
   }
 
@@ -195,7 +195,6 @@
     ['2 currículos em PDF', 'Simples e com foto, prontos para ATS'],
     ['Carta de apresentação', 'Escrita pela Vaga Certa, junto com os currículos'],
     ['Análise do seu LinkedIn', 'Chega no seu WhatsApp em até 48 h'],
-    ['Close Friends @vagas.de.emprego.dourados', 'Vagas exclusivas por 1 mês'],
     ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']
   ];
 
@@ -230,7 +229,6 @@
 
   function unlockedBlock() {
     var v = R.vip || {};
-    var ate = R.vipAte ? new Date(R.vipAte).toLocaleDateString('pt-BR') : '';
     var zap = R.pessoal && R.pessoal.whatsapp ? ' <span data-clarity-mask="true">' + esc(R.pessoal.whatsapp) + '</span>' : '';
     return '<section class="unlocked" id="liberar" aria-labelledby="h-u">' +
       '<p class="unlocked__ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.3l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Tudo liberado</p>' +
@@ -244,15 +242,12 @@
         '<a class="vc-btn vc-btn--ghost" href="' + suporteUrl() + '" target="_blank" rel="noopener">WhatsApp ' + R.suporte.rotulo + '</a></div>' : '') +
       '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
       upsellBlock() +
-      '<h2 class="rh2 rh2--sm">Ative seu VIP' + (ate ? ' <span>até ' + ate + '</span>' : '') + '</h2>' +
+      '<h2 class="rh2 rh2--sm">Seus bônus</h2>' +
       '<div class="vip">' +
         '<div class="vipcard"><h3>LinkedIn</h3><p>Cole o link do seu perfil.</p>' +
           (v.linkedin ? '<p class="vip-done">Recebido! A análise chega no seu WhatsApp em até 48 h.</p>' : '') +
           '<form data-vip="linkedin"><label class="sr-only" for="li">Link do LinkedIn</label><input class="vc-input" id="li" data-clarity-mask="true" name="linkedin" placeholder="linkedin.com/in/seu-nome" maxlength="200" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
-        '<div class="vipcard"><h3>Close Friends</h3><p>Seu @ para entrar no <a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a>.</p>' +
-          (v.instagram ? '<p class="vip-done">Pedido enviado para @' + esc(v.instagram.usuario) + '.</p>' : '') +
-          '<form data-vip="instagram"><label class="sr-only" for="ig">Seu @ do Instagram</label><input class="vc-input" id="ig" data-clarity-mask="true" name="instagram" placeholder="@seu.usuario" maxlength="31" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
-        '<div class="vipcard" style="grid-column:1/-1"><h3>Grupo secreto no WhatsApp</h3><p>Você está na lista. O convite chega no seu WhatsApp quando o grupo abrir, em 2027.</p></div>' +
+        '<div class="vipcard"><h3>Grupo secreto no WhatsApp</h3><p>Você está na lista. O convite chega no seu WhatsApp quando o grupo abrir, em 2027.</p></div>' +
       '</div></section>';
   }
 

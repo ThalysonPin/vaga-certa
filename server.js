@@ -873,7 +873,7 @@ async function handle(req, res) {
       // A AbacatePay não exige CPF: o Pix sai direto, sem formulário.
       if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
       try {
-        r.cobranca = await pixAbacate(r.id, oferta().por, 'Vaga Certa: 2 curriculos em PDF, carta de apresentacao e 1 mes de VIP', 'curriculo');
+        r.cobranca = await pixAbacate(r.id, oferta().por, 'Vaga Certa: 2 curriculos em PDF, carta de apresentacao e bonus', 'curriculo');
         await writeResult(r);
         return json(res, 200, pixOut(r.cobranca));
       } catch (err) {
@@ -892,7 +892,7 @@ async function handle(req, res) {
       const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
       const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
       const of = oferta();
-      const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e 1 mês de VIP', ref: r.id });
+      const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e bônus', ref: r.id });
       r.cobranca = { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env };
       await writeResult(r);
       return json(res, 200, pixOut(r.cobranca));

@@ -27,7 +27,6 @@
   ];
   var BONUS = [
     ['Análise do seu LinkedIn', 'Chega no seu WhatsApp em até 48 h'],
-    ['Close Friends @vagas.de.emprego.dourados', 'Vagas exclusivas por 1 mês'],
     ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']
   ];
 

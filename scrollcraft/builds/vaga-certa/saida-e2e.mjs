@@ -46,7 +46,7 @@ ok(/Oferta por tempo limitado/.test(txt) && /Não perca os 80% de desconto/.test
 ok(/\+100 pessoas já passaram para a próxima etapa/.test(txt) && /Risco zero, garantia de 100%/.test(txt), 'prova social (+100 pessoas) e garantia');
 ok(/R\$ 64,50/.test(txt) && /R\$ 12,90/.test(txt) && /-80%/.test(txt), 'mostra o preço cheio riscado, o preço com desconto e -80%');
 ok(/2 modelos de PDF/.test(txt) && /Carta de apresentação/.test(txt) && /foto profissional/i.test(txt) === of.fotoIA, 'mostra os entregáveis (foto por IA só se estiver no ar)');
-ok(/Análise do seu LinkedIn/.test(txt) && /Close Friends/.test(txt) && /Grupo secreto/.test(txt) && /garantia de 100%/i.test(txt), 'mostra os 3 bônus e a garantia');
+ok(/Análise do seu LinkedIn/.test(txt) && !/Close Friends/.test(txt) && /Grupo secreto/.test(txt) && /garantia de 100%/i.test(txt), 'mostra os 2 bônus (sem Close Friends) e a garantia');
 ok(await pg.getAttribute('.vcs__cta', 'href') === '/quiz' && /Fazer meu currículo agora/.test(txt), 'botão leva ao quiz');
 ok(await pg.evaluate(() => document.activeElement && document.activeElement.classList.contains('vcs__cta')), 'foco vai para o botão do aviso');
 await pg.screenshot({ path: `${OUT}/home-390.png` });

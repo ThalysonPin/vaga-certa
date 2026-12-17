@@ -11,7 +11,7 @@ Funil: Landing Page → Quiz → Resultado por IA (melhores qualidades + compati
 com as vagas escolhidas + currículo em duas versões: sem foto profissional e
 simples, e com foto personalizado). Prévia protegida contra download e print, com
 logomarca. Liberação por R$ 13,90 (80% de desconto embutido) com bônus de 1 mês
-VIP: Close Friends do @vagas.de.emprego.dourados, acesso antecipado ao grupo
+VIP: acesso antecipado ao grupo
 secreto de vagas no WhatsApp (lançamento 2027) e análise do perfil do LinkedIn.
 
 ## As oito perguntas
