@@ -42,12 +42,12 @@ await pg.tap('h1'); await pg.waitForTimeout(200);
 await voltar(pg);
 ok(await aberto(pg) && new URL(pg.url()).pathname === '/', 'home: tocar e voltar mostra o aviso, sem sair da página');
 const txt = (await pg.textContent('.vcs__box')).replace(/\s+/g, ' ');
-ok(/Oferta por tempo limitado/.test(txt) && /Não perca os 80% de desconto/.test(txt) && /pode sair do ar a qualquer momento/.test(txt), 'FOMO: "Não perca os 80% de desconto", oferta por tempo limitado');
+ok(/Prévia grátis/.test(txt) && !/desconto/.test(txt), 'home apresenta a prévia sem desconto');
 ok(/\+100 pessoas já passaram para a próxima etapa/.test(txt) && /Risco zero, garantia de 100%/.test(txt), 'prova social (+100 pessoas) e garantia');
-ok(/R\$ 64,50/.test(txt) && /R\$ 12,90/.test(txt) && /-80%/.test(txt), 'mostra o preço cheio riscado, o preço com desconto e -80%');
+ok(!/R\$/.test(txt) && await pg.locator('.vcs__price').count() === 0, 'aviso de saída da home sem preço');
 ok(/2 modelos de PDF/.test(txt) && /Carta de apresentação/.test(txt) && /foto profissional/i.test(txt) === of.fotoIA, 'mostra os entregáveis (foto por IA só se estiver no ar)');
 ok(/Análise do seu LinkedIn/.test(txt) && !/Close Friends/.test(txt) && /Grupo secreto/.test(txt) && /garantia de 100%/i.test(txt), 'mostra os 2 bônus (sem Close Friends) e a garantia');
-ok(await pg.getAttribute('.vcs__cta', 'href') === '/quiz' && /Fazer meu currículo agora/.test(txt), 'botão leva ao quiz');
+ok(await pg.getAttribute('.vcs__cta', 'href') === '#comecar' && /Fazer meu currículo agora/.test(txt), 'botão leva à escolha do caminho');
 ok(await pg.evaluate(() => document.activeElement && document.activeElement.classList.contains('vcs__cta')), 'foco vai para o botão do aviso');
 await pg.screenshot({ path: `${OUT}/home-390.png` });
 await voltar(pg);
@@ -65,8 +65,8 @@ ok(pg.url().endsWith('/privacidade'), '"Sair mesmo assim" sai do site');
 await ctx.close();
 ctx = await celular(); pg = await entrar(ctx, `${BASE}/`);
 await pg.tap('h1'); await voltar(pg);
-await Promise.all([pg.waitForURL(/\/quiz/), pg.click('.vcs__cta')]);
-ok(new URL(pg.url()).pathname === '/quiz', '"Fazer meu currículo agora" abre o quiz');
+await Promise.all([pg.waitForURL(/#comecar/), pg.click('.vcs__cta')]);
+ok(!(await aberto(pg)) && await pg.locator('#comecar').isVisible(), 'fecha o aviso e volta às opções');
 await ctx.close();
 
 // 3. Último dia de verdade e data futura
@@ -84,7 +84,7 @@ await adm({ ofertaFim: daqui3 });
 ctx = await celular(); pg = await entrar(ctx, `${BASE}/`);
 await pg.tap('h1'); await voltar(pg);
 t = (await pg.textContent('.vcs__box')).replace(/\s+/g, ' ');
-ok(/Oferta por tempo limitado/.test(t) && !/vale só até|\d\d\/\d\d/.test(t), 'com data futura: o aviso não mostra a data');
+ok(/Prévia grátis/.test(t) && !/vale só até|\d\d\/\d\d/.test(t), 'com data futura: o aviso não mostra a data');
 await ctx.close();
 await adm({ ofertaFim: '' });
 

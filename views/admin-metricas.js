@@ -70,6 +70,23 @@
       '<li class="mt-leg__tot"><i style="background:#fff"></i><span>Conversão do funil</span><b>' + pct(etapas[etapas.length - 1].n, etapas[0].n) + '</b><small>compraram ÷ ' + esc(etapas[0].nome.toLowerCase()) + '</small></li>';
   }
 
+  $('checkPix').addEventListener('click', async function () {
+    var out = $('checkPixStatus');
+    this.disabled = true;
+    out.textContent = 'Conferindo pagamentos no gateway…';
+    try {
+      var res = await fetch('/admin-secret/api/conferir-pix', { headers: H, cache: 'no-store' });
+      var d = await res.json();
+      if (!res.ok) throw new Error(d.erro || 'Não foi possível consultar os pagamentos.');
+      out.textContent = 'Últimos ' + d.total + ' Pix de currículo em produção · ' + d.pagos + ' pagos e registrados · ' +
+        d.pendentes + ' sem pagamento confirmado · ' + d.divergentes.length + ' divergências · ' + d.erros.length + ' sem consulta.' +
+        (d.divergentes.length ? ' Revisar cobranças ' + d.divergentes.join(', ') + '.' : '') +
+        (d.erros.length ? ' Falhas na consulta de ' + d.erros.join(', ') + '.' : '') +
+        (d.ilegiveis ? ' Arquivos não lidos ' + d.ilegiveis + '.' : '');
+    } catch (e) { out.textContent = e.message; }
+    finally { this.disabled = false; }
+  });
+
   function render(d) {
     var t = d.totais || {};
     // Funil e conversão: só o que aconteceu depois que a contagem de visitas começou (d.funil).
@@ -113,6 +130,12 @@
         '<span class="mt-step__pct">' + (i ? '<b>' + pct(p[1], ant) + '</b> do passo anterior' : (base ? '100%' : '')) + '</span></li>';
     }).join('');
 
+    $('mtPix').innerHTML = dl([
+      ['Copiaram o código do currículo', n(t.pix_copiado)],
+      ['Falha ao copiar o código do currículo', n(t.pix_falha_copia)],
+      ['Copiaram o código dos e-books', n(t.up_pix_copiado)],
+      ['Falha ao copiar o código dos e-books', n(t.up_pix_falha_copia)]
+    ]);
     $('mtUp').innerHTML = dl([
       ['Viram a oferta dos e-books', n(t.upsell_visto)],
       ['Geraram o Pix dos e-books', n(t.up_pix)],

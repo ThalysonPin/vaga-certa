@@ -43,16 +43,16 @@ const phone = async ua => {
   await pg.evaluate(() => { window.__submits = 0; document.addEventListener('submit', () => window.__submits++, true); });
   ok(await pg.locator('form').count() === 0, 'quiz sem nenhum <form> na página');
   const vis = await passarPlano(pg);
-  ok(vis.auto, 'escolha única ainda avança sozinha');
+  ok(/1 de 8/.test(vis.count), 'quiz mostra um progresso único de oito etapas');
   ok(await pg.getAttribute('[name=nome]', 'autocomplete') === 'off' && vis.cidadeAuto === 'off', 'no Instagram: nome e cidade com autocomplete="off"');
   await pg.fill('[name=nome]', 'Lucas Pereira'); await pg.fill('[name=idade]', '19');
   await pg.focus('[name=idade]'); await pg.keyboard.press('Enter'); await pg.waitForSelector('[name=whatsapp]', { timeout: 3000 });
-  ok(true, 'Enter (Continuar do teclado) no último campo vai para a próxima pergunta');
+  ok(await pg.locator('[name=whatsapp]:focus').count() === 1, 'Enter na idade avança para o contato');
   ok(await pg.getAttribute('[name=whatsapp]', 'autocomplete') === 'off' && await pg.getAttribute('[name=email]', 'autocomplete') === 'off', 'no Instagram: WhatsApp e e-mail com autocomplete="off"');
   await pg.fill('[name=whatsapp]', '67998887766'); await pg.fill('[name=email]', 'lucas@gmail.com'); await pg.click('#next'); await pg.waitForSelector('[name="escolaridade.nivel"]', { timeout: 3000 });
   await pg.click('#back'); await pg.waitForSelector('[name=whatsapp]');
   ok(await pg.inputValue('[name=email]') === 'lucas@gmail.com', 'Voltar mantém as respostas');
-  ok(await pg.evaluate(() => window.__submits) === 0, 'nenhum evento de envio de formulário em 17 telas (é o que dispara o popup do Instagram)');
+  ok(await pg.evaluate(() => window.__submits) === 0, 'nenhum evento de envio de formulário (é o que dispara o popup do Instagram)');
   await pg.close();
 }
 {
@@ -68,7 +68,7 @@ for (const w of [375, 390, 430, 1280]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 800 } });
   const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
   await pg.goto(`${BASE}/`); await pg.waitForTimeout(300);
-  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms') && !s.src.endsWith('/js/consent.js') && !s.src.endsWith('/js/saida.js')).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
+  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms') && !s.src.endsWith('/js/consent.js') && !new URL(s.src).pathname.endsWith('/js/saida.js')).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
   ok(r.sw <= w && r.scripts.length === 0 && r.btn < 800, `inicial ${w}px: sem rolagem lateral, sem scripts de efeito, botão na primeira tela (${Math.round(r.btn)}px)`);
   await pg.screenshot({ path: `lab/ajustes/lp-${w}.png`, fullPage: true });
   await ctx.close();

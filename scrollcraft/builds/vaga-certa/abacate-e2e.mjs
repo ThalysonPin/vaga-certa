@@ -135,7 +135,7 @@ const id5 = await mk();
 const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
 await pg.goto(`${BASE}/resultado/${id5}`); await pg.waitForSelector('#pay');
 await pg.click('#pay'); await pg.waitForSelector('.pix');
-ok(/No app do banco, o Pix aparece no nome de Maria Teste da Silva \(Campo Grande\), responsável pela Vaga Certa/.test(await pg.textContent('.pix__quem')), 'aviso de quem recebe o Pix (nome e cidade tirados do código Pix)');
+ok(/MARIA TESTE DA SILVA/i.test(await pg.textContent('.pix__quem b')) && /Campo Grande/i.test(await pg.textContent('.pix__quem')), 'nome e cidade obtidos do código Pix');
 await pg.locator('.pix').screenshot({ path: 'lab/pix-recebedor.png' });
 ok(await pg.locator('#cpf').count() === 0, 'clicar em pagar mostra o Pix direto, sem campo de CPF');
 ok(await pg.evaluate(() => document.querySelector('.pix__qr').naturalWidth > 0) && /^0002010102/.test(await pg.inputValue('#pixCode')), 'QR Code carregado e código copia e cola na tela');

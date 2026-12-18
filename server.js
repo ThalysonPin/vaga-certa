@@ -136,7 +136,10 @@ const perdida = (c, pay) => (gatewayDe(c) === 'abacatepay' ? abacate.LOST : asaa
    servidor pediu ao criar o Pix (a consulta devolve só id e status). */
 function pagoConfere(c, pay, ref, minimo) {
   if (!pay || !c || pay.id !== c.id) return false;
-  if (gatewayDe(c) === 'abacatepay') return abacate.PAID.has(pay.status) && Number(c.valor) + 0.001 >= minimo;
+  if (gatewayDe(c) === 'abacatepay') {
+    if (pay.amount != null && Number(pay.amount) !== Math.round(100 * Number(c.valor))) return false;
+    return abacate.PAID.has(pay.status) && Number(c.valor) + 0.001 >= minimo;
+  }
   return pay.externalReference === ref && Number(pay.value) + 0.001 >= minimo && asaas.PAID.has(pay.status);
 }
 async function saveConfig() { await fsp.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); }
@@ -253,6 +256,7 @@ async function publicView(r) {
     vip: paid ? (r.vip || {}) : undefined,
     upsell: paid ? upsellView(r) : undefined,
     suporte: suporteView(),
+    prova: { total: totalCurriculos, numero: config.resultado?.numero || '', texto: config.resultado?.texto || '' },
     plano: planoView(r),
     fotoPro: fotoProView(r)
   };
@@ -364,6 +368,49 @@ function confere(r, pay) {
   return !!r.cobranca && pagoConfere(r.cobranca, pay, r.id, Number(r.cobranca.valor || oferta().por));
 }
 const lastCheck = new Map();
+// Consulta e webhook podem chegar juntos. Ler o pedido só ao entrar na fila
+// evita que uma resposta pendente sobrescreva uma venda ou a conte duas vezes.
+const filaPix = new Map();
+async function porPedido(id, executar) {
+  const anterior = filaPix.get(id) || Promise.resolve();
+  const atual = anterior.catch(() => {}).then(executar);
+  filaPix.set(id, atual);
+  try { return await atual; }
+  finally { if (filaPix.get(id) === atual) filaPix.delete(id); }
+}
+
+// Conferência administrativa somente de leitura. Não libera compras nem reenvia cobranças.
+async function conferirPix() {
+  const pedidos = [];
+  let ilegiveis = 0;
+  for (const file of await fsp.readdir(RESULTS)) {
+    if (!file.endsWith('.json')) continue;
+    try {
+      const r = JSON.parse(await fsp.readFile(path.join(RESULTS, file), 'utf8'));
+      if (r.cobranca?.ambiente !== 'producao') continue;
+      const { id, criadoEm, pago, pagoEm, pagamento, cobranca, met: marcas } = r;
+      pedidos.push({ id, criadoEm, pago, pagoEm, pagamento, cobranca, marcas });
+    } catch (_) { ilegiveis++; }
+  }
+  const data = r => r.cobranca.criadaEm || r.criadoEm || '';
+  const recentes = pedidos.sort((a,b) => data(b).localeCompare(data(a))).slice(0, 20);
+  const resumo = { total: recentes.length, pagos: 0, pendentes: 0, divergentes: [], erros: [], ilegiveis };
+  async function verificar(r) {
+    const c = r.cobranca, g = gatewayDe(c);
+    try {
+      const pay = await buscarCobranca(c);
+      if (!pay || pay.id !== c.id || !pay.status || (g === 'asaas' && pay.externalReference !== r.id)) throw new Error('Consulta incompleta');
+      const recebido = confere(r, pay);
+      const registrado = r.pago && r.pagoEm && r.pagamento?.id === c.id && r.pagamento.modo === g &&
+        Math.round(100 * r.pagamento.valor) === Math.round(100 * valorPago(c, pay)) && r.marcas?.v;
+      if (recebido && registrado) resumo.pagos++;
+      else if (recebido || r.pago || (g === 'asaas' ? asaas : abacate).PAID.has(pay.status)) resumo.divergentes.push(c.id);
+      else resumo.pendentes++;
+    } catch (_) { resumo.erros.push(c.id); }
+  }
+  for (let i = 0; i < recentes.length; i += 4) await Promise.all(recentes.slice(i, i + 4).map(verificar));
+  return resumo;
+}
 
 /* -------------------------------------------------------------- upsell --
    Oferecido só depois da compra principal. Cobrança Pix própria, com
@@ -406,13 +453,12 @@ function recebedorDoPix(code) {
   const s = String(code || ''), o = {};
   for (let k = 0; k + 4 <= s.length;) {
     const id = s.slice(k, k + 2), n = parseInt(s.slice(k + 2, k + 4), 10);
-    if (!/^\d{2}$/.test(id) || !Number.isFinite(n)) break;
+    if (!/^\d{4}$/.test(s.slice(k, k + 4)) || k + 4 + n > s.length) return null;
     o[id] = s.slice(k + 4, k + 4 + n); k += 4 + n;
   }
   const nome = (o['59'] || '').trim();
   if (!nome) return null;
-  const titulo = t => t.toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, l) => a + l.toUpperCase()).replace(/ (D[aeo]s?|E) /g, x => x.toLowerCase());
-  return { nome: titulo(nome), cidade: titulo((o['60'] || '').trim()) };
+  return { nome, cidade: (o['60'] || '').trim() };
 }
 const pixPublico = c => ({ qr: qrUrl(c), copiaECola: c.copiaECola, expira: c.expira, valor: c.valor, recebedor: recebedorDoPix(c.copiaECola) });
 const ultimoErro = { asaas: null, abacatepay: null }; // mostrado no painel para não depender dos logs
@@ -556,7 +602,7 @@ function maskKey(k) { return k ? `${k.slice(0, 8)}…${k.slice(-4)}` : ''; }
 /* ------------------------------------------------------- validação quiz -- */
 const str = (v, max = 200) => (typeof v === 'string' ? v : '').trim().slice(0, max);
 const arr = (v, n, max = 80) => (Array.isArray(v) ? v : []).map(x => str(x, max)).filter(Boolean).slice(0, n);
-/* Primeira parte do quiz (o plano): prazo, entrevistas, obstáculo, setores, nível, tipo, modelo, salário e objetivo. */
+/* Preferências de trabalho e compatibilidade com os planos anteriores. */
 const PLANO_OPCOES = {
   prazo: ['1m', '3m', '6m'],
   obstaculo: ['convites', 'profissional', 'mudando', 'primeiro'],
@@ -572,7 +618,7 @@ function cleanPlano(b) {
     prazo: pick('prazo'), entrevistas: n(b.entrevistas, 1, 7), obstaculo: pick('obstaculo'), setores: arr(b.setores, 8, 40),
     nivel: pick('nivel'), tipo: pick('tipo'), modelo: pick('modelo'), salMin: n(b.salMin, 0, 20000), salMax: n(b.salMax, 0, 20000), objetivo: pick('objetivo')
   };
-  if (!p.prazo && !p.nivel && !p.objetivo) return null;
+  if (!p.prazo && !p.nivel && !p.objetivo && !p.tipo && !p.modelo) return null;
   if (p.salMin != null && p.salMax != null && p.salMin > p.salMax) [p.salMin, p.salMax] = [p.salMax, p.salMin];
   return p;
 }
@@ -856,69 +902,73 @@ async function handle(req, res) {
     return r ? json(res, 200, await publicView(r)) : json(res, 404, { erro: 'Resultado não encontrado.' });
   }
   if (m === 'POST' && (mm = p.match(/^\/api\/checkout\/([A-Za-z0-9_-]+)$/))) {
-    const r = await readResult(mm[1]);
-    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
-    if (r.pago) return json(res, 200, { pago: true });
-    if (config.paymentMode === 'teste') {
-      liberar(r, { modo: 'teste', valor: oferta().por });
-      await writeResult(r);
-      return json(res, 200, { pago: true, modo: 'teste' });
-    }
-    if (!online()) {
-      return json(res, 200, { pago: false, pendente: true, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
-    }
-    const pixOut = c => ({ pago: false, pix: pixPublico(c) });
-    if (r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca) && gatewayDe(r.cobranca) === config.paymentMode) return json(res, 200, pixOut(r.cobranca));
-    if (config.paymentMode === 'abacatepay') {
-      // A AbacatePay não exige CPF: o Pix sai direto, sem formulário.
+    return porPedido(mm[1], async () => {
+      const r = await readResult(mm[1]);
+      if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+      if (r.pago) return json(res, 200, { pago: true });
+      if (config.paymentMode === 'teste') {
+        liberar(r, { modo: 'teste', valor: oferta().por });
+        await writeResult(r);
+        return json(res, 200, { pago: true, modo: 'teste' });
+      }
+      if (!online()) {
+        return json(res, 200, { pago: false, pendente: true, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
+      }
+      const pixOut = c => ({ pago: false, pix: pixPublico(c) });
+      if (r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca) && gatewayDe(r.cobranca) === config.paymentMode) return json(res, 200, pixOut(r.cobranca));
+      if (config.paymentMode === 'abacatepay') {
+        // A AbacatePay não exige CPF: o Pix sai direto, sem formulário.
+        if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+        try {
+          r.cobranca = await pixAbacate(r.id, oferta().por, 'Vaga Certa: 2 curriculos em PDF, carta de apresentacao e bonus', 'curriculo');
+          await writeResult(r);
+          return json(res, 200, pixOut(r.cobranca));
+        } catch (err) {
+          console.error('[abacatepay] checkout', r.id, err.message);
+          anotarErro('abacatepay', err);
+          return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
+        }
+      }
+
+      const b = await readJSON(req, 4096);
+      const cpf = String(b.cpf || '').replace(/\D/g, '');
+      if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
       if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+      const cfg = asaasCfg();
       try {
-        r.cobranca = await pixAbacate(r.id, oferta().por, 'Vaga Certa: 2 curriculos em PDF, carta de apresentacao e bonus', 'curriculo');
+        const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
+        const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
+        const of = oferta();
+        const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e bônus', ref: r.id });
+        r.cobranca = { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env };
         await writeResult(r);
         return json(res, 200, pixOut(r.cobranca));
       } catch (err) {
-        console.error('[abacatepay] checkout', r.id, err.message);
-        anotarErro('abacatepay', err);
+        console.error('[asaas] checkout', r.id, err.message);
+        anotarErro('asaas', err);
         return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
       }
-    }
-
-    const b = await readJSON(req, 4096);
-    const cpf = String(b.cpf || '').replace(/\D/g, '');
-    if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
-    if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
-    const cfg = asaasCfg();
-    try {
-      const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
-      const customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id });
-      const of = oferta();
-      const c = await asaas.createPixCharge(cfg, { customer, valor: of.por, descricao: 'Vaga Certa: 2 currículos em PDF, carta de apresentação e bônus', ref: r.id });
-      r.cobranca = { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env };
-      await writeResult(r);
-      return json(res, 200, pixOut(r.cobranca));
-    } catch (err) {
-      console.error('[asaas] checkout', r.id, err.message);
-      anotarErro('asaas', err);
-      return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
-    }
+    });
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/checkout\/([A-Za-z0-9_-]+)\/status$/))) {
-    const r = await readResult(mm[1]);
-    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
-    if (r.pago) return json(res, 200, { pago: true });
-    if (!r.cobranca || !temChave(gatewayDe(r.cobranca))) return json(res, 200, { pago: false });
-    // Consulta o gateway no máximo a cada 4 s por resultado (cobre quem roda sem webhook, como em localhost).
-    if (Date.now() - (lastCheck.get(r.id) || 0) > 4000) {
-      lastCheck.set(r.id, Date.now());
-      const g = gatewayDe(r.cobranca);
-      try {
-        const pay = await buscarCobranca(r.cobranca);
-        r.cobranca.status = pay.status;
-        if (confere(r, pay)) liberar(r, { modo: g, id: pay.id, valor: valorPago(r.cobranca, pay), via: 'consulta' });
-        await writeResult(r);
-      } catch (err) { console.error(`[${g}] status`, r.id, err.message); }
-    }
-    return json(res, 200, { pago: !!r.pago, status: r.cobranca.status });
+    return porPedido(mm[1], async () => {
+      const r = await readResult(mm[1]);
+      if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+      if (r.pago) return json(res, 200, { pago: true });
+      if (!r.cobranca || !temChave(gatewayDe(r.cobranca))) return json(res, 200, { pago: false });
+      // Consulta o gateway no máximo a cada 4 s por resultado (cobre quem roda sem webhook, como em localhost).
+      if (Date.now() - (lastCheck.get(r.id) || 0) > 4000) {
+        lastCheck.set(r.id, Date.now());
+        const g = gatewayDe(r.cobranca);
+        try {
+          const pay = await buscarCobranca(r.cobranca);
+          r.cobranca.status = pay.status;
+          if (confere(r, pay)) liberar(r, { modo: g, id: pay.id, valor: valorPago(r.cobranca, pay), via: 'consulta' });
+          await writeResult(r);
+        } catch (err) { console.error(`[${g}] status`, r.id, err.message); }
+      }
+      return json(res, 200, { pago: !!r.pago, status: r.cobranca.status });
+    });
   }
   if (m === 'POST' && p === '/api/pagamento/webhook/abacatepay') {
     const cfg = abacateCfg();
@@ -932,26 +982,27 @@ async function handle(req, res) {
     const ref = typeof t.externalId === 'string' && t.externalId ? t.externalId : `${meta.pedido || ''}${meta.tipo === 'upsell' ? '.up' : ''}`;
     const [rid, tipo] = String(ref).split('.');
     if (!ID_RE.test(rid || '') || (tipo && tipo !== 'up')) return json(res, 200, { ok: true, ignorado: true });
-    const r = await readResult(rid);
-    const c = r && (tipo === 'up' ? r.upsell && r.upsell.cobranca : r.cobranca);
-    if (!c || c.id !== t.id || gatewayDe(c) !== 'abacatepay') return json(res, 200, { ok: true, ignorado: true });
-    // Sempre 200 para eventos autenticados (erro faz a AbacatePay reenviar por horas).
-    try {
-      let atual = { id: t.id, status: t.status };
-      try { atual = await abacate.getPayment(cfg, t.id); } catch (_) { /* usa o payload autenticado */ }
-      c.status = atual.status;
-      if (tipo === 'up') {
-        if (confereUpsell(r, atual)) liberarUpsell(r, { modo: 'abacatepay', id: atual.id, valor: Number(c.valor), via: 'webhook', evento: ev.id || '' });
-        if (abacate.LOST.has(atual.status) && r.upsell.pago) { r.upsell.pago = false; r.upsell.estorno = { status: atual.status, em: new Date().toISOString() }; }
-      } else {
-        if (confere(r, atual)) liberar(r, { modo: 'abacatepay', id: atual.id, valor: Number(c.valor), via: 'webhook', evento: ev.id || '' });
-        if (abacate.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
-          r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
+    return porPedido(rid, async () => {
+      const r = await readResult(rid);
+      const c = r && (tipo === 'up' ? r.upsell && r.upsell.cobranca : r.cobranca);
+      if (!c || c.id !== t.id || gatewayDe(c) !== 'abacatepay') return json(res, 200, { ok: true, ignorado: true });
+      try {
+        let atual = { id: t.id, status: t.status, amount: t.amount };
+        try { atual = await abacate.getPayment(cfg, t.id); } catch (_) { /* usa o payload autenticado */ }
+        c.status = atual.status;
+        if (tipo === 'up') {
+          if (confereUpsell(r, atual)) liberarUpsell(r, { modo: 'abacatepay', id: atual.id, valor: Number(c.valor), via: 'webhook', evento: ev.id || '' });
+          if (abacate.LOST.has(atual.status) && r.upsell.pago) { r.upsell.pago = false; r.upsell.estorno = { status: atual.status, em: new Date().toISOString() }; }
+        } else {
+          if (confere(r, atual)) liberar(r, { modo: 'abacatepay', id: atual.id, valor: Number(c.valor), via: 'webhook', evento: ev.id || '' });
+          if (abacate.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
+            r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
+          }
         }
-      }
-      await writeResult(r);
-    } catch (err) { console.error('[abacatepay] webhook', err.message); }
-    return json(res, 200, { ok: true });
+        await writeResult(r);
+      } catch (err) { console.error('[abacatepay] webhook', err.message); return json(res, 503, { ok: false }); }
+      return json(res, 200, { ok: true });
+    });
   }
   if (m === 'POST' && p === '/api/pagamento/webhook') {
     const cfg = asaasCfg();
@@ -960,104 +1011,109 @@ async function handle(req, res) {
     const ev = await readJSON(req, 512 * 1024);
     const pay = ev && ev.payment;
     const ref = pay && typeof pay.externalReference === 'string' ? pay.externalReference : '';
-    // Sempre 200 para eventos autenticados: erro aqui pausaria a fila de webhooks do Asaas.
     const [rid, tipo] = ref.split('.');
     if (!pay || !ID_RE.test(rid) || (tipo && tipo !== 'up')) return json(res, 200, { ok: true, ignorado: true });
-    const r = await readResult(rid);
-    if (tipo === 'up') {
-      const uc = r && r.upsell && r.upsell.cobranca;
-      if (!uc || uc.id !== pay.id) return json(res, 200, { ok: true, ignorado: true });
+    return porPedido(rid, async () => {
+      const r = await readResult(rid);
+      if (tipo === 'up') {
+        const uc = r && r.upsell && r.upsell.cobranca;
+        if (!uc || uc.id !== pay.id || gatewayDe(uc) !== 'asaas') return json(res, 200, { ok: true, ignorado: true });
+        try {
+          let atual = pay;
+          if (cfg.apiKey) { try { atual = await asaas.getPayment(cfg, pay.id); } catch (_) { /* usa o payload autenticado */ } }
+          uc.status = atual.status;
+          if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev.event) && confereUpsell(r, atual)) liberarUpsell(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook' });
+          if (asaas.LOST.has(atual.status) && r.upsell.pago) { r.upsell.pago = false; r.upsell.estorno = { status: atual.status, em: new Date().toISOString() }; }
+          await writeResult(r);
+        } catch (err) { console.error('[asaas] webhook upsell', err.message); return json(res, 503, { ok: false }); }
+        return json(res, 200, { ok: true });
+      }
+      if (!r || !r.cobranca || r.cobranca.id !== pay.id || gatewayDe(r.cobranca) !== 'asaas') return json(res, 200, { ok: true, ignorado: true });
       try {
         let atual = pay;
         if (cfg.apiKey) { try { atual = await asaas.getPayment(cfg, pay.id); } catch (_) { /* usa o payload autenticado */ } }
-        uc.status = atual.status;
-        if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev.event) && confereUpsell(r, atual)) liberarUpsell(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook' });
-        if (asaas.LOST.has(atual.status) && r.upsell.pago) { r.upsell.pago = false; r.upsell.estorno = { status: atual.status, em: new Date().toISOString() }; }
+        r.cobranca.status = atual.status;
+        if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev.event) && confere(r, atual)) {
+          liberar(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook', evento: ev.id || '' });
+        }
+        if (asaas.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
+          r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
+        }
         await writeResult(r);
-      } catch (err) { console.error('[asaas] webhook upsell', err.message); }
+      } catch (err) { console.error('[asaas] webhook', err.message); return json(res, 503, { ok: false }); }
       return json(res, 200, { ok: true });
-    }
-    if (!r || !r.cobranca || r.cobranca.id !== pay.id) return json(res, 200, { ok: true, ignorado: true });
-    try {
-      let atual = pay;
-      if (cfg.apiKey) { try { atual = await asaas.getPayment(cfg, pay.id); } catch (_) { /* usa o payload autenticado */ } }
-      r.cobranca.status = atual.status;
-      if (['PAYMENT_RECEIVED', 'PAYMENT_CONFIRMED'].includes(ev.event) && confere(r, atual)) {
-        liberar(r, { modo: 'asaas', id: atual.id, valor: Number(atual.value), via: 'webhook', evento: ev.id || '' });
-      }
-      if (asaas.LOST.has(atual.status) && r.pago && r.pagamento && r.pagamento.id === atual.id) {
-        r.pago = false; r.pagamento.estorno = { status: atual.status, em: new Date().toISOString() };
-      }
-      await writeResult(r);
-    } catch (err) { console.error('[asaas] webhook', err.message); }
-    return json(res, 200, { ok: true });
+    });
   }
   if (m === 'POST' && (mm = p.match(/^\/api\/upsell\/([A-Za-z0-9_-]+)$/))) {
-    const r = await readResult(mm[1]);
-    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
-    if (!r.pago) return json(res, 402, { erro: 'Libere o currículo primeiro.' });
-    if (r.upsell && r.upsell.pago) return json(res, 200, { pago: true });
-    const of = upsellOferta();
-    if (!of) return json(res, 404, { erro: 'Oferta indisponível.' });
-    if (config.paymentMode === 'teste') {
-      liberarUpsell(r, { modo: 'teste', valor: of.preco });
-      await writeResult(r);
-      return json(res, 200, { pago: true, modo: 'teste' });
-    }
-    if (!online()) return json(res, 200, { pago: false, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
-    const atual = r.upsell && r.upsell.cobranca;
-    if (atual && atual.status === 'PENDING' && pixValido(atual) && gatewayDe(atual) === config.paymentMode) return json(res, 200, { pago: false, pix: pixPublico(atual) });
-    if (config.paymentMode === 'abacatepay') {
+    return porPedido(mm[1], async () => {
+      const r = await readResult(mm[1]);
+      if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+      if (!r.pago) return json(res, 402, { erro: 'Libere o currículo primeiro.' });
+      if (r.upsell && r.upsell.pago) return json(res, 200, { pago: true });
+      const of = upsellOferta();
+      if (!of) return json(res, 404, { erro: 'Oferta indisponível.' });
+      if (config.paymentMode === 'teste') {
+        liberarUpsell(r, { modo: 'teste', valor: of.preco });
+        await writeResult(r);
+        return json(res, 200, { pago: true, modo: 'teste' });
+      }
+      if (!online()) return json(res, 200, { pago: false, mensagem: 'O pagamento online está sendo ativado. Tente de novo em breve.' });
+      const atual = r.upsell && r.upsell.cobranca;
+      if (atual && atual.status === 'PENDING' && pixValido(atual) && gatewayDe(atual) === config.paymentMode) return json(res, 200, { pago: false, pix: pixPublico(atual) });
+      if (config.paymentMode === 'abacatepay') {
+        if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+        try {
+          r.upsell = { ...(r.upsell || {}), cobranca: await pixAbacate(`${r.id}.up`, of.preco, `Vaga Certa: ${of.titulo}`, 'upsell') };
+          await writeResult(r);
+          return json(res, 200, { pago: false, pix: pixPublico(r.upsell.cobranca) });
+        } catch (err) {
+          console.error('[abacatepay] upsell', r.id, err.message);
+          anotarErro('abacatepay', err);
+          return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
+        }
+      }
+      const b = await readJSON(req, 4096);
+      const cfg = asaasCfg();
+      let customer = r.cobranca && r.cobranca.customer;
+      if (!customer) {
+        const cpf = String(b.cpf || '').replace(/\D/g, '');
+        if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
+        const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
+        try { customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id }); }
+        catch (err) { anotarErro('asaas', err); return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' }); }
+      }
       if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
       try {
-        r.upsell = { ...(r.upsell || {}), cobranca: await pixAbacate(`${r.id}.up`, of.preco, `Vaga Certa: ${of.titulo}`, 'upsell') };
+        const c = await asaas.createPixCharge(cfg, { customer, valor: of.preco, descricao: `Vaga Certa: ${of.titulo}`.slice(0, 480), ref: `${r.id}.up` });
+        r.upsell = { ...(r.upsell || {}), cobranca: { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env } };
         await writeResult(r);
         return json(res, 200, { pago: false, pix: pixPublico(r.upsell.cobranca) });
       } catch (err) {
-        console.error('[abacatepay] upsell', r.id, err.message);
-        anotarErro('abacatepay', err);
+        console.error('[asaas] upsell', r.id, err.message);
+        anotarErro('asaas', err);
         return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
       }
-    }
-    const b = await readJSON(req, 4096);
-    const cfg = asaasCfg();
-    let customer = r.cobranca && r.cobranca.customer;
-    if (!customer) {
-      const cpf = String(b.cpf || '').replace(/\D/g, '');
-      if (!asaas.validCpf(cpf)) return json(res, 400, { erro: 'Confira o CPF. Ele é exigido pelo banco para gerar o Pix.', precisaCpf: true });
-      const fone = String(r.pessoal.whatsapp || '').replace(/\D/g, '');
-      try { customer = await asaas.ensureCustomer(cfg, { nome: r.pessoal.nome, cpf, email: r.pessoal.email, telefone: fone.length >= 10 ? fone : '', ref: r.id }); }
-      catch (err) { anotarErro('asaas', err); return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' }); }
-    }
-    if (rateLimited(`pix:${clientIp(req)}`, 6, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
-    try {
-      const c = await asaas.createPixCharge(cfg, { customer, valor: of.preco, descricao: `Vaga Certa: ${of.titulo}`.slice(0, 480), ref: `${r.id}.up` });
-      r.upsell = { ...(r.upsell || {}), cobranca: { ...c, customer, gateway: 'asaas', criadaEm: new Date().toISOString(), ambiente: cfg.env } };
-      await writeResult(r);
-      return json(res, 200, { pago: false, pix: pixPublico(r.upsell.cobranca) });
-    } catch (err) {
-      console.error('[asaas] upsell', r.id, err.message);
-      anotarErro('asaas', err);
-      return json(res, 502, { erro: 'Não conseguimos gerar o Pix agora. Tente de novo em instantes.' });
-    }
+    });
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/upsell\/([A-Za-z0-9_-]+)\/status$/))) {
-    const r = await readResult(mm[1]);
-    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
-    const u = r.upsell || {};
-    if (u.pago) return json(res, 200, { pago: true });
-    if (!u.cobranca || !temChave(gatewayDe(u.cobranca))) return json(res, 200, { pago: false });
-    if (Date.now() - (lastCheck.get(r.id + '.up') || 0) > 4000) {
-      lastCheck.set(r.id + '.up', Date.now());
-      const g = gatewayDe(u.cobranca);
-      try {
-        const pay = await buscarCobranca(u.cobranca);
-        u.cobranca.status = pay.status;
-        if (confereUpsell(r, pay)) liberarUpsell(r, { modo: g, id: pay.id, valor: valorPago(u.cobranca, pay), via: 'consulta' });
-        await writeResult(r);
-      } catch (err) { console.error(`[${g}] status upsell`, r.id, err.message); }
-    }
-    return json(res, 200, { pago: !!(r.upsell && r.upsell.pago) });
+    return porPedido(mm[1], async () => {
+      const r = await readResult(mm[1]);
+      if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+      const u = r.upsell || {};
+      if (u.pago) return json(res, 200, { pago: true });
+      if (!u.cobranca || !temChave(gatewayDe(u.cobranca))) return json(res, 200, { pago: false });
+      if (Date.now() - (lastCheck.get(r.id + '.up') || 0) > 4000) {
+        lastCheck.set(r.id + '.up', Date.now());
+        const g = gatewayDe(u.cobranca);
+        try {
+          const pay = await buscarCobranca(u.cobranca);
+          u.cobranca.status = pay.status;
+          if (confereUpsell(r, pay)) liberarUpsell(r, { modo: g, id: pay.id, valor: valorPago(u.cobranca, pay), via: 'consulta' });
+          await writeResult(r);
+        } catch (err) { console.error(`[${g}] status upsell`, r.id, err.message); }
+      }
+      return json(res, 200, { pago: !!(r.upsell && r.upsell.pago) });
+    });
   }
   if (m === 'POST' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/vip$/))) {
     const r = await readResult(mm[1]);
@@ -1347,6 +1403,10 @@ async function handleAdmin(req, res, p, m, url) {
     const e = effective();
     if (!ai.chaveIA(e)) return json(res, 400, { erro: `Nenhuma chave da ${ai.NOME_PROVEDOR[ai.provedor(e)]} configurada.` });
     try { return json(res, 200, await ai.testConnection(e)); } catch (err) { return json(res, 502, { erro: String(err.message || err) }); }
+  }
+  if (m === 'GET' && p === '/admin-secret/api/conferir-pix') {
+    if (rateLimited('conferir-pix', 3, 60000)) return json(res, 429, { erro: 'Aguarde um minuto antes de consultar novamente.' });
+    return json(res, 200, await conferirPix());
   }
   if (m === 'GET' && p === '/admin-secret/api/metricas') {
     const D = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';

@@ -24,21 +24,23 @@ const next = async () => { await page.click('#next'); await page.waitForTimeout(
 { const a0 = await ctx.newPage(); await a0.goto(`${BASE}/admin-secret`); await a0.fill('#senha', env.ADMIN_PASSWORD); await a0.click('button[type=submit]'); await a0.click('[data-aba-btn=pagamento]'); await a0.waitForSelector('input[name=pm]'); await a0.waitForTimeout(300); await a0.click('label:has-text("Desligado")'); await a0.waitForTimeout(300); await a0.close(); }
 await page.goto(`${BASE}/quiz`);
 await page.evaluate(() => localStorage.clear()); await page.reload();
-// 1 · plano (perguntas do começo)
+// 1 · cargo e cidade
 const vis = await passarPlano(page, { vagas: ['Auxiliar administrativo', 'Recepcionista', 'Atendente'] });
-console.log('plano:', vis.count, '→', vis.plano);
-await page.fill('[name=nome]', 'Lucas Pereira Gomes'); await page.fill('[name=idade]', '19'); await next();
+console.log('início:', vis.count);
+await page.fill('[name=nome]', 'Lucas Pereira Gomes'); await page.fill('[name=idade]', '19');
 await page.fill('[name=whatsapp]', '67998887766'); console.log('máscara whatsapp:', await page.inputValue('[name=whatsapp]'));
 await page.fill('[name=email]', 'lucas.gomes@gmail.com'); await shot('04-contato'); await next();
-await page.selectOption('[name="escolaridade.nivel"]', 'Ensino médio'); await page.click('label:has-text("Cursando")'); await page.fill('[name="escolaridade.ano"]', '2025'); await next();
-await page.fill('[name="cursos.0.nome"]', 'Informática básica'); await page.fill('[name="cursos.0.instituicao"]', 'SENAC'); await next();
-await page.click('label:has-text("Ainda não")'); await page.fill('[name=informal]', 'Ajudo na oficina do meu pai aos sábados, atendo clientes e organizo as peças'); await shot('07-exp'); await next();
-await page.click('text=Atendimento ao público'); await page.click('text=Informática básica'); await next();
-for (const c of ['Proatividade', 'Aprender rápido', 'Responsabilidade']) await page.click(`label.chip:has-text("${c}")`);
-await next();
+await page.selectOption('[name="escolaridade.nivel"]', 'Ensino médio'); await page.click('label:has-text("Cursando")'); await page.fill('[name="escolaridade.ano"]', '2025');
+await page.click('[data-extra=cursos] summary');
+await page.fill('[name="cursos.0.nome"]', 'Informática básica'); await page.fill('[name="cursos.0.instituicao"]', 'SENAC');
+await page.click('[data-extra=idiomas] summary');
 await page.click('label.check:has-text("Espanhol")'); await page.waitForTimeout(150); await page.click('label.chip:has-text("Intermediário")'); await next();
-await page.click('text=Tarde'); await page.click('label:has-text("Posso começar")'); await next();
+await page.click('label:has-text("Ainda não")'); await page.fill('[name=informal]', 'Ajudo na oficina do meu pai aos sábados, atendo clientes e organizo as peças'); await shot('07-exp'); await next();
+await page.click('text=Atendimento ao público'); await page.click('text=Informática básica');
+for (const c of ['Proatividade', 'Aprender rápido', 'Responsabilidade']) await page.click(`label.chip:has-text("${c}")`);
+await page.click('[data-extra=sobre] summary');
 await page.fill('[name=palavras]', 'esforçado, educado, curioso'); await page.fill('[name=conquista]', 'Organizei o estoque de peças da oficina numa planilha'); await next();
+await page.click('text=Tarde'); await page.click('label:has-text("Posso começar")'); await next();
 await page.setInputFiles('#fileFoto', 'lab/foto-teste.jpg'); await page.waitForTimeout(700); await shot('13-foto'); await next();
 await next(); console.log('validação consentimento:', await page.textContent('#err'));
 await page.check('.consent input'); await shot('14-revisao');

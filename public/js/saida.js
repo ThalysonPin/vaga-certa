@@ -80,6 +80,8 @@
 
   function montar() {
     var o = st.opts, of = o.oferta, p = textos(of, o.pagina);
+    var home = o.pagina === 'home';
+    if (home) p = { tag: 'Prévia grátis', h: 'Quer ver como fica seu currículo?', sub: 'Envie o seu arquivo ou comece do zero. Você só paga se quiser baixar.' };
     var entrega = ENTREGA.slice();
     if (o.fotoIA) entrega.push(['Currículo bônus com foto profissional', o.pagina === 'resultado' ? 'Sua foto refeita por IA, com roupa e fundo de estúdio' : 'Se você mandar sua foto, ela é refeita por IA com roupa e fundo de estúdio']);
     var cta = o.pagina === 'resultado' ? 'Liberar meu currículo por ' + money(of.por) : o.pagina === 'quiz' ? 'Continuar meu currículo' : 'Fazer meu currículo agora';
@@ -90,15 +92,15 @@
       '<button class="vcs__x" type="button" data-vcs="fechar" aria-label="Fechar">×</button>' +
       '<span class="vcs__tag"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.5V11l2.4 1.6M8 2.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' + esc(p.tag) + '</span>' +
       '<h2 id="vcsH">' + esc(p.h) + '</h2>' + (p.sub ? '<p class="vcs__sub">' + esc(p.sub) + '</p>' : '') +
-      '<p class="vcs__price">' + (of.promo ? '<span class="vcs__de">' + money(of.de) + '</span>' : '') + '<span class="vcs__por">' + money(of.por) + '</span>' +
-        (of.promo && of.desconto ? '<span class="vcs__off">-' + of.desconto + '%</span>' : '') + '</p>' +
+      (home ? '' : '<p class="vcs__price">' + (of.promo ? '<span class="vcs__de">' + money(of.de) + '</span>' : '') + '<span class="vcs__por">' + money(of.por) + '</span>' +
+        (of.promo && of.desconto ? '<span class="vcs__off">-' + of.desconto + '%</span>' : '') + '</p>') +
       '<p class="vcs__sub">Pagamento único no Pix, sem assinatura.</p>' +
       '<p class="vcs__prova"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20V11m6 9V5m6 15v-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>' + esc(PROVA) + '</span></p>' +
       '<p class="vcs__g"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<span><b>Risco zero, garantia de 100%:</b> se você se candidatar com os nossos currículos e não passar em nenhuma oportunidade, devolvemos todo o valor.</span></p>' +
       '<h3>Você recebe</h3><ul>' + lista(entrega) + '</ul>' +
       '<h3>Bônus exclusivos</h3><ul class="vcs__b">' + lista(BONUS) + '</ul>' +
-        '<span><b>Risco zero, garantia de 100%:</b> se você se candidatar com os nossos currículos e não passar em nenhuma oportunidade, devolvemos todo o valor.</span></p>' +
-      '<div class="vcs__foot">' + (o.pagina === 'home' ? '<a class="vcs__cta" data-vcs="cta" href="/quiz">' + esc(cta) + '</a>' : '<button class="vcs__cta" type="button" data-vcs="cta">' + esc(cta) + '</button>') +
+      '<div class="vcs__foot">' + (o.pagina === 'home' ? '<a class="vcs__cta" data-vcs="cta" href="#comecar">' + esc(cta) + '</a>' : '<button class="vcs__cta" type="button" data-vcs="cta">' + esc(cta) + '</button>') +
       nota +
       '<button class="vcs__sair" type="button" data-vcs="sair">Sair mesmo assim</button></div></div>';
     el.addEventListener('click', function (e) {
@@ -109,8 +111,8 @@
       else if (t === 'sair') { evento('saida_sair'); fechar(true); sair(); }
       else if (t === 'cta') {
         evento('saida_cta');
-        if (o.pagina === 'home') return; // segue o link para o quiz
         fechar();
+        if (o.pagina === 'home') return;
         if (o.pagina === 'resultado') {
           var alvo = document.getElementById('liberar');
           if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });

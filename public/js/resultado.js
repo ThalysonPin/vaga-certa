@@ -12,7 +12,7 @@
   var vistos = {};
   // Métricas anônimas do funil (consent.js): só o nome da etapa, uma vez por sessão.
   function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
-  var FUNIL = { resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
+  var FUNIL = { pix_copiado: 1, pix_falha_copia: 1, up_pix_copiado: 1, up_pix_falha_copia: 1, resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; if (FUNIL[n]) metrica(n); try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   var app = document.getElementById('app');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -67,13 +67,22 @@
     var quals = a.qualidades || [];
     var html = '';
 
+    var target = (a.compatibilidade || []).map(function (v) { return v.vaga; }).join(', ');
     html += '<section class="rintro">' +
-      '<p class="rintro__hi">Pronto' + (nome ? ', <span data-clarity-mask="true">' + esc(nome) + '</span>' : '') + '! Seu resultado:</p>' +
+      '<p class="rintro__hi">' + (nome ? '<span data-clarity-mask="true">' + esc(nome) + '</span>, seu' : 'Seu') + ' currículo está pronto!</p>' +
       '<h1>' + esc(a.titulo_perfil) + '</h1>' +
-      (a.resumo_ia ? '<p class="rlead">' + esc(firstSentence(a.resumo_ia, 220)) + '</p>' : '') + '</section>';
+      (target ? '<p class="rlead">Preparado para ' + esc(target) + '</p>' : '') + '</section>';
 
-    html += planBlock(R.plano, paid);
+    if (paid) html += unlockedBlock();
     html += scoreBlock(a);
+    html += cvSection(paid);
+    html += socialProof();
+    if (!paid) {
+      html += offerBlock();
+      html += '<div class="buybar"><a href="#liberar" class="vc-btn" id="mobileBuy">Liberar PDFs por ' + money(R.preco.por) + '</a></div>';
+    }
+    if (a.resumo_ia) html += '<section class="rsec"><h2 class="rh2">Seu perfil profissional</h2><p class="rlead">' + esc(firstSentence(a.resumo_ia, 320)) + '</p></section>';
+    html += planBlock(R.plano, paid);
 
     if (quals.length) {
       html += '<section class="rsec" aria-labelledby="h-q"><h2 class="rh2" id="h-q">Seus pontos fortes</h2>' +
@@ -92,13 +101,11 @@
         }).join('') + '</ul><p class="compat-note">Estimativa da Vaga Certa. Não é garantia de contratação.</p></section>';
     }
 
-    html += cvSection(paid);
-
-    html += paid ? unlockedBlock() : offerBlock();
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
       '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/privacidade" data-cookies>Cookies</a></p></footer>';
 
     app.innerHTML = html;
+    updatePlan(false);
     app.setAttribute('aria-busy', 'false');
     drawAll();
     observeBars();
@@ -107,11 +114,12 @@
     if (paid && R.upsell && !R.upsell.pago && R.upsell.pix) startUpPolling();
     evento(paid ? 'resultado_pago_visto' : 'resultado_visto');
     if (paid && document.getElementById('upsell')) evento('upsell_visto');
+    updateBuyBar();
     if (!paid) observarOferta();
   }
   // "oferta_vista": a pessoa rolou até a oferta (ou chegou nela pelo botão do topo).
   function observarOferta() {
-    var o = document.getElementById('liberar');
+    var o = document.querySelector('#liberar .offer__price');
     if (!o || vistos.oferta_vista || !('IntersectionObserver' in window)) return;
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { evento('oferta_vista'); io.disconnect(); } }, { threshold: 0.25 });
     io.observe(o);
@@ -119,22 +127,63 @@
   var barCta = document.getElementById('barCta');
   if (barCta) barCta.addEventListener('click', function () { evento('clicou_liberar_topo'); });
 
-  /* Plano personalizado (respostas do começo do quiz). O passo 1 conclui com o pagamento. */
-  function planBlock(pl, paid) {
-    if (!pl) return '';
-    var ate = new Date(pl.ate).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
-    var pct = paid ? 33 : 0;
-    return '<section class="plan" aria-labelledby="h-pl"><p class="plan__k">Seu plano de ' + pl.semanas + ' semanas</p>' +
-      '<h2 class="rh2" id="h-pl">Conquiste uma vaga de ' + esc(pl.cargo) + ' até ' + esc(ate) + '</h2>' +
-      '<div class="plan__bar" style="--v:' + pct + '%"><i></i><span>' + pct + '% concluído</span></div>' +
-      '<ol class="plan__steps">' +
-        '<li class="' + (paid ? 'is-done' : 'is-next') + '"><b>Crie um currículo que se destaque</b><span>' + (paid ? 'Feito: seus currículos estão prontos para baixar.' : 'Seu currículo está pronto. Libere para baixar os PDFs.') + '</span></li>' +
-        '<li class="' + (paid ? 'is-next' : '') + '"><b>Candidate-se às vagas certas</b><span>' + esc(pl.candidaturas) + ' candidaturas por semana, para chegar perto da sua meta de ' + pl.entrevistas + ' entrevista' + (pl.entrevistas > 1 ? 's' : '') + ' por semana.</span></li>' +
-        '<li><b>Fique na frente dos concorrentes</b><span>Carta de apresentação, LinkedIn revisado e o grupo secreto de vagas no WhatsApp.</span></li>' +
-      '</ol></section>';
+  function socialProof() {
+    var proof = R.prova || {};
+    var items = [];
+    if (proof.total > 0) items.push('<li><b>' + Number(proof.total).toLocaleString('pt-BR') + '</b><span>' + (proof.total === 1 ? 'análise gerada' : 'análises geradas') + ' pela Vaga Certa</span></li>');
+    if (proof.texto && proof.numero) items.push('<li><b>' + esc(proof.numero) + '</b><span>' + esc(proof.texto) + '</span></li>');
+    return items.length ? '<ul class="rproof" aria-label="Resultados da Vaga Certa">' + items.join('') + '</ul>' : '';
   }
 
-  /* Pontuação do currículo: mesma régua para o currículo enviado e para o novo. */
+  var offerObserver;
+  function updateBuyBar() {
+    var link = document.getElementById('mobileBuy');
+    if (offerObserver) offerObserver.disconnect();
+    if (!link) return;
+    var label = R.pix ? 'Ver Pix de ' + money(+R.pix.valor || R.preco.por) : 'Liberar PDFs por ' + money(R.preco.por);
+    link.textContent = label;
+    barCta.textContent = label;
+    link.href = barCta.href = R.pix ? '#payArea' : '#liberar';
+    if ('IntersectionObserver' in window) {
+      offerObserver = new IntersectionObserver(function (entries) {
+        link.parentNode.hidden = entries[0].isIntersecting;
+      });
+      offerObserver.observe(document.getElementById('payArea'));
+    }
+  }
+
+  // As metas são opcionais e ficam apenas neste navegador.
+  function planBlock(pl, paid) {
+    var weeks = pl ? pl.semanas : 13, interviews = pl ? pl.entrevistas : 3;
+    var prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem('vc_plan_' + id)) || {}; } catch (_) {}
+    function options(list, selected) {
+      return list.map(function (value) { return '<option' + (value === selected ? ' selected' : '') + '>' + value + '</option>'; }).join('');
+    }
+    return '<section class="plan" aria-labelledby="h-pl"><h2 class="rh2" id="h-pl">Seu plano de candidaturas</h2>' +
+      '<p class="plan__k">Ajuste suas metas quando quiser. Elas ficam neste navegador e não entram no currículo.</p>' +
+      '<div class="plan__fields" data-clarity-mask="true">' +
+      '<label>Prazo em semanas<select name="weeks">' + options([4, 13, 26], prefs.weeks || weeks) + '</select></label>' +
+      '<label>Entrevistas por semana<select name="interviews">' + options([1,2,3,4,5,6,7], prefs.interviews || interviews) + '</select></label>' +
+      '<label>Objetivo<select name="goal">' + options(['Conseguir mais entrevistas', 'Conseguir emprego logo', 'Ganhar mais', 'Mudar de área'], prefs.goal) + '</select></label>' +
+      '<label>Salário mínimo desejado (R$)<input type="number" name="salary" min="0" max="999999" inputmode="numeric" placeholder="Opcional" value="' + esc(prefs.salary || '') + '"></label></div>' +
+      '<ol class="plan__steps"><li class="is-done"><b>Currículo preparado</b><span>' + (paid ? 'Baixe seus arquivos e comece a se candidatar.' : 'Confira a prévia antes de liberar os PDFs.') + '</span></li>' +
+      '<li class="is-next"><b id="planTarget"></b><span id="planAdvice"></span></li></ol></section>';
+  }
+  function updatePlan(save) {
+    var fields = app.querySelector('.plan__fields');
+    if (!fields) return;
+    function value(key) { return fields.querySelector('[name="' + key + '"]').value; }
+    var prefs = { weeks: +value('weeks'), interviews: +value('interviews'), goal: value('goal'), salary: value('salary') };
+    var end = new Date((Date.parse(R.criadoEm) || Date.now()) + prefs.weeks * 7 * 86400000);
+    var count = prefs.interviews <= 2 ? '4 a 6' : prefs.interviews <= 4 ? '6 a 8' : '10 a 12';
+    document.getElementById('planTarget').textContent = 'Meta até ' + end.toLocaleDateString('pt-BR') + ' · ' + prefs.goal;
+    document.getElementById('planAdvice').textContent = 'Experimente enviar ' + count + ' candidaturas por semana' +
+      (prefs.salary > 0 ? ' para vagas a partir de ' + money(+prefs.salary) : '') + '. Revise as respostas toda sexta-feira.';
+    if (save) try { localStorage.setItem('vc_plan_' + id, JSON.stringify(prefs)); } catch (_) {}
+  }
+  app.addEventListener('change', function (ev) { if (ev.target.closest('.plan__fields')) updatePlan(true); });
+
   function nivel(n) { return n >= 90 ? 'Excelente' : n >= 75 ? 'Muito bom' : n >= 55 ? 'Bom' : 'Precisa melhorar'; }
   function ring(n, rot, mod) {
     return '<div class="ring' + (mod ? ' ring--' + mod : '') + '" style="--p:' + n + '"><span class="ring__n">' + n + '</span><span class="ring__l">' + esc(rot) + '</span></div>';
@@ -145,19 +194,23 @@
     var d = sc.depois, an = sc.antes;
     var crit = [['Estrutura', 'estrutura'], ['Conteúdo', 'conteudo'], ['Palavras-chave das vagas', 'keywords'], ['Clareza', 'clareza']];
     var probs = a.problemas || [];
+    var gains = an ? crit.filter(function (c) { return d.criterios[c[1]] > an.criterios[c[1]]; }).map(function (c) {
+      return c[0] + ' · de ' + an.criterios[c[1]] + '% para ' + d.criterios[c[1]] + '%';
+    }) : [];
     return '<section class="score" aria-labelledby="h-s"><h2 class="rh2" id="h-s">Pontuação do currículo</h2>' +
       '<div class="score__card"><div class="score__top">' +
-        (an ? '<div class="score__pair">' + ring(an.total, 'Seu currículo', 'antes') + '<span class="score__arrow" aria-hidden="true">→</span>' + ring(d.total, 'Vaga Certa') + '</div>'
+        (an ? '<div class="score__pair">' + ring(an.total, 'Antes', 'antes') + '<span class="score__arrow" aria-hidden="true">→</span>' + ring(d.total, 'Depois') + '</div>'
             : ring(d.total, 'de 100')) +
         '<div class="score__verdict"><p class="score__lvl">' + nivel(d.total) + '</p><p>' +
-          (an ? 'Seu currículo subiu de ' + an.total + ' para ' + d.total + ' pontos com a reescrita da Vaga Certa.' : 'Seu novo currículo já sai pronto para os filtros das empresas.') + '</p></div></div>' +
-        '<ul class="score__bars">' + crit.map(function (c) {
+          (an ? 'Sua pontuação passou de ' + an.total + ' para ' + d.total + ' pontos com a reescrita da Vaga Certa.' : 'Seu novo currículo já sai pronto para os filtros das empresas.') + '</p></div></div>' +
+        (gains.length ? '<ul class="fixes">' + gains.slice(0, 3).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
+        '<details class="scoreDetails"><summary>Ver critérios da pontuação</summary><ul class="score__bars">' + crit.map(function (c) {
           var v = d.criterios[c[1]], o = an ? an.criterios[c[1]] : null;
           return '<li><span>' + c[0] + '</span><b>' + v + '%</b><i style="--v:' + v + '%"' + (o != null ? ' data-antes="' + o + '"' : '') + '>' + (o != null ? '<em style="--o:' + o + '%"></em>' : '') + '</i></li>';
         }).join('') + '</ul>' +
-        (probs.length ? '<div class="score__issues"><h3>O que corrigimos no currículo que você enviou</h3><ul>' + probs.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '') +
+        (probs.length ? '<div class="score__issues"><h3>Pontos de atenção no currículo original</h3><ul>' + probs.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '') +
         '<p class="compat-note">Régua da Vaga Certa: estrutura, conteúdo, palavras-chave das vagas escolhidas e clareza' + (an ? '. A marca cinza na barra é o seu currículo antes.' : '.') + '</p>' +
-      '</div></section>';
+      '</details></div></section>';
   }
 
   /* Todos os currículos aparecem juntos. Quem mandou foto ganha o bônus com a foto
@@ -165,7 +218,7 @@
   function versoes() {
     var vs = [
       { v: 'simples', t: 'Simples', d: 'Sem foto. O que os filtros ATS leem melhor.' },
-      { v: 'foto', t: 'Com foto', d: 'Foto no topo. Ótimo para comércio e atendimento.' }
+      { v: 'foto', t: R.pessoal.foto ? 'Com foto' : 'Personalizado', d: R.pessoal.foto ? 'Foto no topo. Ótimo para comércio e atendimento.' : 'Modelo com destaque para o seu perfil profissional.' }
     ];
     var fp = R.fotoPro;
     if (fp) vs.push({ v: 'foto-ia', t: 'Foto profissional', bonus: true, gerando: fp.status !== 'pronta',
@@ -175,8 +228,11 @@
   function cvSection(paid) {
     var vs = versoes();
     return '<section class="rsec" id="cvsec" aria-labelledby="h-cv"><h2 class="rh2" id="h-cv">Seus currículos</h2>' +
+      (!paid ? '<div class="modelPicker" role="group" aria-label="Escolha uma prévia">' + vs.map(function (x, i) {
+        return '<button type="button" data-model="' + x.v + '" aria-pressed="' + (i === 0) + '">' + esc(x.t) + '</button>';
+      }).join('') + '</div>' : '') +
       '<div class="cvgrid cvgrid--' + vs.length + '">' + vs.map(function (x) {
-        return '<article class="cvcard' + (x.bonus ? ' cvcard--bonus' : '') + '" aria-labelledby="h-' + x.v + '">' +
+        return '<article data-card="' + x.v + '" class="cvcard' + (x.v === 'simples' ? ' selected' : '') + (x.bonus ? ' cvcard--bonus' : '') + '" aria-labelledby="h-' + x.v + '">' +
           '<header class="cvcard__head"><h3 id="h-' + x.v + '">' + (x.bonus ? '<span class="cvcard__tag">Bônus</span>' : '') + x.t + '</h3><p>' + x.d + '</p></header>' +
           '<div class="cvframe' + (paid ? '' : ' protect') + '" data-v="' + x.v + '">' +
             '<div class="cvscale"></div>' +
@@ -192,7 +248,7 @@
   }
 
   var BONUS = [
-    ['2 currículos em PDF', 'Simples e com foto, prontos para ATS'],
+    ['2 currículos em PDF', 'Simples e personalizado, prontos para ATS'],
     ['Carta de apresentação', 'Escrita pela Vaga Certa, junto com os currículos'],
     ['Análise do seu LinkedIn', 'Chega no seu WhatsApp em até 48 h'],
     ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']
@@ -211,13 +267,13 @@
   function offerBlock() {
     var pr = R.preco;
     return '<section class="offer" id="liberar" aria-labelledby="h-o"><div class="offer__left">' +
-      '<h2 class="rh2" id="h-o">Libere tudo agora</h2>' +
+      '<h2 class="rh2" id="h-o">Receba seu currículo pronto para enviar</h2>' +
       '<p class="offer__price">' + (pr.promo ? '<span class="vc-price-old">' + money(pr.de) + '</span>' : '') + '<strong>' + money(pr.por) + '</strong>' +
         (pr.promo && pr.desconto ? '<span class="offer__off">-' + pr.desconto + '%</span>' : '') + '</p>' +
       scarcity(pr) +
-      '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Quero liberar por ' + money(pr.por) + '</button>') + '</div>' +
+      '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Liberar meus currículos por ' + money(pr.por) + '</button>') + '</div>' +
       '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +
-      '<p class="vc-note">Pagamento único via Pix. Liberação na hora.</p>' +
+      '<p class="vc-note">Pagamento único via Pix. PDFs liberados após a confirmação.</p>' +
       '<div class="guarantee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
         '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor.' +
         (R.suporte ? ' É só chamar o suporte no WhatsApp.' : '') + '</p></div></div>' +
@@ -234,7 +290,7 @@
       '<p class="unlocked__ok"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6 10.3l2.6 2.6L14 7.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Tudo liberado</p>' +
       '<h2 class="rh2" id="h-u">Baixe seus arquivos</h2>' +
       '<div class="downloads">' + pdfLink('/curriculo/' + R.id + '/simples.pdf', 'vc-btn', 'Currículo simples') +
-      pdfLink('/curriculo/' + R.id + '/foto.pdf', 'vc-btn', 'Currículo com foto') +
+      pdfLink('/curriculo/' + R.id + '/foto.pdf', 'vc-btn', R.pessoal.foto ? 'Currículo com foto' : 'Currículo personalizado') +
       (R.fotoPro && R.fotoPro.status === 'pronta' ? pdfLink('/curriculo/' + R.id + '/foto-ia.pdf', 'vc-btn', 'Currículo com foto profissional') : '') +
       pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
       '<p class="vc-note">' + saveHint() + '</p>' +
@@ -369,6 +425,13 @@
 
   /* ------------------------------------------------------ interação -- */
   app.addEventListener('click', function (ev) {
+    if (ev.target.dataset.model) {
+      var model = ev.target.dataset.model;
+      app.querySelectorAll('[data-model]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.model === model)); });
+      app.querySelectorAll('[data-card]').forEach(function (c) { c.classList.toggle('selected', c.dataset.card === model); });
+      drawAll();
+    }
+    if (ev.target.id === 'mobileBuy') evento('clicou_liberar_rodape');
     if (ev.target.id === 'pay') { evento('clicou_pagar'); pay(ev.target); }
     if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
@@ -412,14 +475,14 @@
         if (j.pix) { // AbacatePay: o Pix sai direto, sem pedir CPF
           R.pix = j.pix;
           document.getElementById('payArea').innerHTML = pixPanel(j.pix);
-          startPolling(); evento('pix_gerado');
-          var c = document.getElementById('copyPix'); if (c) c.focus({ preventScroll: true });
+          startPolling(); updateBuyBar(); evento('pix_gerado');
+          var c = document.getElementById('copyPix'); if (c) { c.focus({ preventScroll: true }); document.getElementById('payArea').scrollIntoView({ block: 'start' }); }
           return;
         }
         payMsg(j.mensagem || j.erro || 'Não foi possível abrir o pagamento.', true);
-        btn.disabled = false; btn.textContent = 'Quero liberar por ' + money(R.preco.por);
+        btn.disabled = false; btn.textContent = 'Liberar meus currículos por ' + money(R.preco.por);
       })
-      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Quero liberar por ' + money(R.preco.por); });
+      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Liberar meus currículos por ' + money(R.preco.por); });
   }
 
   /* ------------------------------------------------------------ Pix -- */
@@ -451,8 +514,8 @@
         if (j.pago) return load();
         R.pix = j.pix;
         document.getElementById('payArea').innerHTML = pixPanel(j.pix);
-        startPolling(); evento('pix_gerado');
-        var c = document.getElementById('copyPix'); if (c) c.focus({ preventScroll: true });
+        startPolling(); updateBuyBar(); evento('pix_gerado');
+        var c = document.getElementById('copyPix'); if (c) { c.focus({ preventScroll: true }); document.getElementById('payArea').scrollIntoView({ block: 'start' }); }
       })
       .catch(function (e) { payMsg(e.message, true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
   }
@@ -461,8 +524,11 @@
     return '<div class="pix" data-clarity-mask="true">' +
       '<div class="pix__head"><span class="pix__dot" aria-hidden="true"></span><strong>Aguardando o pagamento de ' + money(+px.valor || R.preco.por) + '</strong></div>' +
       (px.recebedor ? '<p class="pix__quem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-        '<span>No app do banco, o Pix aparece no nome de <b>' + esc(px.recebedor.nome) + '</b>' + (px.recebedor.cidade ? ' (' + esc(px.recebedor.cidade) + ')' : '') +
-        ', responsável pela Vaga Certa. Pode pagar tranquilo: o valor é de ' + money(+px.valor || R.preco.por) + ' e o seu currículo libera aqui na hora.</span></p>' : '') +
+        '<span>Confira o recebedor no banco<b>' + esc(px.recebedor.nome) + '</b>' + (px.recebedor.cidade ? esc(px.recebedor.cidade) : '') +
+        '<small>Nome informado no código Pix da Vaga Certa. Confira também o valor antes de pagar.</small></span></p>' :
+        '<p class="vc-note">Confira o recebedor e o valor no banco. Em caso de dúvida, fale com o suporte antes de pagar.</p>') +
+      '<button class="vc-btn vc-btn--lg vc-btn--block" id="copyPix" type="button">Copiar código Pix</button>' +
+      '<p id="copyStatus" role="status" class="pay-msg"></p>' +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
         '<ol class="pix__steps"><li>Copie o código' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +
@@ -470,7 +536,6 @@
       '</div>' +
       '<label class="sr-only" for="pixCode">Código Pix copia e cola</label>' +
       '<textarea class="pix__code" id="pixCode" readonly rows="3">' + esc(px.copiaECola) + '</textarea>' +
-      '<button class="vc-btn vc-btn--lg vc-btn--block" id="copyPix" type="button">Copiar código Pix</button>' +
       (px.expira ? '<p class="vc-note">Válido até ' + esc(fmtDate(px.expira)) + '.</p>' : '') +
       (R.suporte ? '<p class="vc-note">Pagou e não liberou em alguns minutos? Chame o suporte no WhatsApp: <a href="' + suporteUrl() + '" target="_blank" rel="noopener">' + R.suporte.rotulo + '</a>.</p>' : '') +
     '</div>';
@@ -489,14 +554,31 @@
   }
   function copyPix(btn) {
     var ta = document.getElementById('pixCode');
-    var done = function () { evento('pix_copiado'); btn.textContent = 'Código copiado'; payMsg('Agora cole no app do seu banco, em Pix copia e cola.'); setTimeout(function () { btn.textContent = 'Copiar código Pix'; }, 2500); };
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(ta.value).then(done, fallback);
-    else fallback();
-    function fallback() {
-      ta.removeAttribute('readonly'); ta.select(); ta.setSelectionRange(0, ta.value.length);
-      try { document.execCommand('copy'); done(); } catch (_) { payMsg('Toque e segure no código acima para copiar.', true); }
-      ta.setAttribute('readonly', '');
+    var status = document.getElementById('copyStatus');
+    var prefix = R.pago ? 'up_' : '';
+    function finish(ok) {
+      evento(prefix + (ok ? 'pix_copiado' : 'pix_falha_copia'));
+      status.classList.toggle('bad', !ok);
+      status.textContent = ok ? 'Cole no app do banco em Pix Copia e Cola.' : 'Não foi possível copiar automaticamente. Toque e segure o código para copiar.';
+      btn.textContent = ok ? 'Código copiado' : 'Tentar copiar novamente';
+      if (ok) setTimeout(function () { btn.textContent = 'Copiar código Pix'; }, 2500);
+      else ta.scrollIntoView({ block: 'center' });
     }
+    function fallback() {
+      var copied = false;
+      try {
+        ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+        copied = document.execCommand('copy') === true;
+      } catch (_) { /* cópia manual */ }
+      finally { ta.setAttribute('readonly', ''); }
+      finish(copied);
+    }
+    if (!ta.value.trim()) { finish(false); return; }
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(ta.value).then(function () { finish(true); }, fallback);
+      } else fallback();
+    } catch (_) { fallback(); }
   }
 
   var pollTimer = null, pollStart = 0;

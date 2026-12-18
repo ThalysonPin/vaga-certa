@@ -30,19 +30,19 @@ A Vaga Certa resolve isso com um produto de baixo custo e sem cadastro: o fluxo 
 ```mermaid
 flowchart LR
   LP[Página inicial<br/>cidade do visitante] --> Q{Tem currículo?}
-  Q -- não --> QZ[Quiz: 12 perguntas<br/>do plano + dados do currículo]
+  Q -- não --> QZ[Quiz em 8 etapas<br/>cargo, cidade e currículo]
   Q -- sim --> UP[Enviar PDF, Word ou foto<br/>clique ou arraste]
-  UP --> QZ2[As mesmas 12 perguntas<br/>+ contato]
+  UP --> QZ2[Vagas, contato e revisão<br/>4 etapas com o envio]
   QZ --> IA[IA reescreve e pontua]
   QZ2 --> IA
-  IA --> R[Resultado: plano, pontuação,<br/>compatibilidade, prévia com marca d'água]
+  IA --> R[Pontuação, prévia e oferta<br/>Análise e plano opcionais]
   R --> PIX[Pix único<br/>AbacatePay ou Asaas]
   PIX --> DL[2 currículos em PDF + carta<br/>+ bônus e oferta extra]
 ```
 
-| Plano personalizado | Transição do quiz | Envio com arrastar |
-|---|---|---|
-| <img src="docs/img/quiz-plano.png" width="260" alt="Plano de 13 semanas"> | <img src="docs/img/quiz-transicao.png" width="260" alt="Tela de transição com comparação de pontuação"> | <img src="docs/img/enviar-arrastar.png" width="360" alt="Caixa de envio destacada ao arrastar um arquivo"> |
+No celular, a prévia alterna entre modelos e o botão com preço leva à oferta. As metas do plano são opcionais e ficam no navegador. A página inicial e seu aviso de saída não exibem o preço.
+
+Em **Métricas → Pix**, a conferência compara as últimas 20 cobranças de currículo em produção com os registros locais. Ela consulta os provedores sem alterar pedidos e não usa os filtros do funil. Falhas na cópia e cópias concluídas contam uma vez por sessão, separadas para currículo e e-books.
 
 | Pontuação do currículo | Prévia protegida | Oferta com garantia |
 |---|---|---|
@@ -69,7 +69,9 @@ flowchart LR
 
 ## Testes
 
-Os testes são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter, da Anthropic, da AbacatePay e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
+Rode `node --test tests/pix.test.js` para validar as integrações HTTP em ambiente isolado, incluindo notificações duplicadas e conferência de pagamentos.
+
+Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter, da Anthropic, da AbacatePay e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
 
 | Suíte | O que cobre | Verificações |
 |---|---|---|
