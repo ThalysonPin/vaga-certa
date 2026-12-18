@@ -20,7 +20,24 @@
   var NOMES = { resultado: '1ª: resultado', pix: '1ª: Pix pendente', lembrete: 'Lembrete' };
   var ativo = false;
 
+  function atualizarPublico() {
+    var pix = $('evSomentePix').checked;
+    document.querySelectorAll('[data-ev-geral]').forEach(function (el) { el.hidden = pix; });
+    $('evRegra').textContent = pix
+      ? 'Uma mensagem por pedido, após a geração do Pix. Só enviamos se o gateway confirmar que o Pix continua pendente. Quem só gerou o resultado não recebe nada. O lembrete fica desligado.'
+      : 'A primeira mensagem sai após a geração do resultado, mesmo sem Pix. Quem já gerou o Pix recebe o texto de pagamento pendente. O lembrete é opcional.';
+    $('evLigar').textContent = ativo ? 'Desligar recuperação' : pix ? 'Ligar só para Pix pendente' : 'Ligar recuperação para todos que não pagaram';
+  }
+  document.querySelectorAll('input[name="evModo"]').forEach(function (el) {
+    el.addEventListener('change', function () {
+      atualizarPublico();
+      msg(ativo ? 'Clique em Salvar para mudar o público da recuperação ativa.' : 'Salve a preferência ou ligue a recuperação para o público selecionado.', true);
+    });
+  });
+
   function preencher(c) {
+    $('evSomentePix').checked = c.somentePix;
+    $('evTodos').checked = !c.somentePix;
     $('evUrl').value = c.url || '';
     $('evInst').value = c.instancia || '';
     $('evKey').value = '';
@@ -30,11 +47,12 @@
     $('evLembrete').checked = !!c.lembrete;
     $('evMsgResultado').value = c.msg.resultado; $('evMsgPix').value = c.msg.pix; $('evMsgLembrete').value = c.msg.lembrete;
     ativo = !!c.ativo;
-    $('evEstado').textContent = ativo ? 'Ligada desde ' + quando(c.desde) : 'Desligada';
+    $('evEstado').textContent = ativo ? (c.somentePix ? 'Só Pix pendente' : 'Todos que não pagaram') + ' · Ligada desde ' + quando(c.desde) : 'Desligada';
     $('evEstado').style.color = ativo ? 'var(--sc-ok, #1a7f37)' : '';
     var tab = document.getElementById('tab-recuperacao'); // bolinha verde na aba quando ligada
     if (tab) { tab.classList.toggle('is-on', !!ativo); tab.title = ativo ? 'Recuperação ligada' : ''; }
-    $('evLigar').textContent = ativo ? 'Desligar recuperação' : 'Ligar recuperação';
+    atualizarPublico();
+    $('evLigar').disabled = false;
   }
   function relatorio(r) {
     $('evStats').innerHTML = [['Pessoas que receberam', r.pessoas], ['Mensagens enviadas', r.enviadas], ['Pagaram depois', r.pagaram], ['Aguardando', r.naFila], ['Falhas', r.falhas]]
@@ -50,14 +68,18 @@
   }
   function corpo() {
     var b = {
-      url: $('evUrl').value, instancia: $('evInst').value, minutos: $('evMin').value, horas: $('evHoras').value,
+      somentePix: $('evSomentePix').checked, url: $('evUrl').value, instancia: $('evInst').value, minutos: $('evMin').value, horas: $('evHoras').value,
       horaIni: $('evIni').value, horaFim: $('evFim').value, lembrete: $('evLembrete').checked,
       msg: { resultado: $('evMsgResultado').value, pix: $('evMsgPix').value, lembrete: $('evMsgLembrete').value }
     };
+    if (b.somentePix) {
+      delete b.msg.resultado;
+      delete b.msg.lembrete;
+    }
     if ($('evKey').value.trim()) b.apiKey = $('evKey').value.trim();
     return b;
   }
-  function salvar() { return api('recuperacao', { method: 'POST', body: corpo() }).then(function (j) { preencher(j.config); return j; }); }
+  function salvar() { return api('recuperacao', { method: 'POST', body: corpo() }).then(function (j) { preencher(j.config); relatorio(j.relatorio); return j; }); }
 
   $('evSalvar').addEventListener('click', function () {
     salvar().then(function () { msg('Salvo.', true); }).catch(function (e) { msg(e.message); });
@@ -76,11 +98,16 @@
       .catch(function (e) { msg(e.message); });
   });
   $('evLigar').addEventListener('click', function () {
-    var b = corpo(); b.ativo = !ativo;
+    var b = ativo ? { ativo: false } : corpo();
+    b.ativo = !ativo;
+    $('evLigar').disabled = true;
     api('recuperacao', { method: 'POST', body: b }).then(function (j) {
       preencher(j.config);
-      msg(j.config.ativo ? 'Recuperação ligada. Vale para quem gerar o resultado a partir de agora.' : 'Recuperação desligada.', true);
-    }).catch(function (e) { msg(e.message); });
+      relatorio(j.relatorio);
+      msg(!j.config.ativo ? 'Recuperação desligada.' : j.config.somentePix
+        ? 'Recuperação ligada apenas para Pix pendente em novos pedidos. Sem lembrete.'
+        : 'Recuperação ligada para todos os novos resultados sem pagamento.', true);
+    }).catch(function (e) { $('evLigar').disabled = false; msg(e.message); });
   });
   carregar();
   setInterval(function () { if (!document.hidden) api('recuperacao').then(function (j) { relatorio(j.relatorio); }).catch(function () {}); }, 60000);

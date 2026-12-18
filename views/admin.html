@@ -58,6 +58,9 @@
   .tag--off { background: #F1F3F7; color: #5B6577; }
   .tag--ok { background: #E7F6EC; color: #1A7F37; }
   .pager { display: flex; align-items: center; justify-content: center; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.9rem; }
+  #recuperacao [hidden] { display: none !important; }
+  #recuperacao .publico { display: grid; gap: 0.6rem; }
+  #recuperacao .publico p { margin: 0; }
   .pager[hidden] { display: none; }
   .utm b { font-weight: 600; }
   /* Métricas */
@@ -453,7 +456,15 @@
   <div class="aba" id="aba-recuperacao" role="tabpanel" aria-labelledby="tab-recuperacao" hidden>
   <section class="panel" aria-labelledby="h-rec" id="recuperacao">
     <div class="row" style="justify-content:space-between"><h2 id="h-rec">Recuperação pelo WhatsApp</h2><strong id="evEstado" class="small">Desligada</strong></div>
-    <p class="small">Quem gera o resultado e não paga recebe até 2 mensagens no WhatsApp, enviadas pela sua instância da Evolution API: a primeira alguns minutos depois (com o link do resultado, ou lembrando do Pix se já gerou) e um lembrete horas depois. Recebe quem informou o WhatsApp no quiz ou no envio, só em pedidos feitos depois que você ligar. Se alguém pedir para parar, use "Parar avisos" na lista de resultados. Se pagar, não recebe mais nada. No máximo uma mensagem por minuto, só no horário escolhido (fuso de MS).</p>
+    <div class="publico">
+      <strong id="evPublico">Quem recebe a mensagem?</strong>
+      <div class="seg" role="radiogroup" aria-labelledby="evPublico" aria-describedby="evRegra">
+        <label><input type="radio" name="evModo" id="evSomentePix" value="pix" checked> Só Pix pendente</label>
+        <label><input type="radio" name="evModo" id="evTodos" value="todos"> Todos que não pagaram</label>
+      </div>
+      <p class="small" id="evRegra" aria-live="polite">Uma mensagem por pedido, após a geração do Pix. Quem só gerou o resultado não recebe nada. O lembrete fica desligado.</p>
+      <p class="small">Somente pedidos criados após a ativação, com WhatsApp informado e avisos permitidos. O envio respeita o horário de MS e o limite de uma mensagem por minuto.</p>
+    </div>
     <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
       <div class="vc-field" style="flex:2 1 16rem"><label for="evUrl">Endereço da Evolution</label><input class="vc-input" id="evUrl" type="url" placeholder="https://evolution.seudominio.com" autocomplete="off"></div>
       <div class="vc-field" style="flex:1 1 10rem"><label for="evInst">Nome da instância</label><input class="vc-input" id="evInst" type="text" autocomplete="off"></div>
@@ -462,23 +473,23 @@
     <p class="small" id="evKeyInfo"></p>
     <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
       <div class="vc-field" style="max-width:11rem"><label for="evMin">1ª mensagem após (min)</label><input class="vc-input" id="evMin" type="number" min="5" max="1440"></div>
-      <div class="vc-field" style="max-width:11rem"><label for="evHoras">Lembrete após (horas)</label><input class="vc-input" id="evHoras" type="number" min="1" max="70"></div>
+      <div class="vc-field" data-ev-geral hidden style="max-width:11rem"><label for="evHoras">Lembrete após (horas)</label><input class="vc-input" id="evHoras" type="number" min="1" max="70"></div>
       <div class="vc-field" style="max-width:8rem"><label for="evIni">Das (hora)</label><input class="vc-input" id="evIni" type="number" min="0" max="23"></div>
       <div class="vc-field" style="max-width:8rem"><label for="evFim">Até (hora)</label><input class="vc-input" id="evFim" type="number" min="1" max="24"></div>
-      <label class="small" style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="evLembrete"> Enviar o lembrete</label>
+      <label class="small" data-ev-geral hidden style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="evLembrete"> Enviar o lembrete</label>
     </div>
     <details style="margin-top:0.6rem"><summary>Textos das mensagens</summary>
       <p class="small">Use {nome}, {link}, {preco} e {nota}. Toda mensagem precisa ter {link}. Apague o texto para voltar ao padrão.</p>
-      <div class="vc-field"><label for="evMsgResultado">Gerou o resultado e não gerou o Pix</label><textarea class="vc-input" id="evMsgResultado" rows="8"></textarea></div>
+      <div class="vc-field" data-ev-geral hidden><label for="evMsgResultado">Gerou o resultado e não gerou o Pix</label><textarea class="vc-input" id="evMsgResultado" rows="8"></textarea></div>
       <div class="vc-field"><label for="evMsgPix">Gerou o Pix e não pagou</label><textarea class="vc-input" id="evMsgPix" rows="8"></textarea></div>
-      <div class="vc-field"><label for="evMsgLembrete">Lembrete</label><textarea class="vc-input" id="evMsgLembrete" rows="5"></textarea></div>
+      <div class="vc-field" data-ev-geral hidden><label for="evMsgLembrete">Lembrete</label><textarea class="vc-input" id="evMsgLembrete" rows="5"></textarea></div>
     </details>
     <div class="row" style="gap:0.6rem;flex-wrap:wrap;margin-top:0.8rem;align-items:center">
       <button class="vc-btn vc-btn--sm" id="evSalvar" type="button">Salvar</button>
       <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evTestar" type="button">Testar conexão</button>
       <input class="vc-input" id="evNumTeste" type="tel" placeholder="Seu WhatsApp, para teste" style="max-width:14rem">
       <button class="vc-btn vc-btn--ghost vc-btn--sm" id="evEnviarTeste" type="button">Enviar mensagem de teste</button>
-      <button class="vc-btn vc-btn--sm" id="evLigar" type="button">Ligar recuperação</button>
+      <button class="vc-btn vc-btn--sm" id="evLigar" type="button" disabled>Ligar recuperação</button>
     </div>
     <p class="msg" id="evMsg" role="status" aria-live="polite"></p>
     <div class="stats" id="evStats"></div>
@@ -609,7 +620,7 @@
 </main>
 <script src="/admin-secret/admin.js"></script>
 <script src="/admin-secret/admin-parceiros.js"></script>
-<script src="/admin-secret/admin-recuperacao.js"></script>
+<script src="/admin-secret/admin-recuperacao.js?v=2"></script>
 <script src="/admin-secret/admin-metricas.js"></script>
 <script>
 /* Abas do painel: lembra a última aba (localStorage) e aceita link direto (#pagamento, #parceiros...). */

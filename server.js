@@ -142,7 +142,7 @@ function pagoConfere(c, pay, ref, minimo) {
   }
   return pay.externalReference === ref && Number(pay.value) + 0.001 >= minimo && asaas.PAID.has(pay.status);
 }
-async function saveConfig() { await fsp.writeFile(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 }); }
+async function saveConfig(dados = config) { await fsp.writeFile(CONFIG_FILE, JSON.stringify(dados, null, 2), { mode: 0o600 }); }
 
 /* ---------------------------------------------------------- resultados -- */
 const ID_RE = /^[A-Za-z0-9_-]{12,32}$/;
@@ -205,7 +205,14 @@ async function writeResult(r) { met.pedido(r); await fsp.writeFile(resultPath(r.
 // Recuperação pelo WhatsApp (lib/recuperacao.js). Os links usam o endereço público do site.
 const siteBase = () => String(config.siteUrl || '').replace(/\/+$/, '');
 let recup = null;
-setImmediate(() => { recup = recuperacaoLib.criar({ DATA, RESULTS, config, readResult, oferta, siteUrl: siteBase }); });
+setImmediate(() => { recup = recuperacaoLib.criar({ DATA, RESULTS, config, readResult, oferta, siteUrl: siteBase,
+  consultarPix: async (c, id) => {
+    const g = gatewayDe(c);
+    if (!GATEWAYS.includes(g) || !temChave(g)) throw new Error('Gateway indisponível');
+    const pay = await buscarCobranca(c);
+    if (!pay?.status || pay.id !== c.id || (g === 'asaas' && pay.externalReference !== id)) throw new Error('Pix não identificado');
+    return pay.status;
+  } }); });
 // Contador real de currículos gerados, mostrado na página inicial (só aparece a partir de 50).
 let totalCurriculos = 0;
 try { totalCurriculos = fs.readdirSync(RESULTS).filter(f => f.endsWith('.json')).length; } catch (_) { /* pasta vazia */ }
@@ -1480,14 +1487,20 @@ async function handleAdmin(req, res, p, m, url) {
 /* Recuperação pelo WhatsApp: configuração, teste de conexão, envio de teste e relatório. */
 function recuperacaoView() {
   const c = config.recuperacao;
-  return { ativo: !!c.ativo, url: c.url, instancia: c.instancia, apiKeyMasked: maskKey(c.apiKey), minutos: c.minutos, lembrete: !!c.lembrete, horas: c.horas,
+  return { ativo: !!c.ativo, somentePix: c.somentePix, url: c.url, instancia: c.instancia, apiKeyMasked: maskKey(c.apiKey), minutos: c.minutos, lembrete: !!c.lembrete, horas: c.horas,
     horaIni: c.horaIni, horaFim: c.horaFim, desde: c.desde || '', msg: c.msg, padrao: recuperacaoLib.MSG_PADRAO };
 }
 async function adminRecuperacao(req, res, p, m) {
-  const c = config.recuperacao;
+  let c = config.recuperacao;
   if (m === 'GET' && p === '/admin-secret/api/recuperacao') return json(res, 200, { config: recuperacaoView(), relatorio: await recup.relatorio() });
   if (m === 'POST' && p === '/admin-secret/api/recuperacao') {
     const b = await readJSON(req, 64 * 1024);
+    // Só trocar a configuração do motor depois de validar e gravar o formulário inteiro.
+    c = { ...config.recuperacao, msg: { ...config.recuperacao.msg } };
+    if (b.somentePix != null) {
+      if (typeof b.somentePix !== 'boolean') return json(res, 400, { erro: 'Público inválido.' });
+      c.somentePix = b.somentePix;
+    }
     if (b.url != null) {
       const u = String(b.url).trim().replace(/\/+$/, '');
       if (u && !/^https?:\/\/[^\s/]+/.test(u)) return json(res, 400, { erro: 'Endereço da Evolution inválido. Exemplo: https://evolution.seudominio.com' });
@@ -1517,8 +1530,9 @@ async function adminRecuperacao(req, res, p, m) {
       if (b.ativo && !c.ativo) c.desde = new Date().toISOString();
       c.ativo = !!b.ativo;
     }
-    await saveConfig();
-    return json(res, 200, { ok: true, config: recuperacaoView() });
+    await saveConfig({ ...config, recuperacao: c });
+    config.recuperacao = c;
+    return json(res, 200, { ok: true, config: recuperacaoView(), relatorio: await recup.relatorio() });
   }
   if (m === 'POST' && p === '/admin-secret/api/recuperacao/testar') {
     if (!(c.url && c.instancia && c.apiKey)) return json(res, 400, { erro: 'Preencha o endereço, a instância e a chave da Evolution.' });
