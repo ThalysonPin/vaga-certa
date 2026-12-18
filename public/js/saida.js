@@ -64,7 +64,7 @@
       '.vcs li::before{content:"";position:absolute;left:0;top:1px;width:20px;height:20px;border-radius:50%;background:#E7F5EE url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Cpath d=%27M5.5 10.3l3 3 6-6.3%27 stroke=%27%2311875D%27 stroke-width=%272.2%27 fill=%27none%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") center/20px no-repeat}' +
       '.vcs .vcs__b li::before{background:#FFF6D6 url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 20 20%27%3E%3Cpath d=%27M4 9h12v7H4zM3 6.5h14V9H3zM10 6.5V16M10 6.5C8.5 3.5 6 4 6.3 5.5c.3 1.2 3.7 1 3.7 1zm0 0c1.5-3 4-2.5 3.7-1-.3 1.2-3.7 1-3.7 1z%27 stroke=%27%23B7791F%27 stroke-width=%271.4%27 fill=%27none%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E") center/16px no-repeat}' +
       '.vcs__g{display:flex;gap:10px;align-items:flex-start;margin:16px 0 0;padding:12px;border-radius:14px;background:#E7F5EE;color:#0E5A3E;font-size:.88rem;line-height:1.35}' +
-      '.vcs__g svg{flex:none;width:22px;height:22px;color:#11875D}' +
+      '.vcs__g svg{flex:none;width:22px;height:22px;color:#11875D}.vcs__g a{color:inherit;font-weight:600;text-decoration:underline}' +
       '.vcs__prova{display:flex;gap:10px;align-items:center;margin:12px 0 0;padding:10px 12px;border-radius:14px;background:#EAF0FF;color:#16328F;font-weight:600;font-size:.9rem;line-height:1.3}' +
       '.vcs__prova svg{flex:none;width:26px;height:26px;padding:4px;border-radius:8px;background:#1F4FD8;color:#fff}' +
       '.vcs__cta{display:block;width:100%;margin-top:16px;padding:15px 18px;border:0;border-radius:14px;background:#1F4FD8;color:#fff;font-family:inherit;font-weight:600;font-size:1.05rem;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer;box-shadow:0 12px 24px -12px rgba(31,79,216,.7)}' +
@@ -97,7 +97,7 @@
       '<p class="vcs__sub">Pagamento único no Pix, sem assinatura.</p>' +
       '<p class="vcs__prova"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20V11m6 9V5m6 15v-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>' + esc(PROVA) + '</span></p>' +
       '<p class="vcs__g"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-        '<span><b>Risco zero, garantia de 100%:</b> se você se candidatar com os nossos currículos e não passar em nenhuma oportunidade, devolvemos todo o valor.</span></p>' +
+        '<span><b>Risco zero, garantia de 100%:</b> se você se candidatar com os nossos currículos e não passar em nenhuma oportunidade, devolvemos todo o valor. <a href="/reembolso" target="_blank" rel="noopener">Veja as condições</a>.</span></p>' +
       '<h3>Você recebe</h3><ul>' + lista(entrega) + '</ul>' +
       '<h3>Bônus exclusivos</h3><ul class="vcs__b">' + lista(BONUS) + '</ul>' +
       '<div class="vcs__foot">' + (o.pagina === 'home' ? '<a class="vcs__cta" data-vcs="cta" href="#comecar">' + esc(cta) + '</a>' : '<button class="vcs__cta" type="button" data-vcs="cta">' + esc(cta) + '</button>') +

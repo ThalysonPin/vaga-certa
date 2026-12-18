@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 
 const ROOT = __dirname;
 loadEnv(path.join(ROOT, '.env'));
@@ -351,7 +352,50 @@ async function landingHtml(req) {
     .replace('{{SCANNER}}', lp.scannerHtml())
     .replace(/<!--CONTADOR-->([\s\S]*?)<!--\/CONTADOR-->/g, (_, bloco) => totalCurriculos >= 50 ? bloco.replace('{{TOTAL}}', totalCurriculos.toLocaleString('pt-BR')) : '')
     .replace(/<!--SEMIMPORTAR-->([\s\S]*?)<!--\/SEMIMPORTAR-->/g, (_, bloco) => importarNoAr() ? '' : bloco)
-    .replace(/<!--IMPORTAR-->([\s\S]*?)<!--\/IMPORTAR-->/g, (_, bloco) => importarNoAr() ? bloco : '');
+    .replace(/<!--IMPORTAR-->([\s\S]*?)<!--\/IMPORTAR-->/g, (_, bloco) => importarNoAr() ? bloco : '')
+    .replace('</head>', () => seoHead(req, of) + '</head>');
+}
+
+/* --------------------------------------------------------------- SEO -- */
+const SITE_PUBLICO = 'https://vagacerta.tedsptech.com';
+// Verificação do Google Search Console (painel, aba Site) e dados estruturados (Schema.org) da página inicial.
+function seoHead(req, of) {
+  const base = /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(siteBase()) ? SITE_PUBLICO : siteBase();
+  const html = lpCache || '';
+  const texto = t => String(t).replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+  const faqBloco = (html.match(/<div class="faq">([\s\S]*?)<\/div>/) || [])[1] || '';
+  const faq = [...faqBloco.replace(/<!--IMPORTAR-->([\s\S]*?)<!--\/IMPORTAR-->/g, (_, b) => importarNoAr() ? b : '').matchAll(/<details><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)]
+    .map(([, q, a]) => ({ '@type': 'Question', name: texto(q), acceptedAnswer: { '@type': 'Answer', text: texto(a) } }));
+  const ld = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'Organization', '@id': `${base}/#org`, name: 'Vaga Certa', url: `${base}/`, logo: `${base}/img/logo.svg`,
+        sameAs: ['https://www.instagram.com/vagas.de.emprego.dourados/'] },
+      { '@type': 'WebSite', '@id': `${base}/#site`, name: 'Vaga Certa', url: `${base}/`, inLanguage: 'pt-BR', publisher: { '@id': `${base}/#org` } },
+      { '@type': 'Product', name: 'Currículo otimizado com IA',
+        description: 'Análise de currículo grátis com IA e dois currículos em PDF reescritos para as vagas que você escolheu (um simples e um com foto), prontos para os sistemas de seleção (ATS), com carta de apresentação.',
+        image: `${base}/img/og.jpg`, brand: { '@type': 'Brand', name: 'Vaga Certa' },
+        offers: { '@type': 'Offer', url: `${base}/`, price: Number(of.por).toFixed(2), priceCurrency: 'BRL', availability: 'https://schema.org/InStock', ...(of.fim ? { priceValidUntil: of.fim } : {}), seller: { '@id': `${base}/#org` } } },
+      ...(faq.length ? [{ '@type': 'FAQPage', mainEntity: faq }] : [])
+    ]
+  };
+  const g = String(config.googleVerificacao || '');
+  return (g ? `<meta name="google-site-verification" content="${g}">\n` : '') +
+    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n`;
+}
+
+// "Enviar meu currículo" usa a página do quiz, com título, descrição e endereço próprios.
+async function enviarHtml() {
+  const html = await fsp.readFile(path.join(PUBLIC, 'quiz.html'), 'utf8');
+  const titulo = 'Envie seu currículo para análise grátis com IA | Vaga Certa';
+  const desc = 'Envie seu currículo em PDF, Word ou foto. A IA da Vaga Certa dá uma nota, mostra o que melhorar e reescreve para as vagas que você quer.';
+  return html
+    .replace(/<title>[^<]*<\/title>/, `<title>${titulo}</title>`)
+    .replace(/(<meta name="description" content=")[^"]*/, `$1${desc}`)
+    .replace(/(<link rel="canonical" href=")[^"]*/, `$1${SITE_PUBLICO}/enviar`)
+    .replace(/(<meta property="og:url" content=")[^"]*/, `$1${SITE_PUBLICO}/enviar`)
+    .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, `$1${titulo}`)
+    .replace(/(<meta (?:property="og:description"|name="twitter:description") content=")[^"]*/g, `$1${desc}`);
 }
 
 /* ----------------------------------------------------------- pagamento -- */
@@ -499,8 +543,18 @@ const SEC_HEADERS = {
   // Navegadores ignoram em http (localhost); em produção força sempre https.
   'Strict-Transport-Security': 'max-age=31536000'
 };
+// Texto (HTML, CSS, JS, JSON, SVG, XML) sai comprimido: brotli, ou gzip para navegador antigo.
+// No celular, isso corta a maior parte dos bytes de cada página.
+const COMPRIMIVEL = /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/;
 function send(res, status, body, headers = {}) {
-  res.writeHead(status, { ...SEC_HEADERS, ...headers });
+  const h = { ...SEC_HEADERS, ...headers };
+  if (body && body.length > 1024 && COMPRIMIVEL.test(String(h['Content-Type'] || '')) && !h['Content-Encoding']) {
+    const aceita = String((res.req && res.req.headers['accept-encoding']) || '');
+    h.Vary = 'Accept-Encoding';
+    if (/\bbr\b/.test(aceita)) { body = zlib.brotliCompressSync(body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }); h['Content-Encoding'] = 'br'; }
+    else if (/\bgzip\b/.test(aceita)) { body = zlib.gzipSync(body, { level: 6 }); h['Content-Encoding'] = 'gzip'; }
+  }
+  res.writeHead(status, h);
   res.end(body);
 }
 const json = (res, status, obj) => send(res, status, JSON.stringify(obj), { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -721,17 +775,58 @@ function downloadPage(r, versao, ios) {
 <script>(function(){var cv=document.querySelector('.cv');function fit(){cv.style.zoom=matchMedia('print').matches?'':String(Math.min(1,(innerWidth-24)/794));}fit();addEventListener('resize',fit);addEventListener('beforeprint',function(){cv.style.zoom='';});addEventListener('afterprint',fit);})();</script></body></html>`;
 }
 
+/* Página de garantia e reembolso, com o WhatsApp do suporte que está no painel. */
+async function reembolsoHtml() {
+  const html = await fsp.readFile(path.join(PUBLIC, 'reembolso.html'), 'utf8');
+  const s = suporteView();
+  const zap = s
+    ? `<p><a class="vc-btn zap" href="https://wa.me/${s.numero}?text=${encodeURIComponent('Olá! Quero pedir o reembolso da Vaga Certa.')}" target="_blank" rel="noopener">WhatsApp do suporte ${s.rotulo}</a></p>`
+    : '<p>O WhatsApp do suporte aparece na página do seu resultado, depois da compra.</p>';
+  return html.replace('{{SUPORTE}}', zap);
+}
+
+/* ------------------------------------------------------ robots e sitemap -- */
+// Endereço público do site: SITE_URL; se ainda estiver como localhost, o domínio que chegou no pedido.
+function origemPublica(req) {
+  const s = siteBase();
+  if (s && !/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(s)) return s;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+  return /^[A-Za-z0-9.:[\]-]+$/.test(host) ? `${proto === 'https' ? 'https' : 'http'}://${host}` : s;
+}
+function robotsTxt(req) {
+  return ['User-agent: *', 'Allow: /',
+    // Área restrita e páginas de cada pessoa (currículo, resultado, PDFs) ficam fora da busca.
+    'Disallow: /admin-secret', 'Disallow: /parceiro', 'Disallow: /api/', 'Disallow: /resultado/', 'Disallow: /curriculo/', 'Disallow: /ebook/', 'Disallow: /upsell/',
+    '', `Sitemap: ${origemPublica(req)}/sitemap.xml`, ''].join('\n');
+}
+async function sitemapXml(req) {
+  const base = origemPublica(req);
+  const paginas = [['/', 'index.html', '1.0'], ['/quiz', 'quiz.html', '0.8']];
+  if (importarNoAr()) paginas.push(['/enviar', 'quiz.html', '0.8']);
+  paginas.push(['/privacidade', 'privacidade.html', '0.3'], ['/reembolso', 'reembolso.html', '0.3']);
+  const urls = await Promise.all(paginas.map(async ([rota, arq, pri]) => {
+    const st = await fsp.stat(path.join(PUBLIC, arq)).catch(() => null);
+    return `  <url><loc>${base}${rota}</loc>${st ? `<lastmod>${st.mtime.toISOString().slice(0, 10)}</lastmod>` : ''}<priority>${pri}</priority></url>`;
+  }));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
+}
+
 /* -------------------------------------------------------------- rotas -- */
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
-  const m = req.method;
+  // HEAD (ferramentas de monitoramento, robôs de busca) responde como GET, sem corpo: o Node
+  // descarta o corpo sozinho. A API fica de fora para HEAD nunca disparar consulta ou cobrança.
+  const m = req.method === 'HEAD' && !p.startsWith('/api/') ? 'GET' : req.method;
 
-  // Link de parceiro: guarda a UTM em um cookie (vale a última) e conta a visita.
-  if (m === 'GET' && url.searchParams.get('utm_source') && !/^\/(api|admin-secret|parceiro)(\/|$)/.test(p)) marcarUtm(req, res, url);
+  // Link de parceiro: guarda a UTM em um cookie (vale a última) e conta a visita (HEAD não conta).
+  if (req.method === 'GET' && url.searchParams.get('utm_source') && !/^\/(api|admin-secret|parceiro)(\/|$)/.test(p)) marcarUtm(req, res, url);
 
   // Páginas
   if (m === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, await landingHtml(req), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+  if (m === 'GET' && p === '/robots.txt') return send(res, 200, robotsTxt(req), { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+  if (m === 'GET' && p === '/sitemap.xml') return send(res, 200, await sitemapXml(req), { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
   if (m === 'GET' && p === '/api/cidade') return json(res, 200, { cidade: cidadeVisitante(req) });
   // Métricas: o navegador manda só o nome da etapa (texto puro). Responde 204 sempre.
   if (m === 'POST' && p === '/api/m') {
@@ -744,10 +839,11 @@ async function handle(req, res) {
   if (m === 'GET' && p === '/api/oferta') return json(res, 200, { ...oferta(), pagamento: config.paymentMode, fotoIA: fotoIANoAr() });
   if (m === 'GET' && p === '/enviar') {
     if (!importarNoAr()) return redirect(res, '/quiz');
-    return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
+    return send(res, 200, await enviarHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   }
   if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
   if (m === 'GET' && p === '/privacidade') return serveFile(res, path.join(PUBLIC, 'privacidade.html'), 'no-cache');
+  if (m === 'GET' && p === '/reembolso') return send(res, 200, await reembolsoHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   let mm;
   if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
   if (m === 'GET' && (mm = p.match(/^\/ebook\/([A-Za-z0-9_-]+)\/([1-3])\.pdf$/))) {
@@ -1144,7 +1240,8 @@ async function handle(req, res) {
   if (m === 'GET' || m === 'HEAD') {
     const file = path.normalize(path.join(PUBLIC, p));
     if (!file.startsWith(PUBLIC + path.sep)) return notFound(res);
-    return serveFile(res, file);
+    // Com ?v= no endereço, o arquivo muda de endereço quando muda: o celular guarda por 1 ano.
+    return serveFile(res, file, url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : undefined);
   }
   return notFound(res);
 }
@@ -1223,7 +1320,7 @@ async function handleAdmin(req, res, p, m, url) {
       upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
       upsellNoAr: !!upsellOferta(),
       upsellImagem: capaUrl(),
-      suporteWhatsapp: config.suporteWhatsapp || '', importarAtivo: config.importarAtivo !== false, importarNoAr: importarNoAr(),
+      googleVerificacao: config.googleVerificacao || '', suporteWhatsapp: config.suporteWhatsapp || '', importarAtivo: config.importarAtivo !== false, importarNoAr: importarNoAr(),
       fotoIA: config.fotoIA !== false, fotoIAModelo: config.fotoIAModelo || ai.FOTO_MODEL, fotoIANoAr: fotoIANoAr(),
       provedorIA: ai.provedor(config), iaNoAr: iaNoAr(),
       anthropicKeyMasked: maskKey(chaveAnthropic()), anthropicKeyFonte: config.anthropicKey ? 'painel' : (process.env.ANTHROPIC_API_KEY ? '.env' : 'nenhuma'),
@@ -1289,6 +1386,13 @@ async function handleAdmin(req, res, p, m, url) {
     }
     if (b.gerarWebhookToken === true) config.asaasWebhookToken = crypto.randomBytes(24).toString('base64url');
     if (typeof b.siteUrl === 'string' && /^https?:\/\//.test(b.siteUrl)) config.siteUrl = b.siteUrl.trim().slice(0, 200);
+    if (typeof b.googleVerificacao === 'string') {
+      // Aceita a tag inteira que o Search Console mostra ou só o código de dentro de content="...".
+      const v = b.googleVerificacao.trim();
+      const cod = (v.match(/content=["']([^"']+)["']/) || [, v])[1].trim();
+      if (cod && !/^[A-Za-z0-9_-]{10,100}$/.test(cod)) return json(res, 400, { erro: 'Esse não parece o código do Google Search Console. Cole a tag <meta name="google-site-verification" ...> inteira.' });
+      config.googleVerificacao = cod;
+    }
     if (typeof b.suporteWhatsapp === 'string') {
       let d = b.suporteWhatsapp.replace(/\D/g, '');
       if (d && d.length <= 11) d = '55' + d;

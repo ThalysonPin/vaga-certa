@@ -14,7 +14,7 @@
   // Métricas anônimas do funil (consent.js): só o nome da etapa, uma vez por sessão.
   function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
-  if (ENVIAR) document.title = 'Enviar currículo · Vaga Certa';
+  if (ENVIAR) document.title = 'Envie seu currículo para análise grátis com IA | Vaga Certa';
   /* Navegador interno do Instagram/Facebook: ele oferece "Salvar as informações"
      sempre que vê um formulário ser enviado com nome, cidade, telefone etc. Por isso
      o quiz não usa <form>/submit e, nesses apps, desliga o preenchimento automático. */

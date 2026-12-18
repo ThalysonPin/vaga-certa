@@ -86,7 +86,7 @@
       planBlock(R.plano, paid) + '</details></div>';
     if (!paid) html += '<a class="backOffer" href="#liberar">Voltar à oferta e liberar meus arquivos ↑</a>';
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
-      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/privacidade" data-cookies>Cookies</a></p></footer>';
+      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/reembolso">Garantia e reembolso</a> · <a href="/privacidade" data-cookies>Cookies</a></p></footer>';
 
     app.innerHTML = html;
     updatePlan(false);
@@ -245,7 +245,7 @@
       '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +
       '<p class="vc-note">Baixe os PDFs aqui após a confirmação do Pix.</p></div>' +
       '<div class="guarantee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor.</p></div></section>';
+      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor. <a href="/reembolso" target="_blank" rel="noopener">Veja as condições</a>.</p></div></section>';
   }
 
   function fotoDownload() {

@@ -48,6 +48,7 @@
       var w = String(c.suporteWhatsapp || '').replace(/^55/, '');
       $('suporteWhatsapp').value = w.length >= 10 ? '(' + w.slice(0, 2) + ') ' + w.slice(2, w.length - 4) + '-' + w.slice(-4) : w;
       $('importarAtivo').checked = !!c.importarAtivo;
+      $('googleVerificacao').value = c.googleVerificacao || '';
       $('fotoIA').checked = !!c.fotoIA; $('fotoIAModelo').value = c.fotoIAModelo || '';
       $('fotoIAInfo').textContent = 'Quem manda foto no quiz ganha um terceiro currículo com a foto refeita por IA. Cada foto gerada é cobrada na OpenRouter. ' + (c.fotoIANoAr ? 'Está no ar.' : c.fotoIA ? 'Ligado, mas fora do ar: a IA está desligada ou sem chave.' : 'Desligado.');
       $('resNum').value = (c.resultado || {}).numero || ''; $('resTxt').value = (c.resultado || {}).texto || '';
@@ -169,7 +170,7 @@
 
   $('saveSite').addEventListener('click', function () {
     var m = $('siteMsg');
-    api('config', { method: 'POST', body: { suporteWhatsapp: $('suporteWhatsapp').value, importarAtivo: $('importarAtivo').checked, fotoIA: $('fotoIA').checked, fotoIAModelo: $('fotoIAModelo').value, resultado: { numero: $('resNum').value, texto: $('resTxt').value } } }).then(loadConfig)
+    api('config', { method: 'POST', body: { googleVerificacao: $('googleVerificacao').value, suporteWhatsapp: $('suporteWhatsapp').value, importarAtivo: $('importarAtivo').checked, fotoIA: $('fotoIA').checked, fotoIAModelo: $('fotoIAModelo').value, resultado: { numero: $('resNum').value, texto: $('resTxt').value } } }).then(loadConfig)
       .then(function () { m.textContent = 'Salvo.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });

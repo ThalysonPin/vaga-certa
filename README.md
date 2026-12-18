@@ -82,6 +82,8 @@ Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome)
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
 | `oferta-e2e.mjs` | Preço, desconto, oferta por tempo limitado (com ou sem data de fim), mudanças pelo painel | 29 |
+| `responsivo-e2e.mjs` | Celulares de 320, 360 e 375 px: nada passa da largura da tela (início, quiz passo a passo, envio, resultado, privacidade, reembolso), a barra de baixo do quiz não cobre links, botões nem campos, e início e resultado levam às condições de reembolso | 70 |
+| `seo-e2e.mjs` | `robots.txt`, `sitemap.xml`, HEAD como GET, título/descrição/canônico de cada página, Schema.org (Organization, WebSite, Product, FAQPage) com o preço do site, tag do Google Search Console pelo painel, compressão brotli/gzip, cache longo dos arquivos com versão e fontes que não travam a página | 56 |
 | `whatsapp-e2e.mjs` | Número de WhatsApp com +55 (preenchimento automático), 0 de operadora e digitação: nunca sai cortado; o servidor também normaliza | 13 |
 | `metricas-e2e.mjs` | Aba Métricas: contagem anônima das etapas (uma vez por sessão, sem robôs), pedidos e vendas reais, upsell, aviso de saída, cookies e a tela do painel, filtro por origem e período personalizado | 37 |
 | `saida-e2e.mjs` | Aviso de saída (voltar no celular, mouse saindo no computador): prazo real da oferta, preço, entregáveis e bônus, uma vez por sessão, nunca para quem pagou nem com pagamento desligado | 29 |
