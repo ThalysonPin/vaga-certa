@@ -1,10 +1,4 @@
-/* Vaga Certa · resultado
-   Mostra a análise da IA e os currículos, todos juntos. Antes do pagamento a prévia é
-   protegida: marca d'água com a logomarca, contato mascarado (vem assim do
-   servidor), sem seleção, sem clique direito, sem arrastar, sem imprimir, e a
-   prévia embaça quando a janela perde o foco ou quando teclas de captura são usadas.
-   Nenhum site impede 100% uma foto de tela; a marca d'água e o contato
-   mascarado tornam essa foto inútil para mandar a uma empresa. */
+/* Análise, oferta e entrega dos arquivos após a confirmação do pagamento. */
 (function () {
   'use strict';
   var id = location.pathname.split('/').pop();
@@ -16,7 +10,11 @@
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; if (FUNIL[n]) metrica(n); try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   var app = document.getElementById('app');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var esc = VC_CV.esc;
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
   var R = null;
 
   /* iPhone (Safari antigo) e navegadores internos (Instagram, Facebook) não baixam
@@ -40,20 +38,6 @@
   function money(v) { return 'R$\u00a0' + v.toFixed(2).replace('.', ','); }
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
 
-  function watermark(code) {
-    // Duas camadas: azul aparece no papel branco, branca aparece na faixa azul-marinho.
-    var mark = function (fill, op, dx) {
-      return '<g transform="translate(' + dx + ' ' + dx + ') rotate(-24 150 95)" opacity="' + op + '">' +
-        '<rect x="40" y="76" width="28" height="28" rx="7" fill="' + fill + '"/>' +
-        '<text x="76" y="96" font-family="Outfit, Arial, sans-serif" font-size="17" font-weight="600" fill="' + fill + '">VAGA CERTA · PRÉVIA</text>' +
-        '<text x="76" y="114" font-family="Arial, sans-serif" font-size="10" fill="' + fill + '">' + code + '</text></g>';
-    };
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190">' + mark('#1F4FD8', 0.2, 0) + mark('#FFFFFF', 0.16, 1) + '</svg>';
-    return "url('data:image/svg+xml," + encodeURIComponent(svg) + "')";
-  }
-
-  /* --------------------------------------------------------- render --
-     Pouco texto: frases curtas, números grandes e detalhes só para quem toca. */
   function firstSentence(t, max) {
     var s = String(t || '').trim(), m = s.match(/^.*?[.!?](\s|$)/);
     s = m ? m[0].trim() : s;
@@ -67,22 +51,19 @@
     var quals = a.qualidades || [];
     var html = '';
 
-    var target = (a.compatibilidade || []).map(function (v) { return v.vaga; }).join(', ');
-    html += '<section class="rintro">' +
-      '<p class="rintro__hi">' + (nome ? '<span data-clarity-mask="true">' + esc(nome) + '</span>, seu' : 'Seu') + ' currículo está pronto!</p>' +
-      '<h1>' + esc(a.titulo_perfil) + '</h1>' +
-      (target ? '<p class="rlead">Preparado para ' + esc(target) + '</p>' : '') + '</section>';
-
-    if (paid) html += unlockedBlock();
-    html += scoreBlock(a);
-    html += cvSection(paid);
-    html += socialProof();
-    if (!paid) {
-      html += offerBlock();
-      html += '<div class="buybar"><a href="#liberar" class="vc-btn" id="mobileBuy">Liberar PDFs por ' + money(R.preco.por) + '</a></div>';
+    var target = a.titulo_perfil || (a.compatibilidade || []).map(function (v) { return v.vaga; }).join(', ') || 'Seu currículo';
+    html += '<header class="rintro"><p class="rintro__hi">' +
+      (nome ? '<span data-clarity-mask="true">' + esc(nome) + '</span>, seu' : 'Seu') + ' currículo está pronto</p>' +
+      '<h1>' + esc(target) + '</h1></header>';
+    if (paid) {
+      html += unlockedBlock() + scoreBlock(a);
+    } else {
+      html += '<div class="decision">' + scoreBlock(a) + offerBlock() + '</div>' + socialProof() +
+        '<div class="buybar"><a href="#liberar" class="vc-btn" id="mobileBuy">Ver oferta</a></div>';
     }
+    html += '<div class="report">';
     if (a.resumo_ia) html += '<section class="rsec"><h2 class="rh2">Seu perfil profissional</h2><p class="rlead">' + esc(firstSentence(a.resumo_ia, 320)) + '</p></section>';
-    html += planBlock(R.plano, paid);
+
 
     if (quals.length) {
       html += '<section class="rsec" aria-labelledby="h-q"><h2 class="rh2" id="h-q">Seus pontos fortes</h2>' +
@@ -92,22 +73,28 @@
     }
 
     if ((a.compatibilidade || []).length) {
-      html += '<section class="rsec" aria-labelledby="h-c"><h2 class="rh2" id="h-c">Onde você mais combina</h2>' +
+      html += '<section class="rsec" aria-labelledby="h-c"><h2 class="rh2" id="h-c">Seu perfil e as vagas escolhidas</h2>' +
         '<ul class="compat">' + a.compatibilidade.map(function (c) {
           var tip = c.dica || c.motivo;
           return '<li class="cmp" style="--v:' + (c.percentual / 100) + '"><h3>' + esc(c.vaga) + '</h3><span class="cmp__pct">' + c.percentual + '%</span>' +
             '<span class="cmp__bar" role="img" aria-label="' + c.percentual + ' por cento"><i></i></span>' +
-            (tip ? '<details class="cmp__more"><summary>Como subir</summary><p>' + esc(firstSentence(tip, 200)) + '</p></details>' : '') + '</li>';
+            (tip ? '<details class="cmp__more"><summary>Dica para a candidatura</summary><p>' + esc(firstSentence(tip, 200)) + '</p></details>' : '') + '</li>';
         }).join('') + '</ul><p class="compat-note">Estimativa da Vaga Certa. Não é garantia de contratação.</p></section>';
     }
 
+    html += '<details class="goals"' + (paid ? ' open' : '') + '><summary>Planejar minhas candidaturas</summary>' +
+      planBlock(R.plano, paid) + '</details></div>';
+    if (!paid) html += '<a class="backOffer" href="#liberar">Voltar à oferta e liberar meus arquivos ↑</a>';
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
       '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/privacidade" data-cookies>Cookies</a></p></footer>';
 
     app.innerHTML = html;
     updatePlan(false);
+    if (location.hash === '#liberar' || location.hash === '#payArea') {
+      var anchor = document.getElementById(location.hash.slice(1)) || document.getElementById('liberar');
+      if (anchor) anchor.scrollIntoView({ block: 'start' });
+    }
     app.setAttribute('aria-busy', 'false');
-    drawAll();
     observeBars();
     watchFoto();
     if (!paid && R.pix) startPolling(); else stopPolling();
@@ -139,14 +126,16 @@
   function updateBuyBar() {
     var link = document.getElementById('mobileBuy');
     if (offerObserver) offerObserver.disconnect();
-    if (!link) return;
-    var label = R.pix ? 'Ver Pix de ' + money(+R.pix.valor || R.preco.por) : 'Liberar PDFs por ' + money(R.preco.por);
+    if (!link) { barCta.hidden = true; return; }
+    var label = R.pix ? 'Ver Pix de ' + money(+R.pix.valor || R.preco.por) : 'Ver oferta por ' + money(R.preco.por);
+    barCta.hidden = false;
     link.textContent = label;
     barCta.textContent = label;
     link.href = barCta.href = R.pix ? '#payArea' : '#liberar';
     if ('IntersectionObserver' in window) {
       offerObserver = new IntersectionObserver(function (entries) {
         link.parentNode.hidden = entries[0].isIntersecting;
+        barCta.hidden = entries[0].isIntersecting;
       });
       offerObserver.observe(document.getElementById('payArea'));
     }
@@ -167,7 +156,7 @@
       '<label>Entrevistas por semana<select name="interviews">' + options([1,2,3,4,5,6,7], prefs.interviews || interviews) + '</select></label>' +
       '<label>Objetivo<select name="goal">' + options(['Conseguir mais entrevistas', 'Conseguir emprego logo', 'Ganhar mais', 'Mudar de área'], prefs.goal) + '</select></label>' +
       '<label>Salário mínimo desejado (R$)<input type="number" name="salary" min="0" max="999999" inputmode="numeric" placeholder="Opcional" value="' + esc(prefs.salary || '') + '"></label></div>' +
-      '<ol class="plan__steps"><li class="is-done"><b>Currículo preparado</b><span>' + (paid ? 'Baixe seus arquivos e comece a se candidatar.' : 'Confira a prévia antes de liberar os PDFs.') + '</span></li>' +
+      '<ol class="plan__steps"><li class="is-done"><b>Currículo preparado</b><span>' + (paid ? 'Baixe seus arquivos e comece a se candidatar.' : 'Confira sua análise e escolha as vagas para se candidatar.') + '</span></li>' +
       '<li class="is-next"><b id="planTarget"></b><span id="planAdvice"></span></li></ol></section>';
   }
   function updatePlan(save) {
@@ -184,103 +173,85 @@
   }
   app.addEventListener('change', function (ev) { if (ev.target.closest('.plan__fields')) updatePlan(true); });
 
-  function nivel(n) { return n >= 90 ? 'Excelente' : n >= 75 ? 'Muito bom' : n >= 55 ? 'Bom' : 'Precisa melhorar'; }
-  function ring(n, rot, mod) {
-    return '<div class="ring' + (mod ? ' ring--' + mod : '') + '" style="--p:' + n + '"><span class="ring__n">' + n + '</span><span class="ring__l">' + esc(rot) + '</span></div>';
+  // Só há uma nota anterior quando a pessoa enviou um currículo.
+  var criterios = [
+    ['estrutura', 'Organização', 'Seções bem definidas ajudam quem recruta a localizar sua formação e suas habilidades.'],
+    ['conteudo', 'Conteúdo', 'Detalhes sobre atividades e habilidades mostram o que você sabe fazer no dia a dia.'],
+    ['keywords', 'Palavras-chave', 'Termos da vaga ajudam os sistemas de seleção a relacionar seu currículo ao cargo.'],
+    ['clareza', 'Clareza', 'Frases diretas facilitam a leitura das suas qualificações em uma primeira triagem.']
+  ];
+  function nota(valor) {
+    return Number.isFinite(valor) && valor >= 0 && valor <= 100;
   }
   function scoreBlock(a) {
-    var sc = a.pontuacao;
-    if (!sc || !sc.depois) return '';
-    var d = sc.depois, an = sc.antes;
-    var crit = [['Estrutura', 'estrutura'], ['Conteúdo', 'conteudo'], ['Palavras-chave das vagas', 'keywords'], ['Clareza', 'clareza']];
-    var probs = a.problemas || [];
-    var gains = an ? crit.filter(function (c) { return d.criterios[c[1]] > an.criterios[c[1]]; }).map(function (c) {
-      return c[0] + ' · de ' + an.criterios[c[1]] + '% para ' + d.criterios[c[1]] + '%';
-    }) : [];
-    return '<section class="score" aria-labelledby="h-s"><h2 class="rh2" id="h-s">Pontuação do currículo</h2>' +
-      '<div class="score__card"><div class="score__top">' +
-        (an ? '<div class="score__pair">' + ring(an.total, 'Antes', 'antes') + '<span class="score__arrow" aria-hidden="true">→</span>' + ring(d.total, 'Depois') + '</div>'
-            : ring(d.total, 'de 100')) +
-        '<div class="score__verdict"><p class="score__lvl">' + nivel(d.total) + '</p><p>' +
-          (an ? 'Sua pontuação passou de ' + an.total + ' para ' + d.total + ' pontos com a reescrita da Vaga Certa.' : 'Seu novo currículo já sai pronto para os filtros das empresas.') + '</p></div></div>' +
-        (gains.length ? '<ul class="fixes">' + gains.slice(0, 3).map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
-        '<details class="scoreDetails"><summary>Ver critérios da pontuação</summary><ul class="score__bars">' + crit.map(function (c) {
-          var v = d.criterios[c[1]], o = an ? an.criterios[c[1]] : null;
-          return '<li><span>' + c[0] + '</span><b>' + v + '%</b><i style="--v:' + v + '%"' + (o != null ? ' data-antes="' + o + '"' : '') + '>' + (o != null ? '<em style="--o:' + o + '%"></em>' : '') + '</i></li>';
-        }).join('') + '</ul>' +
-        (probs.length ? '<div class="score__issues"><h3>Pontos de atenção no currículo original</h3><ul>' + probs.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>' : '') +
-        '<p class="compat-note">Régua da Vaga Certa: estrutura, conteúdo, palavras-chave das vagas escolhidas e clareza' + (an ? '. A marca cinza na barra é o seu currículo antes.' : '.') + '</p>' +
-      '</details></div></section>';
+    var sc = a.pontuacao || {}, d = sc.depois || {}, an = sc.antes || {};
+    var compara = nota(an.total), delta = d.total - an.total;
+    if (!nota(d.total)) return '<section class="score"><h2 class="rh2">Seu perfil profissional</h2><p>Preparamos dois modelos para a sua candidatura, com o cargo e as habilidades em destaque.</p></section>';
+    var rows = criterios.filter(function (c) { return d.criterios && nota(d.criterios[c[0]]); }).map(function (c) {
+      var pre = compara && an.criterios ? an.criterios[c[0]] : null;
+      var pos = d.criterios[c[0]];
+      return { titulo:c[1], beneficio:c[2], pre: pre, pos: pos, peso: compara ? (nota(pre) ? pos - pre : 0) : pos };
+    });
+    var melhor = rows.slice().sort(function (x,y) { return y.peso - x.peso; })[0];
+    var ganho = compara && delta > 0;
+    var destaque = melhor && melhor.peso > 0 && (compara || melhor.pos >= 70);
+    var caption = destaque ? (compara ? 'Maior avanço' : 'Ponto forte') + ' · ' + melhor.titulo : 'Seu currículo em dois formatos';
+    var beneficio = destaque ? melhor.beneficio : 'Use o modelo simples em portais de emprego e o personalizado para enviar diretamente a quem está contratando.';
+    var probs = compara ? a.problemas || [] : [];
+    return '<section class="score" aria-labelledby="h-s"><div class="score__band">' +
+      '<h2 id="h-s">Pontuação do currículo</h2><div class="score__numbers">' +
+      (compara ? '<div><span>Antes</span><strong>' + an.total + '</strong></div>' +
+        '<svg class="score__arrow" aria-hidden="true" viewBox="0 0 36 24" fill="none"><path d="M2 12h30m-10-9 10 9-10 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') +
+      '<div><span>' + (compara ? 'Depois' : 'Nota do seu novo currículo') + '</span><strong>' + d.total + '<small>/100</small></strong></div>' +
+      (ganho ? '<b class="gain">+' + delta + (delta === 1 ? ' ponto' : ' pontos') + '</b>' : '') +
+      '</div></div><div class="score__body"><h3>' + esc(caption) + '</h3><p>' + esc(beneficio) + '</p>' +
+      '<ul class="measures">' + rows.map(function (row) {
+        return '<li><span>' + row.titulo + '</span><b>' +
+          (nota(row.pre) ? '<span class="old">' + row.pre + '% → </span>' : '') + row.pos + '%</b>' +
+          '<i aria-hidden="true" style="--after:' + row.pos + '%">' +
+          (nota(row.pre) ? '<em style="left:' + row.pre + '%"></em>' : '') + '</i></li>';
+      }).join('') + '</ul>' +
+      '<p class="measureNote">Avaliação da Vaga Certa. A nota mede o currículo e não prevê a contratação.</p>' +
+      (probs.length ? '<details class="issues"><summary>O que identificamos no original</summary><ul>' +
+        probs.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></details>' : '') +
+      '</div></section>';
   }
 
-  /* Todos os currículos aparecem juntos. Quem mandou foto ganha o bônus com a foto
-     profissional feita por IA; enquanto a IA trabalha, o card mostra o aviso. */
-  function versoes() {
-    var vs = [
-      { v: 'simples', t: 'Simples', d: 'Sem foto. O que os filtros ATS leem melhor.' },
-      { v: 'foto', t: R.pessoal.foto ? 'Com foto' : 'Personalizado', d: R.pessoal.foto ? 'Foto no topo. Ótimo para comércio e atendimento.' : 'Modelo com destaque para o seu perfil profissional.' }
-    ];
-    var fp = R.fotoPro;
-    if (fp) vs.push({ v: 'foto-ia', t: 'Foto profissional', bonus: true, gerando: fp.status !== 'pronta',
-      d: fp.status === 'pronta' ? 'Sua foto refeita por IA, com roupa e fundo de estúdio.' : 'A IA está deixando sua foto profissional. Leva cerca de 1 minuto.' });
-    return vs;
-  }
-  function cvSection(paid) {
-    var vs = versoes();
-    return '<section class="rsec" id="cvsec" aria-labelledby="h-cv"><h2 class="rh2" id="h-cv">Seus currículos</h2>' +
-      (!paid ? '<div class="modelPicker" role="group" aria-label="Escolha uma prévia">' + vs.map(function (x, i) {
-        return '<button type="button" data-model="' + x.v + '" aria-pressed="' + (i === 0) + '">' + esc(x.t) + '</button>';
-      }).join('') + '</div>' : '') +
-      '<div class="cvgrid cvgrid--' + vs.length + '">' + vs.map(function (x) {
-        return '<article data-card="' + x.v + '" class="cvcard' + (x.v === 'simples' ? ' selected' : '') + (x.bonus ? ' cvcard--bonus' : '') + '" aria-labelledby="h-' + x.v + '">' +
-          '<header class="cvcard__head"><h3 id="h-' + x.v + '">' + (x.bonus ? '<span class="cvcard__tag">Bônus</span>' : '') + x.t + '</h3><p>' + x.d + '</p></header>' +
-          '<div class="cvframe' + (paid ? '' : ' protect') + '" data-v="' + x.v + '">' +
-            '<div class="cvscale"></div>' +
-            (paid ? '' : '<div class="wm" style="--wm:' + watermark(R.id.slice(0, 8)) + '" aria-hidden="true"><span class="wm__stamp"><img src="/img/logo.svg" alt="">PRÉVIA · VAGA CERTA</span></div>' +
-              '<div class="veil" aria-hidden="true">Prévia protegida. Volte para esta janela para ver.</div>') +
-            (x.gerando ? '<div class="cvgen" role="status"><i aria-hidden="true"></i>Criando sua foto profissional…</div>' : '') +
-          '</div>' +
-          (paid && !x.gerando ? pdfLink('/curriculo/' + R.id + '/' + x.v + '.pdf', 'vc-btn', IOS ? 'Abrir PDF' : 'Baixar PDF') : '') +
-        '</article>';
-      }).join('') + '</div>' +
-      (paid ? '' : '<div class="cvlock"><p>Prévias com marca d’água. Libere para baixar os PDFs.</p><a class="vc-btn" href="#liberar">Liberar agora</a></div>') +
-      '</section>';
-  }
-
-  var BONUS = [
-    ['2 currículos em PDF', 'Simples e personalizado, prontos para ATS'],
-    ['Carta de apresentação', 'Escrita pela Vaga Certa, junto com os currículos'],
-    ['Análise do seu LinkedIn', 'Chega no seu WhatsApp em até 48 h'],
-    ['Grupo secreto de vagas no WhatsApp', 'Acesso antecipado (abre em 2027)']
-  ];
-
-  // Escassez por tempo (o servidor decide até quando vale o desconto; sem data, "acaba em breve").
-  function scarcity(pr) {
-    if (!pr.promo) return '';
-    var quando = !pr.fim ? 'acaba em breve' : pr.fim === pr.hoje ? 'acaba hoje, às 23h59' : 'vale só até ' + pr.fim.slice(8, 10) + '/' + pr.fim.slice(5, 7);
-    return '<div class="scarce" role="status">' +
-      '<p class="scarce__left"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><circle cx="10" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M10 7.5V11l2.4 1.6M8 2.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>' +
-      (pr.fim === pr.hoje ? 'Último dia da oferta' : 'Oferta por tempo limitado') + '</p>' +
-      '<p class="scarce__txt">O desconto' + (pr.desconto ? ' de <b>' + pr.desconto + '%</b>' : '') + ' ' + quando + '. Liberando agora, você paga ' + money(pr.por) + ' com todos os bônus.</p></div>';
+  function precoAtual() {
+    var valor = R.pix && Number(R.pix.valor);
+    return valor > 0 && valor !== R.preco.por ? { por: valor, promo: false } : R.preco;
   }
 
   function offerBlock() {
-    var pr = R.preco;
-    return '<section class="offer" id="liberar" aria-labelledby="h-o"><div class="offer__left">' +
-      '<h2 class="rh2" id="h-o">Receba seu currículo pronto para enviar</h2>' +
-      '<p class="offer__price">' + (pr.promo ? '<span class="vc-price-old">' + money(pr.de) + '</span>' : '') + '<strong>' + money(pr.por) + '</strong>' +
-        (pr.promo && pr.desconto ? '<span class="offer__off">-' + pr.desconto + '%</span>' : '') + '</p>' +
-      scarcity(pr) +
-      '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Liberar meus currículos por ' + money(pr.por) + '</button>') + '</div>' +
+    var pr = precoAtual();
+    var validade = pr.promo && pr.fim ? (pr.fim === pr.hoje ? 'Desconto até hoje às 23h59' :
+      'Desconto até ' + pr.fim.slice(8,10) + '/' + pr.fim.slice(5,7)) : '';
+    return '<section class="offer" id="liberar" aria-labelledby="h-o">' +
+      '<h2 class="rh2" id="h-o">Tudo para enviar sua candidatura</h2>' +
+      '<ul class="ticks"><li><b>2 currículos em PDF</b><small>Um simples para sites de emprego e um personalizado' +
+        (R.pessoal.foto ? ' com foto' : '') + ' para enviar por WhatsApp ou e-mail.</small></li>' +
+      '<li><b>Carta de apresentação</b><small>Apresente seu perfil para a vaga sem escrever a carta do zero.</small></li>' +
+      (R.fotoPro ? '<li id="bonusFoto"><b>Modelo extra com foto profissional</b><small>Sua foto com fundo e roupa de estúdio, gerada por IA.</small></li>' : '') +
+      '</ul><details class="extras"><summary>Bônus de LinkedIn e grupo de vagas</summary>' +
+      '<p><b>Análise do LinkedIn</b> pelo WhatsApp em até 48 horas após o envio do perfil.</p>' +
+      '<p><b>Grupo de vagas no WhatsApp.</b> Você entra na lista para receber o convite quando o grupo abrir, em 2027.</p></details>' +
+      '<div class="checkout"><p class="offer__price">' +
+        (pr.promo ? '<del class="vc-price-old">' + money(pr.de) + '</del>' : '') +
+        '<strong>' + money(pr.por) + '</strong>' +
+        (pr.promo && pr.desconto ? '<span class="offer__off">−' + pr.desconto + '%</span>' : '') + '</p>' +
+      '<p class="vc-note">Pagamento único via Pix · Sem assinatura</p>' +
+      (validade ? '<p class="validity">' + esc(validade) + '</p>' : '') +
+      '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Gerar Pix de ' + money(pr.por) + '</button>') + '</div>' +
       '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +
-      '<p class="vc-note">Pagamento único via Pix. PDFs liberados após a confirmação.</p>' +
+      '<p class="vc-note">Baixe os PDFs aqui após a confirmação do Pix.</p></div>' +
       '<div class="guarantee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-        '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor.' +
-        (R.suporte ? ' É só chamar o suporte no WhatsApp.' : '') + '</p></div></div>' +
-      '<div class="offer__box"><h3>Você recebe</h3><ul class="ticks">' +
-        (R.fotoPro ? '<li id="bonusFoto">Currículo bônus com foto profissional<small>Sua foto refeita por IA, com roupa e fundo de estúdio</small></li>' : '') +
-        BONUS.map(function (b) { return '<li>' + esc(b[0]) + '<small>' + esc(b[1]) + '</small></li>'; }).join('') +
-      '</ul></div></section>';
+      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor.</p></div></section>';
+  }
+
+  function fotoDownload() {
+    if (!R.fotoPro) return '';
+    return R.fotoPro.status === 'pronta' ? pdfLink('/curriculo/' + R.id + '/foto-ia.pdf', 'vc-btn', 'Currículo com foto profissional') :
+      '<span id="fotoPaga" role="status">Estamos preparando seu PDF com foto profissional. Os outros arquivos já estão disponíveis.</span>';
   }
 
   function unlockedBlock() {
@@ -291,7 +262,7 @@
       '<h2 class="rh2" id="h-u">Baixe seus arquivos</h2>' +
       '<div class="downloads">' + pdfLink('/curriculo/' + R.id + '/simples.pdf', 'vc-btn', 'Currículo simples') +
       pdfLink('/curriculo/' + R.id + '/foto.pdf', 'vc-btn', R.pessoal.foto ? 'Currículo com foto' : 'Currículo personalizado') +
-      (R.fotoPro && R.fotoPro.status === 'pronta' ? pdfLink('/curriculo/' + R.id + '/foto-ia.pdf', 'vc-btn', 'Currículo com foto profissional') : '') +
+      fotoDownload() +
       pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
       '<p class="vc-note">' + saveHint() + '</p>' +
       (R.suporte ? '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
@@ -364,36 +335,7 @@
     upTimer = setTimeout(tick, 3000);
   }
 
-  /* --------------------------------------------- currículo em escala -- */
-  var ro = null;
-  function drawAll() {
-    var frames = [].slice.call(document.querySelectorAll('.cvframe[data-v]'));
-    if (ro) ro.disconnect();
-    var fits = frames.map(function (frame) {
-      var v = frame.dataset.v, box = frame.querySelector('.cvscale');
-      var pessoal = R.pessoal;
-      if (v === 'foto-ia' && R.fotoPro && R.fotoPro.url) pessoal = Object.assign({}, R.pessoal, { foto: R.fotoPro.url });
-      box.innerHTML = VC_CV.render({ pessoal: pessoal, curriculo: R.analise.curriculo }, v);
-      var cv = box.firstElementChild;
-      [].forEach.call(box.querySelectorAll('img'), function (im) { im.draggable = false; im.addEventListener('load', fit); });
-      function fit() {
-        var s = frame.clientWidth / 794;
-        box.style.transform = 'scale(' + s + ')';
-        frame.style.height = Math.ceil(cv.offsetHeight * s) + 'px';
-      }
-      fit();
-      return { frame: frame, fit: fit };
-    });
-    var all = function () { fits.forEach(function (f) { f.fit(); }); };
-    // Ajusta no próximo quadro: mudar o tamanho dentro do próprio aviso do ResizeObserver gera o erro
-    // "ResizeObserver loop completed with undelivered notifications" (aparecia no Clarity).
-    var raf = 0;
-    if ('ResizeObserver' in window) { ro = new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(all); }); fits.forEach(function (f) { ro.observe(f.frame); }); }
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(all);
-  }
-
-  /* Foto profissional em andamento: confere a cada 4 s (por até 4 min) e troca só a
-     seção dos currículos, sem mexer no Pix ou em formulários abertos. */
+  // A chegada do bônus não deve interromper o Pix nem apagar campos em edição.
   var fotoTimer = null, fotoStart = 0;
   function watchFoto() {
     if (fotoTimer || !R.fotoPro || R.fotoPro.status === 'pronta') return;
@@ -407,9 +349,8 @@
           var antes = R.fotoPro ? R.fotoPro.status : null, agora = j.fotoPro ? j.fotoPro.status : null;
           if (antes === agora) { fotoTimer = setTimeout(tick, 4000); return; }
           R.fotoPro = j.fotoPro;
-          if (R.pago) { render(); return; }
-          var sec = document.getElementById('cvsec');
-          if (sec) { sec.outerHTML = cvSection(false); drawAll(); }
+          var slot = document.getElementById('fotoPaga');
+          if (slot) slot.outerHTML = fotoDownload();
           if (!R.fotoPro) { var li = document.getElementById('bonusFoto'); if (li) li.remove(); }
         }).catch(function () { fotoTimer = setTimeout(tick, 8000); });
     };
@@ -425,12 +366,6 @@
 
   /* ------------------------------------------------------ interação -- */
   app.addEventListener('click', function (ev) {
-    if (ev.target.dataset.model) {
-      var model = ev.target.dataset.model;
-      app.querySelectorAll('[data-model]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.model === model)); });
-      app.querySelectorAll('[data-card]').forEach(function (c) { c.classList.toggle('selected', c.dataset.card === model); });
-      drawAll();
-    }
     if (ev.target.id === 'mobileBuy') evento('clicou_liberar_rodape');
     if (ev.target.id === 'pay') { evento('clicou_pagar'); pay(ev.target); }
     if (ev.target.id === 'upBuy') buyUpsell();
@@ -480,9 +415,9 @@
           return;
         }
         payMsg(j.mensagem || j.erro || 'Não foi possível abrir o pagamento.', true);
-        btn.disabled = false; btn.textContent = 'Liberar meus currículos por ' + money(R.preco.por);
+        btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por);
       })
-      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Liberar meus currículos por ' + money(R.preco.por); });
+      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
   }
 
   /* ------------------------------------------------------------ Pix -- */
@@ -606,30 +541,6 @@
     if (!document.hidden && pollTimer) { clearTimeout(pollTimer); pollTimer = null; startPolling(); }
   });
 
-  /* ------------------------------------------------------- proteção -- */
-  function inPreview(t) { return !R.pago && t && t.closest && t.closest('.protect'); }
-  function veil(on) { if (!R || R.pago) return; [].forEach.call(document.querySelectorAll('.cvframe'), function (f) { f.classList.toggle('is-veiled', on); }); }
-  ['contextmenu', 'dragstart', 'selectstart', 'copy', 'cut'].forEach(function (type) {
-    document.addEventListener(type, function (ev) { if (inPreview(ev.target)) ev.preventDefault(); });
-  });
-  document.addEventListener('keydown', function (ev) {
-    if (!R || R.pago) return;
-    var k = (ev.key || '').toLowerCase(), mod = ev.ctrlKey || ev.metaKey;
-    if (k === 'printscreen') {
-      veil(true); setTimeout(function () { veil(false); }, 1500);
-      try { navigator.clipboard && navigator.clipboard.writeText(''); } catch (_) { /* ok */ }
-    }
-    if (mod && (k === 'p' || k === 's')) { ev.preventDefault(); }
-    if (ev.metaKey && ev.shiftKey) { veil(true); setTimeout(function () { veil(false); }, 2500); } // atalhos de captura do Mac
-    if (ev.key === 'Meta' || (ev.shiftKey && ev.key === 'Shift' && ev.metaKey)) veil(true);
-  });
-  document.addEventListener('keyup', function (ev) { if (ev.key === 'Meta' || ev.key === 'Shift') setTimeout(function () { veil(false); }, 300); });
-  addEventListener('blur', function () { veil(true); });
-  addEventListener('focus', function () { veil(false); });
-  document.addEventListener('visibilitychange', function () { veil(document.hidden); });
-  addEventListener('beforeprint', function () { veil(true); });
-  addEventListener('afterprint', function () { veil(false); });
-
   /* ---------------------------------------------------------- carga -- */
   function load() {
     return fetch('/api/resultado/' + encodeURIComponent(id))
@@ -637,7 +548,7 @@
       .then(function (j) {
         R = j; render();
         // Aviso de saída só para quem ainda não pagou; quem já pagou nunca mais vê.
-        if (window.VCSaida) { if (R.pago) VCSaida.comprou(); else VCSaida.iniciar({ pagina: 'resultado', oferta: R.preco, pagamento: R.pagamento, fotoIA: !!R.fotoPro }); }
+        if (window.VCSaida) { if (R.pago) VCSaida.comprou(); else VCSaida.iniciar({ pagina: 'resultado', oferta: precoAtual(), pagamento: R.pagamento, fotoIA: !!R.fotoPro }); }
       });
   }
   load().catch(function (e) {

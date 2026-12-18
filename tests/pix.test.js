@@ -76,13 +76,22 @@ test('Pix, confirmação concorrente, métricas e conciliação', { timeout: 300
   const { pix } = await request(checkout, {});
   assert.equal(pix.recebedor.nome, 'LOJA ABC');
   assert.equal(pix.valor, 16.9);
-  assert.equal((await request('/api/resultado/' + id)).pago, false);
+  const antes = await request('/api/resultado/' + id);
+  assert.equal(antes.pago, false);
+  assert.ok(antes.analise.pontuacao.depois);
+  for (const campo of ['original', 'curriculo']) assert.equal(campo in antes.analise, false);
+  assert.deepEqual(Object.keys(antes.pessoal).sort(), ['foto', 'nome']);
+  const pdf = () => fetch(base + '/curriculo/' + id + '/simples.pdf', { redirect: 'manual' });
+  assert.equal((await pdf()).status, 303);
   const charge = charges.get('pix_' + id);
   charge.status = 'PAID';
   const notify = () => request('/api/pagamento/webhook/abacatepay',
     { event: 'transparent.completed', data: { transparent: { ...charge, externalId: id } } }, { 'X-Webhook-Secret': secret });
   await Promise.all([notify(), notify(), request(checkout + '/status')]);
   assert.equal((await request('/api/resultado/' + id)).pago, true);
+  const arquivo = await pdf();
+  assert.equal(arquivo.status, 200);
+  assert.ok(arquivo.headers.get('content-type').startsWith('application/pdf'));
   const second = await create();
   await request('/api/checkout/' + second, {});
   charges.get('pix_' + second).status = 'PAID';

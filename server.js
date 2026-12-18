@@ -217,11 +217,6 @@ setImmediate(() => { recup = recuperacaoLib.criar({ DATA, RESULTS, config, readR
 let totalCurriculos = 0;
 try { totalCurriculos = fs.readdirSync(RESULTS).filter(f => f.endsWith('.json')).length; } catch (_) { /* pasta vazia */ }
 
-function maskPhone(s) { const d = String(s || '').replace(/\D/g, ''); return d.length < 4 ? (s ? '••••' : '') : `(${d.slice(0, 2)}) •••••-••${d.slice(-2)}`; }
-function maskEmail(s) {
-  const m = String(s || '').match(/^(.)([^@]*)@(.)([^.]*)(.*)$/);
-  return m ? `${m[1]}•••@${m[3]}•••${m[5]}` : (s ? '•••@•••' : '');
-}
 /* ----------------------------------------------- oferta por tempo limitado --
    Sem data de fim, a página diz que o desconto "acaba em breve". Com data, o desconto
    vale até o fim desse dia (fuso de MS) e depois volta o preço de comparação (cheio).
@@ -252,14 +247,16 @@ function upsellView(r) {
 async function publicView(r) {
   const paid = !!r.pago;
   const p = r.pessoal || {};
+  const { titulo_perfil, pontuacao, problemas, resumo_ia, qualidades, compatibilidade } = r.analise || {};
   return {
     id: r.id, criadoEm: r.criadoEm, pago: paid, vipAte: r.vipAte || null,
     preco: oferta(), pagamento: config.paymentMode, carta: paid,
     pix: !paid && r.cobranca && r.cobranca.status === 'PENDING' && pixValido(r.cobranca)
       ? pixPublico(r.cobranca)
       : undefined,
-    pessoal: paid ? p : { ...p, whatsapp: maskPhone(p.whatsapp), email: maskEmail(p.email), linkedin: p.linkedin ? 'linkedin.com/in/•••' : '' },
-    analise: r.analise,
+    // Antes da compra a página recebe apenas a análise, sem os documentos.
+    pessoal: paid ? p : { nome: String(p.nome || '').trim().split(/\s+/)[0], foto: !!p.foto },
+    analise: paid ? r.analise : { titulo_perfil, pontuacao, problemas, resumo_ia, qualidades, compatibilidade },
     vip: paid ? (r.vip || {}) : undefined,
     upsell: paid ? upsellView(r) : undefined,
     suporte: suporteView(),
@@ -296,7 +293,7 @@ function fotoProStatus(r) {
 }
 function fotoProView(r) {
   const st = fotoProStatus(r);
-  return st ? { status: st, url: st === 'pronta' ? `/api/resultado/${r.id}/foto-pro` : null } : null;
+  return st ? { status: st, url: r.pago && st === 'pronta' ? `/api/resultado/${r.id}/foto-pro` : null } : null;
 }
 function gerarFotoPro(r) {
   const job = (async () => {
@@ -898,6 +895,7 @@ async function handle(req, res) {
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/foto-pro$/))) {
     if (!ID_RE.test(mm[1])) return notFound(res);
+    if (!(await readResult(mm[1]))?.pago) return notFound(res);
     const a = fotoProArquivo(mm[1]);
     if (!a) return notFound(res);
     const st = await fsp.stat(a.f);

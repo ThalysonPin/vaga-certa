@@ -81,11 +81,11 @@
   function montar() {
     var o = st.opts, of = o.oferta, p = textos(of, o.pagina);
     var home = o.pagina === 'home';
-    if (home) p = { tag: 'Prévia grátis', h: 'Quer ver como fica seu currículo?', sub: 'Envie o seu arquivo ou comece do zero. Você só paga se quiser baixar.' };
+    if (home) p = { tag: 'Análise grátis', h: 'Quer saber a nota do seu currículo?', sub: 'Envie o seu arquivo ou comece do zero. Você só paga se quiser baixar.' };
     var entrega = ENTREGA.slice();
     if (o.fotoIA) entrega.push(['Currículo bônus com foto profissional', o.pagina === 'resultado' ? 'Sua foto refeita por IA, com roupa e fundo de estúdio' : 'Se você mandar sua foto, ela é refeita por IA com roupa e fundo de estúdio']);
     var cta = o.pagina === 'resultado' ? 'Liberar meu currículo por ' + money(of.por) : o.pagina === 'quiz' ? 'Continuar meu currículo' : 'Fazer meu currículo agora';
-    var nota = o.pagina === 'resultado' ? '' : '<p class="vcs__sub" style="margin-top:6px;font-size:.82rem;text-align:center">A prévia é grátis: você só paga se gostar.</p>';
+    var nota = o.pagina === 'resultado' ? '' : '<p class="vcs__sub" style="margin-top:6px;font-size:.82rem;text-align:center">A análise é grátis. Você só paga para baixar os arquivos.</p>';
     var el = document.createElement('div');
     el.className = 'vcs'; el.hidden = true;
     el.innerHTML = '<div class="vcs__box" role="dialog" aria-modal="true" aria-labelledby="vcsH">' +
