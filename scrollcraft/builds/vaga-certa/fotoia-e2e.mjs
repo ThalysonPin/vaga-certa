@@ -1,4 +1,4 @@
-// Currículos juntos na tela e currículo bônus com foto profissional feita por IA.
+// Currículo bônus com foto profissional feita por IA: na oferta antes da compra (sem prévia) e para baixar depois.
 // Uso: BASE=http://localhost:3002 DATA_DIR=... node fotoia-e2e.mjs fixtures/sample.json
 // Requer: mock-openrouter (4700) e servidor com OPENROUTER_BASE_URL=http://localhost:4700 e uma chave (OPENROUTER_API_KEY=mock).
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ const sem = await criar({});
 ok((await view(sem)).fotoPro === null, 'sem foto: não tem currículo bônus');
 ok((await pedidos()) === antes + 1, 'sem foto: nenhum pedido de imagem');
 
-/* --------------------------------------- navegador: tudo junto na tela -- */
+/* ------------------------------- navegador: antes da compra, sem prévia -- */
 const browser = semAvisoCookies(await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }));
 const errs = [];
 async function pagina(w, h, extra = {}) {
@@ -53,56 +53,40 @@ async function pagina(w, h, extra = {}) {
   return pg;
 }
 const pc = await pagina(1280, 900);
-await pc.goto(`${BASE}/resultado/${id}`); await pc.waitForSelector('.cvcard');
-ok(await pc.locator('.tab').count() === 0, 'não tem mais abas: nada para clicar entre as versões');
-ok(await pc.locator('.cvcard').count() === 3 && await pc.locator('.cvcard--bonus').count() === 1, 'com foto: 3 currículos na tela (simples, com foto e bônus)');
-ok(await pc.locator('.cvcard--bonus .cvgen').count() === 1, 'bônus mostra "Criando sua foto profissional" enquanto a IA trabalha');
-await pc.locator('#cvsec').screenshot({ path: `${OUT}/pc-gerando.png` });
-const boxes = await pc.$$eval('.cvframe', fs_ => fs_.map(f => { const r = f.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
-ok(boxes.length === 3 && boxes.every(b => Math.abs(b.y - boxes[0].y) < 2 && b.w > 250 && b.h > b.w * 1.3), 'computador: os 3 lado a lado, na mesma altura (' + boxes.map(b => Math.round(b.w)).join(', ') + ' px de largura)');
-ok(await pc.locator('.cvframe .wm').count() === 3 && await pc.locator('.cvframe.protect').count() === 3, 'marca d’água e proteção nos 3');
-ok(/Currículo bônus com foto profissional/.test(await pc.textContent('.offer__box')), 'oferta lista o currículo bônus');
-await pc.waitForSelector('.cvcard--bonus .cvgen', { state: 'detached', timeout: 15000 });
-ok(true, 'quando a foto fica pronta, o aviso some sozinho (sem recarregar)');
-const src = await pc.getAttribute('.cvframe[data-v="foto-ia"] .cv__photo', 'src');
-const srcOrig = await pc.getAttribute('.cvframe[data-v="foto"] .cv__photo', 'src');
-ok(src === `/api/resultado/${id}/foto-pro` && /^data:image\/jpeg/.test(srcOrig), 'bônus usa a foto da IA; "com foto" continua com a foto enviada');
-ok(await pc.locator('.cvframe[data-v="foto-ia"] .cv__photo').evaluate(i => i.complete && i.naturalWidth > 0), 'foto da IA carregada no currículo');
-await pc.evaluate(() => window.dispatchEvent(new Event('blur'))); await sleep(150);
-ok(await pc.locator('.cvframe.is-veiled').count() === 3, 'janela sem foco: os 3 currículos embaçam');
-await pc.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(150);
-await pc.locator('#cvsec').screenshot({ path: `${OUT}/pc-pronta.png` });
+await pc.goto(`${BASE}/resultado/${id}`); await pc.waitForSelector('#liberar .offer__price');
+ok(await pc.locator('.cvcard, .cvframe, .cv').count() === 0, 'antes da compra: nenhuma prévia de currículo, nem do bônus');
+ok(/Modelo extra com foto profissional/.test(await pc.textContent('#bonusFoto')), 'oferta lista o modelo extra com foto profissional');
+await pc.locator('#liberar').screenshot({ path: `${OUT}/pc-oferta.png` });
 
-v = await view(id);
-ok(v.fotoPro.status === 'pronta' && v.fotoPro.url === `/api/resultado/${id}/foto-pro`, 'API: bônus "pronta" com o endereço da foto');
-const img = await fetch(`${BASE}${v.fotoPro.url}`);
-const imgBuf = Buffer.from(await img.arrayBuffer());
-ok(img.status === 200 && img.headers.get('content-type') === 'image/png' && imgBuf.slice(1, 4).toString() === 'PNG', 'foto servida como PNG (' + Math.round(imgBuf.length / 1024) + ' KB)');
+v = await esperar(id);
+ok(v.fotoPro.status === 'pronta' && v.fotoPro.url === null, 'API: foto pronta, mas o endereço só aparece depois da compra');
+ok((await fetch(`${BASE}/api/resultado/${id}/foto-pro`)).status === 404, 'foto da IA não é servida antes da compra');
 ok(fs.existsSync(path.join(DATA, 'fotos-pro', `${id}.png`)), 'foto guardada em DATA_DIR/fotos-pro');
 ok((await fetch(`${BASE}/api/resultado/naoexiste12345/foto-pro`)).status === 404, 'foto de resultado que não existe: 404');
 const bloqueado = await fetch(`${BASE}/curriculo/${id}/foto-ia.pdf`, { redirect: 'manual' });
 ok(bloqueado.status === 303 && /#liberar$/.test(bloqueado.headers.get('location')), 'PDF do bônus antes de pagar: volta para a oferta');
 
-/* --------------------------------------------------- celular: um embaixo do outro -- */
 const cel = await pagina(390, 844, { isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
-await cel.goto(`${BASE}/resultado/${id}`); await cel.waitForSelector('.cvcard');
-const cb = await cel.$$eval('.cvframe', fs_ => fs_.map(f => { const r = f.getBoundingClientRect(); return { y: r.y + scrollY, w: r.width }; }));
-ok(cb.length === 3 && cb[0].y < cb[1].y && cb[1].y < cb[2].y && cb.every(b => b.w > 320), 'celular: os 3 um embaixo do outro, largura cheia');
+await cel.goto(`${BASE}/resultado/${id}`); await cel.waitForSelector('#bonusFoto');
 ok(await cel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'celular: sem rolagem lateral');
-await cel.locator('#cvsec').screenshot({ path: `${OUT}/celular.png` });
+await cel.locator('#liberar').screenshot({ path: `${OUT}/celular-oferta.png` });
 
 const pcSem = await pagina(1280, 900);
-await pcSem.goto(`${BASE}/resultado/${sem}`); await pcSem.waitForSelector('.cvcard');
-ok(await pcSem.locator('.cvcard').count() === 2 && !(await pcSem.locator('#bonusFoto').count()), 'sem foto: 2 currículos juntos e a oferta não fala de bônus de foto');
+await pcSem.goto(`${BASE}/resultado/${sem}`); await pcSem.waitForSelector('#liberar .offer__price');
+ok(!(await pcSem.locator('#bonusFoto').count()), 'sem foto: a oferta não fala de bônus de foto');
 
 /* ------------------------------------------------------------ pago -- */
 await adm('config', { paymentMode: 'teste' });
 const pay = await (await fetch(`${BASE}/api/checkout/${id}`, { method: 'POST' })).json();
 ok(pay.pago === true, 'pagamento em modo teste');
 await pc.goto(`${BASE}/resultado/${id}`); await pc.waitForSelector('.unlocked');
-const links = await pc.$$eval('.cvcard a.vc-btn, .unlocked .downloads a', as => as.map(a => a.getAttribute('href')));
-ok(links.filter(h => /foto-ia\.pdf$/.test(h)).length === 2, 'pago: botão do bônus no card e na lista de downloads');
-ok(await pc.locator('.cvframe .wm').count() === 0, 'pago: sem marca d’água');
+const links = await pc.$$eval('.unlocked .downloads a', as => as.map(a => a.getAttribute('href')));
+ok(links.filter(h => /foto-ia\.pdf$/.test(h)).length === 1, 'pago: botão do currículo com foto profissional nos downloads');
+v = await view(id);
+ok(v.fotoPro.status === 'pronta' && v.fotoPro.url === `/api/resultado/${id}/foto-pro`, 'API depois da compra: bônus "pronta" com o endereço da foto');
+const img = await fetch(`${BASE}${v.fotoPro.url}`);
+const imgBuf = Buffer.from(await img.arrayBuffer());
+ok(img.status === 200 && img.headers.get('content-type') === 'image/png' && imgBuf.slice(1, 4).toString() === 'PNG', 'foto servida como PNG depois da compra (' + Math.round(imgBuf.length / 1024) + ' KB)');
 const pdf = await fetch(`${BASE}/curriculo/${id}/foto-ia.pdf`);
 const pdfBuf = Buffer.from(await pdf.arrayBuffer());
 ok(pdf.status === 200 && pdf.headers.get('content-type') === 'application/pdf' && pdfBuf.slice(0, 5).toString() === '%PDF-', 'PDF do bônus baixa');
@@ -111,7 +95,19 @@ ok(/\/Subtype \/Image/.test(pdfBuf.toString('latin1')), 'PDF do bônus tem a fot
 fs.writeFileSync(`${OUT}/bonus.pdf`, pdfBuf);
 const pagDl = await fetch(`${BASE}/curriculo/${id}/foto-ia`);
 ok(pagDl.status === 200 && (await pagDl.text()).includes(`/api/resultado/${id}/foto-pro`), 'página de download do bônus mostra a foto da IA');
-await pc.locator('#cvsec').screenshot({ path: `${OUT}/pc-pago.png` });
+await pc.locator('#liberar').screenshot({ path: `${OUT}/pc-pago.png` });
+
+// Pagou enquanto a foto ainda está sendo feita: aviso de "preparando" e o botão aparece sozinho.
+await mock('modo=ok&ms=3000');
+const cedo = await criar({ foto: FOTO });
+await view(cedo);
+await fetch(`${BASE}/api/checkout/${cedo}`, { method: 'POST' });
+const pc2 = await pagina(1280, 900);
+await pc2.goto(`${BASE}/resultado/${cedo}`); await pc2.waitForSelector('.unlocked');
+ok(/preparando seu PDF com foto profissional/.test(await pc2.textContent('#fotoPaga')), 'pagou antes da foto ficar pronta: aviso de que o PDF está sendo preparado');
+await pc2.waitForSelector('.unlocked .downloads a[href$="foto-ia.pdf"]', { timeout: 15000 });
+ok(await pc2.locator('#fotoPaga').count() === 0, 'quando a foto fica pronta, o botão de baixar aparece sozinho (sem recarregar)');
+await mock('modo=ok&ms=2500');
 
 /* ------------------------------------------------------- falhas -- */
 await adm('config', { paymentMode: 'desligado' });
@@ -125,10 +121,10 @@ ok(await pedidos() === n1, 'depois da falha do modelo, abrir de novo não gera o
 await mock('modo=erro&ms=200');
 const erro = await criar({ foto: FOTO });
 const pg2 = await pagina(1280, 900);
-await pg2.goto(`${BASE}/resultado/${erro}`); await pg2.waitForSelector('.cvcard');
-ok(await pg2.locator('.cvcard').count() === 3, 'falha de rede: começa com o card do bônus gerando');
-await pg2.waitForFunction(() => document.querySelectorAll('.cvcard').length === 2, null, { timeout: 15000 });
-ok(!(await pg2.locator('#bonusFoto').count()), 'falha de rede: o card e o item da oferta somem sozinhos');
+await pg2.goto(`${BASE}/resultado/${erro}`); await pg2.waitForSelector('#liberar .offer__price');
+ok(await pg2.locator('#bonusFoto').count() === 1, 'falha de rede: a oferta começa com o bônus de foto');
+await pg2.waitForSelector('#bonusFoto', { state: 'detached', timeout: 15000 });
+ok(true, 'falha de rede: o item do bônus some sozinho da oferta');
 ok(!fs.existsSync(path.join(DATA, 'fotos-pro', `${erro}.erro`)), 'falha de rede não é marcada como definitiva (tenta de novo depois de 30 min)');
 
 await mock('modo=ok&ms=200');

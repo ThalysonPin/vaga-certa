@@ -75,24 +75,24 @@ Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome)
 
 | Suíte | O que cobre | Verificações |
 |---|---|---|
-| `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, PDF de até 5 MB em pedaços, arrastar arquivo, várias chaves, plano, pontuação, celular e computador | 73 |
+| `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, PDF de até 5 MB em pedaços, arrastar arquivo, várias chaves, plano recolhido antes da compra, pontuação antes → depois, currículo e contato fora da API antes da compra, celular e computador | 77 |
 | `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra, aviso de quem recebe o Pix | 46 |
-| `fotoia-e2e.mjs` | Currículos lado a lado, currículo bônus com foto profissional feita por IA, aviso enquanto gera, falhas do modelo, PDF do bônus, chave no painel | 43 |
+| `fotoia-e2e.mjs` | Currículo bônus com foto profissional feita por IA: só na oferta antes da compra (sem prévia, foto não servida), PDF e foto depois da compra, aviso de "preparando" para quem paga antes da foto ficar pronta, falhas do modelo, chave no painel | 37 |
 | `parceiros-e2e.mjs` | Cadastro de parceiros, cookie de UTM, visitas sem robôs, vendas por link, filtros, conversão manual, repasse, estorno, login do parceiro que só vê as próprias UTMs, telas em 390 e 1280 px | 62 |
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
-| `oferta-e2e.mjs` | Preço, desconto, oferta por tempo limitado (com ou sem data de fim), mudanças pelo painel | 29 |
+| `oferta-e2e.mjs` | Preço, desconto, validade do desconto abaixo do preço (com data, último dia ou sem data), mudanças pelo painel | 29 |
 | `responsivo-e2e.mjs` | Celulares de 320, 360 e 375 px: nada passa da largura da tela (início, quiz passo a passo, envio, resultado, privacidade, reembolso), a barra de baixo do quiz não cobre links, botões nem campos, e início e resultado levam às condições de reembolso | 70 |
 | `seo-e2e.mjs` | `robots.txt`, `sitemap.xml`, HEAD como GET, título/descrição/canônico de cada página, Schema.org (Organization, WebSite, Product, FAQPage) com o preço do site, tag do Google Search Console pelo painel, compressão brotli/gzip, cache longo dos arquivos com versão e fontes que não travam a página | 56 |
 | `whatsapp-e2e.mjs` | Número de WhatsApp com +55 (preenchimento automático), 0 de operadora e digitação: nunca sai cortado; o servidor também normaliza | 13 |
 | `metricas-e2e.mjs` | Aba Métricas: contagem anônima das etapas (uma vez por sessão, sem robôs), pedidos e vendas reais, upsell, aviso de saída, cookies e a tela do painel, filtro por origem e período personalizado | 37 |
-| `saida-e2e.mjs` | Aviso de saída (voltar no celular, mouse saindo no computador): prazo real da oferta, preço, entregáveis e bônus, uma vez por sessão, nunca para quem pagou nem com pagamento desligado | 29 |
+| `saida-e2e.mjs` | Aviso de saída (voltar no celular, mouse saindo no computador): análise grátis na página inicial, oferta sem data, preço, entregáveis e bônus, uma vez por sessão, nunca para quem pagou nem com pagamento desligado | 30 |
 | `resultados-e2e.mjs` | "Últimos resultados" no painel: 50 por página, filtro "Só pagos", coluna de origem (UTM) | 11 |
 | `privacidade-e2e.mjs` | Política de privacidade, aviso de cookies (Clarity só com aceite), apagar dados, parar avisos, prazo de guarda | 37 |
-| `recuperacao-e2e.mjs` | Recuperação pelo WhatsApp (Evolution falsa): quem recebe, textos, lembrete, horário, quem pagou não recebe, parar avisos, falhas, painel | 39 |
+| `recuperacao-e2e.mjs` | Recuperação pelo WhatsApp (Evolution falsa): padrão só Pix pendente; no modo "todos que não pagaram", quem recebe, textos, lembrete, horário, quem pagou não recebe, parar avisos, falhas, painel (o modo só Pix está em `tests/recuperacao.test.js`) | 41 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
 | `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |
-| `e2e.mjs` | Quiz completo em 390 px e 1280 px, sem erros de console | — |
+| `e2e.mjs` | Quiz completo em 390 px e 1280 px: sem prévia nem currículo na API antes da compra, download bloqueado, PDFs e carta depois da compra, sem erros de console | 6 |
 
 ```bash
 cd scrollcraft/builds/vaga-certa && npm install

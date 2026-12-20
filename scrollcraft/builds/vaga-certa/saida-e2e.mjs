@@ -42,7 +42,7 @@ await pg.tap('h1'); await pg.waitForTimeout(200);
 await voltar(pg);
 ok(await aberto(pg) && new URL(pg.url()).pathname === '/', 'home: tocar e voltar mostra o aviso, sem sair da página');
 const txt = (await pg.textContent('.vcs__box')).replace(/\s+/g, ' ');
-ok(/Prévia grátis/.test(txt) && !/desconto/.test(txt), 'home apresenta a prévia sem desconto');
+ok(/Análise grátis/.test(txt) && /nota do seu currículo/.test(txt) && !/desconto/.test(txt), 'home apresenta a análise grátis, sem desconto');
 ok(/\+100 pessoas já passaram para a próxima etapa/.test(txt) && /Risco zero, garantia de 100%/.test(txt), 'prova social (+100 pessoas) e garantia');
 ok(!/R\$/.test(txt) && await pg.locator('.vcs__price').count() === 0, 'aviso de saída da home sem preço');
 ok(/2 modelos de PDF/.test(txt) && /Carta de apresentação/.test(txt) && /foto profissional/i.test(txt) === of.fotoIA, 'mostra os entregáveis (foto por IA só se estiver no ar)');
@@ -84,7 +84,7 @@ await adm({ ofertaFim: daqui3 });
 ctx = await celular(); pg = await entrar(ctx, `${BASE}/`);
 await pg.tap('h1'); await voltar(pg);
 t = (await pg.textContent('.vcs__box')).replace(/\s+/g, ' ');
-ok(/Prévia grátis/.test(t) && !/vale só até|\d\d\/\d\d/.test(t), 'com data futura: o aviso não mostra a data');
+ok(/Análise grátis/.test(t) && !/vale só até|\d\d\/\d\d/.test(t), 'com data futura: o aviso não mostra a data');
 await ctx.close();
 await adm({ ofertaFim: '' });
 

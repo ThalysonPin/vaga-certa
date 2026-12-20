@@ -37,6 +37,7 @@ ok(r.status === 400 && /Preencha o endereço/.test((await r.json()).erro), 'não
 ok((await admRaw('recuperacao', { url: 'evolution sem http' })).status === 400, 'endereço inválido é recusado');
 ok((await admRaw('recuperacao', { msg: { resultado: 'Oi {nome}, sem link' } })).status === 400, 'mensagem sem {link} é recusada');
 ok((await admRaw('recuperacao', { horaIni: 20, horaFim: 8 })).status === 400, 'horário de fim antes do início é recusado');
+ok((await adm('recuperacao')).config.somentePix === true, 'padrão: recuperação só para quem gerou Pix e não pagou');
 let c = (await adm('recuperacao', { url: EVO + '/', instancia: 'vc', apiKey: 'evo-teste', minutos: 5, horas: 4, horaIni: 0, horaFim: 24, lembrete: true })).config;
 ok(c.url === EVO && c.apiKeyMasked && !JSON.stringify(c).includes('evo-teste') && !c.ativo, 'configuração salva (chave só mascarada na resposta, ainda desligada)');
 ok((await adm('recuperacao/testar', {})).ok, 'testar conexão: instância aberta');
@@ -51,7 +52,13 @@ await adm('recuperacao', { apiKey: 'evo-teste' });
 ok(!(await adm('recuperacao/enviar-teste', { numero: '123' })).ok, 'mensagem de teste com número inválido é recusada');
 r = await adm('recuperacao/enviar-teste', { numero: '(67) 98888-7777' });
 let log = await evoLog();
-ok(r.ok && log.length === 1 && log[0].number === '5567988887777' && /^\[Teste da Vaga Certa\]/.test(log[0].text) && /de 41 para 92/.test(log[0].text), 'mensagem de teste chega no número com 55 + DDD');
+ok(r.ok && log.length === 1 && log[0].number === '5567988887777' && /^\[Teste da Vaga Certa\]/.test(log[0].text) && /gerou o Pix de/.test(log[0].text), 'só Pix pendente: mensagem de teste usa o texto do Pix e chega no número com 55 + DDD');
+// O restante cobre o modo "todos que não pagaram" (resultado e lembrete). O modo só Pix, com a conferência
+// no gateway antes de enviar, é coberto em tests/recuperacao.test.js.
+await adm('recuperacao', { somentePix: false });
+r = await adm('recuperacao/enviar-teste', { numero: '(67) 98888-7777' });
+log = await evoLog();
+ok(r.ok && log.length === 2 && /de 41 para 92/.test(log[1].text), 'todos que não pagaram: mensagem de teste usa o texto do resultado');
 
 // ---------------------------------------------------------------- pedidos
 const antigo = await novo({ whatsapp: '67911110001' }); // antes de ligar: nunca recebe
@@ -74,7 +81,7 @@ ok(mc.length >= 1 && /gerou o Pix de R\$ 12,90/.test(mc[0].text) && mc[0].text.i
 ok(!para(log, '5567911110001').length, 'pedido de antes de ligar não recebe nada');
 ok(!para(log, '5567911110003').length, 'sem WhatsApp não recebe nada');
 ok(!para(log, '5567911110005').length, 'quem pagou não recebe nada');
-const gaps = log.slice(1).map(x => Date.parse(x.em)).sort().map((t, i, a) => i ? t - a[i - 1] : 999).slice(1);
+const gaps = log.slice(2).map(x => Date.parse(x.em)).sort().map((t, i, a) => i ? t - a[i - 1] : 999).slice(1);
 ok(gaps.every(g => g >= 170), 'uma mensagem por vez, com intervalo mínimo (' + gaps.join(', ') + ' ms)');
 
 await espera(5000);

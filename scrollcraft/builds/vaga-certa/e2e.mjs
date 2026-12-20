@@ -50,21 +50,17 @@ const url = page.url(); const id = url.split('/').pop(); console.log('resultado:
 await shot('20-resultado');
 await page.screenshot({ path: `${OUT}/${tag}-21-resultado-full.png`, fullPage: true });
 
-// proteção
-const ctxPrevented = await page.evaluate(() => { const el = document.querySelector('.protect'); const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); el.dispatchEvent(ev); return ev.defaultPrevented; });
-const selPrevented = await page.evaluate(() => { const ev = new Event('selectstart', { bubbles: true, cancelable: true }); document.querySelector('.cv').dispatchEvent(ev); return ev.defaultPrevented; });
-const contactMasked = await page.textContent('.cv__contact');
-console.log('clique direito bloqueado:', ctxPrevented, '| seleção bloqueada:', selPrevented, '| contato na prévia:', contactMasked);
-await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await page.waitForTimeout(150);
-await page.locator('.cvframe').first().screenshot({ path: `${OUT}/${tag}-22-veu.png` });
-await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-console.log('currículos na tela ao mesmo tempo:', await page.locator('.cvframe').count(), '| bônus:', await page.locator('.cvcard--bonus').count());
-await page.locator('#cvsec').screenshot({ path: `${OUT}/${tag}-23-curriculos.png` });
+// proteção: antes da compra não há prévia dos currículos na página nem os textos na resposta da API
+const confere = (c, m) => { console.log((c ? 'OK    ' : 'FALHA ') + m); if (!c) errors.push('FALHA: ' + m); };
+confere(await page.locator('.cvframe, .cv, #cvsec').count() === 0, 'antes da compra: nenhuma prévia de currículo na página');
+const apiAntes = await (await page.request.get(`${BASE}/api/resultado/${id}`)).json();
+confere(!apiAntes.analise.curriculo && !apiAntes.pessoal.whatsapp && !apiAntes.pessoal.email, 'antes da compra: a API não entrega o currículo nem o contato');
+confere(await page.locator('#liberar .offer__price').count() === 1 && await page.locator('#pay').count() === 1, 'oferta com preço e botão do Pix');
 await page.emulateMedia({ media: 'print' }); await page.screenshot({ path: `${OUT}/${tag}-24-print.png` }); await page.emulateMedia({ media: 'screen' });
 
 // pagamento desligado
 await page.click('#pay'); await page.waitForTimeout(600); console.log('pagamento desligado:', await page.textContent('#payMsg'));
-const dl = await page.request.get(`${BASE}/curriculo/${id}/simples`, { maxRedirects: 0 }); console.log('download antes de pagar:', dl.status());
+const dl = await page.request.get(`${BASE}/curriculo/${id}/simples`, { maxRedirects: 0 }); confere(dl.status() !== 200, 'download antes de pagar bloqueado: ' + dl.status());
 
 // admin -> modo teste
 { const c2 = await browser.newContext(); const a2 = await c2.newPage(); await a2.goto(`${BASE}/admin-secret`); await a2.fill('#senha', 'errada123'); await a2.click('button[type=submit]'); console.log('senha errada:', await a2.textContent('#e')); await c2.close(); }
@@ -74,7 +70,9 @@ await admin.waitForTimeout(500); await admin.screenshot({ path: `${OUT}/${tag}-3
 await admin.click('[data-aba-btn=pagamento]'); await admin.click('label:has-text("Teste")'); await admin.waitForTimeout(400); console.log('admin:', await admin.textContent('#msg'));
 
 await page.click('#pay'); await page.waitForSelector('.unlocked', { timeout: 10000 }); await page.waitForTimeout(500);
-console.log('liberado. watermark presente:', await page.locator('.wm').count(), '| contato:', (await page.textContent('.cv--foto .cv__contact')));
+const apiDepois = await (await page.request.get(`${BASE}/api/resultado/${id}`)).json();
+confere(!!apiDepois.analise.curriculo && apiDepois.pessoal.whatsapp === '(67) 99888-7766', 'depois da compra: a API entrega o currículo e o contato');
+confere(await page.locator('a[href$="/simples.pdf"]').count() === 1 && await page.locator('a[href$="/foto.pdf"]').count() === 1 && await page.locator('a[href$="/carta.pdf"]').count() === 1, 'depois da compra: botões para baixar os 2 currículos e a carta');
 console.log('close friends na página:', (await page.locator('#ig').count()) + (await page.getByText('Close Friends').count()));
 await page.fill('#li', 'linkedin.com/in/lucas-gomes'); await page.click('form[data-vip=linkedin] button'); await page.waitForSelector('.vip-done');
 await page.locator('#liberar').screenshot({ path: `${OUT}/${tag}-40-liberado.png` });
@@ -84,3 +82,4 @@ await d2.screenshot({ path: `${OUT}/${tag}-41-download.png` });
 await admin.click('label:has-text("Desligado")'); await admin.waitForTimeout(300);
 console.log('erros de console:', errors.length ? errors : 'nenhum');
 await browser.close();
+if (errors.length) process.exit(1);

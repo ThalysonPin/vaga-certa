@@ -25,10 +25,12 @@ const importar = body => fetch(`${BASE}/api/importar`, { method: 'POST', headers
 
 // 1 · Página inicial
 let html = await (await fetch(`${BASE}/`)).text();
-ok(!/\{\{|\}\}/.test(html), 'página inicial sem marcadores {{ }} sobrando');
-const txt = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+// O texto visível é o <body> sem scripts. O título e a descrição (SEO) podem falar "com IA", como pedido.
+const corpo = html.slice(html.indexOf('<body')).replace(/<script[\s\S]*?<\/script>/g, '');
+ok(!/\{\{|\}\}/.test(corpo), 'página inicial sem marcadores {{ }} sobrando');
+const txt = corpo.replace(/<[^>]+>/g, ' ');
 ok(!/R\$|Restam \d+ vagas|price__/.test(html), 'página inicial sem preços nem escassez');
-ok(!/\bIA\b/.test(txt), 'página inicial sem a palavra "IA" (fala Vaga Certa)');
+ok(!/\bIA\b/.test(txt), 'texto da página inicial sem a palavra "IA" (fala Vaga Certa); só o título de SEO fala "com IA"');
 ok(!/Dourados/.test(txt.replace(/vagas\.de\.emprego\.dourados/g, '')) && !/Exemplos fictícios/.test(txt), 'sem "Dourados" fixo e sem o aviso de exemplos fictícios');
 ok(/<b>\+100<\/b><span>pessoas passaram de fase em processos seletivos com nossos currículos otimizados<\/span>/.test(html) && /class="results__num">\+100</.test(html), 'resultados em destaque: no topo e na faixa abaixo dos currículos');
 ok(/Faça seu currículo hoje e ganhe <mark>2 bônus exclusivos!<\/mark>/.test(html) && (html.match(/class="gift__n"/g) || []).length === 2 && !/Close Friends/.test(html), 'seção "2 bônus exclusivos" com os 2 bônus, sem Close Friends');
@@ -81,9 +83,9 @@ ok(/JOANA PEREIRA LIMA/.test(JSON.stringify(ai.messages[1].content)) && /ENTRADA
 let v = await (await fetch(`${BASE}/api/resultado/${j.id}`)).json();
 const sc = v.analise.pontuacao;
 ok(sc && sc.antes && sc.depois && sc.antes.total < 50 && sc.depois.total > 85, `pontuação antes ${sc && sc.antes && sc.antes.total} → depois ${sc && sc.depois && sc.depois.total}`);
-ok((v.analise.problemas || []).length === 4 && v.analise.curriculo.resumo.length > 100, 'resultado traz os problemas do original e o currículo reescrito');
+ok((v.analise.problemas || []).length === 4 && !v.analise.curriculo, 'antes da compra: o resultado traz os problemas do original, mas não o currículo reescrito');
 ok(v.suporte && v.suporte.rotulo === '(67) 99123-4567', 'resultado recebe o suporte do painel');
-ok(v.pessoal.nome === 'Joana Pereira Lima' && /•/.test(v.pessoal.whatsapp), 'nome do formulário e contato mascarado antes do pagamento');
+ok(v.pessoal.nome === 'Joana' && !v.pessoal.whatsapp && !v.pessoal.email, 'antes da compra: só o primeiro nome, sem WhatsApp nem e-mail');
 const idWord = j.id;
 
 r = await importar({ arquivo: dataUrl('fixtures/bolo.txt', 'text/plain') });
@@ -182,13 +184,17 @@ ok(pedacos.length === 3 && pedacos.every(n => n <= 1400000) && imp[0] < 20000, `
 const idE = pg.url().split('/').pop();
 ok(JSON.parse(fs.readFileSync(`${process.env.DATA_DIR}/results/${idE}.json`, 'utf8')).contatoWhats === true, 'pedido com WhatsApp entra na recuperação (contatoWhats)');
 ok(fs.readdirSync(`${process.env.DATA_DIR}/uploads`).length === 0, 'arquivo temporário apagado depois de lido');
-await pg.waitForSelector('.plan h2');
-ok(/Seu plano de candidaturas/.test(await pg.textContent('.plan h2')), 'resultado do envio também mostra o plano');
+// Antes da compra o plano fica recolhido em "Planejar minhas candidaturas".
+await pg.waitForSelector('.goals summary');
+ok(!(await pg.isVisible('.plan h2')) && /Planejar minhas candidaturas/.test(await pg.textContent('.goals summary')), 'antes da compra, o plano fica recolhido');
+await pg.click('.goals summary'); await pg.waitForSelector('.plan h2', { state: 'visible' });
+ok(/Seu plano de candidaturas/.test(await pg.textContent('.plan h2')), 'resultado do envio também mostra o plano ao abrir');
 ok(await pg.locator('.rproof li').count() === 2, 'duas provas sociais na página de resultado');
 ok(await pg.locator('#mobileBuy').isVisible(), 'botão com preço no celular');
-await pg.waitForSelector('.score .ring');
-ok(await pg.locator('.score .ring').count() === 2 && /Sua pontuação passou de \d+ para \d+/.test(await pg.textContent('.score')), 'resultado mostra antes → depois');
-ok(await pg.locator('.score__issues li').count() === 4, 'mostra o que foi corrigido no currículo enviado');
+await pg.waitForSelector('.score__numbers');
+const notas = (await pg.locator('.score__numbers strong').allTextContents()).map(t => parseInt(t, 10));
+ok(notas.length === 2 && notas[0] < notas[1] && /Antes/.test(await pg.textContent('.score__numbers')) && /Depois/.test(await pg.textContent('.score__numbers')), `resultado mostra antes → depois (${notas.join(' → ')})`);
+ok(await pg.locator('.issues li').count() === 4, 'mostra o que foi identificado no currículo enviado');
 await pg.locator('.score').screenshot({ path: 'lab/funil/score-390.png' });
 await pg.close();
 
