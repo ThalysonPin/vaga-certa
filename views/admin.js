@@ -52,6 +52,10 @@
       $('fotoIA').checked = !!c.fotoIA; $('fotoIAModelo').value = c.fotoIAModelo || '';
       $('fotoIAInfo').textContent = 'Quem manda foto no quiz ganha um terceiro currículo com a foto refeita por IA. Cada foto gerada é cobrada na OpenRouter. ' + (c.fotoIANoAr ? 'Está no ar.' : c.fotoIA ? 'Ligado, mas fora do ar: a IA está desligada ou sem chave.' : 'Desligado.');
       $('resNum').value = (c.resultado || {}).numero || ''; $('resTxt').value = (c.resultado || {}).texto || '';
+      $('metaInfo').textContent = !c.meta.pixel ? 'Meta: Pixel desligado (falta META_PIXEL_ID no servidor).' :
+        'Meta: Pixel ' + c.meta.pixel + ' ligado. API de Conversões ' + (c.meta.api ? 'ligada: ' + c.meta.enviados + ' evento(s) aceito(s) desde que o servidor iniciou' +
+          (c.meta.ultimo ? ', último em ' + dt(c.meta.ultimo) : '') + '.' + (c.meta.teste ? ' Modo de teste ligado: apague META_TEST_EVENT_CODE ao terminar.' : '') + (c.meta.erro ? ' Último erro: ' + c.meta.erro : '')
+          : 'desligada (falta META_CAPI_ACCESS_TOKEN no servidor).');
       $('siteInfo').textContent = c.importarNoAr ? '“Enviar meu currículo” está no ar.' : (c.importarPausa ? '“Enviar meu currículo” pausado até ' + dt(c.importarPausa.ate) + ' (' + c.importarPausa.motivo + '). Coloque crédito e clique em Salvar para religar.' : c.importarAtivo ? '“Enviar meu currículo” está ligado, mas fora do ar: a IA está desligada ou sem chave.' : '“Enviar meu currículo” está desligado: todos vão para o quiz.');
       $('whUrl').value = c.webhookUrl || ''; $('whToken').value = c.asaasWebhookToken || '';
       $('abWhUrl').value = c.abacateWebhookUrl || ''; $('abWhSecret').value = c.abacateWebhookSecret || '';
@@ -371,7 +375,7 @@
           '<td class="row">' + (r.apagado ? '<span class="small">Dados apagados</span>' :
             '<a class="small" href="/resultado/' + esc(r.id) + '" target="_blank" rel="noopener">Abrir</a>' +
             '<button class="vc-btn vc-btn--ghost vc-btn--sm" data-id="' + esc(r.id) + '" data-pago="' + (r.pago ? '0' : '1') + '" type="button">' + (r.pago ? 'Bloquear' : 'Liberar') + '</button>' +
-            (r.contatoWhats ? '<button class="linkbtn small" data-semwhats="' + esc(r.id) + '" type="button">Parar avisos</button>' : '') +
+            (r.contatoWhats || r.avisosEmail ? '<button class="linkbtn small" data-semwhats="' + esc(r.id) + '" type="button">Parar avisos</button>' : '') +
             '<button class="linkbtn small" data-apagar="' + esc(r.id) + '" data-nome="' + esc(r.nome) + '" data-pagou="' + (r.pago ? '1' : '0') + '" type="button" style="color:#B42318">Apagar dados</button>') + '</td></tr>';
       }).join('');
     }).catch(function (e) { $('rows').innerHTML = '<tr><td colspan="8" class="small">' + esc(e.message) + '</td></tr>'; });

@@ -58,9 +58,11 @@
   .tag--off { background: #F1F3F7; color: #5B6577; }
   .tag--ok { background: #E7F6EC; color: #1A7F37; }
   .pager { display: flex; align-items: center; justify-content: center; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.9rem; }
-  #recuperacao [hidden] { display: none !important; }
-  #recuperacao .publico { display: grid; gap: 0.6rem; }
-  #recuperacao .publico p { margin: 0; }
+  #aba-recuperacao [hidden], #aba-email [hidden] { display: none !important; }
+  .publico { display: grid; gap: 0.6rem; }
+  .publico p { margin: 0; }
+  #recuperacaoEmail details .vc-field, #recuperacaoEmail details > div { margin-top: 0.8rem; }
+  @media (max-width: 560px) { #aba-email .grid2 { grid-template-columns: 1fr; } #aba-email .seg, #aba-recuperacao .seg { flex-wrap: wrap; border-radius: 18px; } }
   .pager[hidden] { display: none; }
   .utm b { font-weight: 600; }
   /* Métricas */
@@ -157,6 +159,7 @@
   .aba-btn.is-on .aba-dot { display: inline-block; }
   .aba { display: grid; gap: 2rem; }
   .aba[hidden] { display: none; }
+  @media (min-width: 1100px) { .abas { gap: 0.15rem; } .aba-btn { padding-inline: 0.75rem; gap: 0.4rem; font-size: 0.92rem; } } /* as 8 abas cabem sem rolar */
   @media (max-width: 560px) {
     .aba-btn { padding: 0.55rem 0.8rem; font-size: 0.9rem; }
     .abas { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
@@ -179,6 +182,7 @@
     <button type="button" role="tab" class="aba-btn" id="tab-pagamento" data-aba-btn="pagamento" aria-controls="aba-pagamento" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><rect x="2.5" y="4.5" width="15" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 8.5h15M6 12.5h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Pagamento e oferta</span></button>
     <button type="button" role="tab" class="aba-btn" id="tab-parceiros" data-aba-btn="parceiros" aria-controls="aba-parceiros" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="2.6" stroke="currentColor" stroke-width="1.7"/><circle cx="14" cy="8" r="2.1" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 16c.6-2.6 2.3-4 4.5-4s3.9 1.4 4.5 4M12 12.3c.6-.2 1.3-.3 2-.3 1.9 0 3.2 1.2 3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>Parceiros</span></button>
     <button type="button" role="tab" class="aba-btn" id="tab-recuperacao" data-aba-btn="recuperacao" aria-controls="aba-recuperacao" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="M3.5 16.5l1-3.2A6.5 6.5 0 1 1 7 15.6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Recuperação</span><i class="aba-dot" aria-hidden="true"></i></button>
+    <button type="button" role="tab" class="aba-btn" id="tab-email" data-aba-btn="email" aria-controls="aba-email" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><rect x="2.8" y="4.5" width="14.4" height="11" rx="2.2" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 6l6.5 5 6.5-5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>E-mail marketing</span><i class="aba-dot" aria-hidden="true"></i></button>
     <button type="button" role="tab" class="aba-btn" id="tab-ia" data-aba-btn="ia" aria-controls="aba-ia" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span>IA</span></button>
     <button type="button" role="tab" class="aba-btn" id="tab-site" data-aba-btn="site" aria-controls="aba-site" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 10h15M10 2.5c2 2.2 3 4.7 3 7.5s-1 5.3-3 7.5c-2-2.2-3-4.7-3-7.5s1-5.3 3-7.5z" stroke="currentColor" stroke-width="1.7"/></svg><span>Site</span></button>
   </nav>
@@ -496,6 +500,111 @@
     <div class="tbl"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>Mensagem</th><th>Envio</th><th>Pagou</th></tr></thead>
       <tbody id="evLista"></tbody></table></div>
   </section>
+
+  <section class="panel" aria-labelledby="h-rem" id="recuperacaoEmail">
+    <div class="row" style="justify-content:space-between"><h2 id="h-rem">Recuperação por e-mail</h2><strong id="reEstado" class="small">Desligada</strong></div>
+    <p class="small" id="reSemConta" hidden style="margin:0">Falta a conta de envio. <button class="linkbtn" type="button" data-ir-aba="email">Configurar na aba E-mail marketing</button></p>
+    <div class="publico">
+      <strong id="rePublico">Quem recebe o e-mail?</strong>
+      <div class="seg" role="radiogroup" aria-labelledby="rePublico" aria-describedby="reRegra">
+        <label><input type="radio" name="reModo" id="reSomentePix" value="pix" checked> Só Pix pendente</label>
+        <label><input type="radio" name="reModo" id="reTodos" value="todos"> Todos que não pagaram</label>
+      </div>
+      <p class="small" id="reRegra" aria-live="polite"></p>
+      <p class="small">Só pedidos criados depois de ligar, com e-mail informado e sem descadastro. Quem informou WhatsApp e e-mail recebe nos dois, se as duas recuperações estiverem ligadas.</p>
+    </div>
+    <div class="row" style="align-items:flex-end">
+      <div class="vc-field" style="max-width:11rem"><label for="reMin">1º e-mail após (min)</label><input class="vc-input" id="reMin" type="number" min="5" max="1440"></div>
+      <div class="vc-field" data-re-geral hidden style="max-width:11rem"><label for="reHoras">Lembrete após (horas)</label><input class="vc-input" id="reHoras" type="number" min="1" max="70"></div>
+      <div class="vc-field" style="max-width:8rem"><label for="reIni">Das (hora)</label><input class="vc-input" id="reIni" type="number" min="0" max="23"></div>
+      <div class="vc-field" style="max-width:8rem"><label for="reFim">Até (hora)</label><input class="vc-input" id="reFim" type="number" min="1" max="24"></div>
+      <label class="small" data-re-geral hidden style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="reLembrete"> Enviar o lembrete</label>
+    </div>
+    <details><summary>Assuntos e textos dos e-mails</summary>
+      <p class="small">Use {nome}, {preco}, {nota} e {link}. O botão com o link do resultado e o link de descadastro entram sozinhos. Apague o texto para voltar ao padrão.</p>
+      <div data-re-geral hidden><div class="vc-field"><label for="reAssuntoResultado">Assunto: gerou o resultado e não gerou o Pix</label><input class="vc-input" id="reAssuntoResultado" maxlength="150"></div>
+      <div class="vc-field"><label for="reMsgResultado">Texto</label><textarea class="vc-input" id="reMsgResultado" rows="8"></textarea></div></div>
+      <div class="vc-field"><label for="reAssuntoPix">Assunto: gerou o Pix e não pagou</label><input class="vc-input" id="reAssuntoPix" maxlength="150"></div>
+      <div class="vc-field"><label for="reMsgPix">Texto</label><textarea class="vc-input" id="reMsgPix" rows="8"></textarea></div>
+      <div data-re-geral hidden><div class="vc-field"><label for="reAssuntoLembrete">Assunto: lembrete</label><input class="vc-input" id="reAssuntoLembrete" maxlength="150"></div>
+      <div class="vc-field"><label for="reMsgLembrete">Texto</label><textarea class="vc-input" id="reMsgLembrete" rows="5"></textarea></div></div>
+    </details>
+    <div class="row">
+      <button class="vc-btn vc-btn--sm" id="reSalvar" type="button">Salvar</button>
+      <input class="vc-input" id="rePara" type="email" placeholder="Seu e-mail, para teste" aria-label="Seu e-mail, para teste" style="max-width:16rem">
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="reTeste" type="button">Enviar e-mail de teste</button>
+      <button class="vc-btn vc-btn--sm" id="reLigar" type="button" disabled>Ligar recuperação por e-mail</button>
+    </div>
+    <p class="msg" id="reMsg" role="status" aria-live="polite"></p>
+    <div class="stats" id="reStats"></div>
+    <div class="tbl"><table><thead><tr><th>Quando</th><th>Pessoa</th><th>E-mail</th><th>Envio</th><th>Pagou</th></tr></thead>
+      <tbody id="reLista"></tbody></table></div>
+  </section>
+  </div>
+
+  <div class="aba" id="aba-email" role="tabpanel" aria-labelledby="tab-email" hidden>
+  <section class="panel" aria-labelledby="h-camp">
+    <h2 id="h-camp">Nova campanha</h2>
+    <div class="publico">
+      <strong id="cpPublicoT">Quem recebe?</strong>
+      <div class="seg" role="radiogroup" aria-labelledby="cpPublicoT" id="cpPublico">
+        <label><input type="radio" name="cpPub" value="todos" checked> Todos <b data-n="todos"></b></label>
+        <label><input type="radio" name="cpPub" value="compraram"> Compraram <b data-n="compraram"></b></label>
+        <label><input type="radio" name="cpPub" value="nao-compraram"> Não compraram <b data-n="nao-compraram"></b></label>
+      </div>
+      <p class="small" id="cpInfo">Quem informou e-mail no site e não se descadastrou. Cada pessoa recebe uma vez, mesmo com vários pedidos.</p>
+    </div>
+    <div class="vc-field"><label for="cpAssunto">Assunto</label><input class="vc-input" id="cpAssunto" maxlength="150" placeholder="{nome}, novidade na Vaga Certa"></div>
+    <div class="vc-field"><label for="cpTexto">Mensagem</label><textarea class="vc-input" id="cpTexto" rows="9" placeholder="Oi, {nome}!"></textarea>
+      <p class="vc-hint">Use {nome} para o primeiro nome e {link} para o resultado da pessoa. Deixe uma linha em branco entre os parágrafos.</p></div>
+    <div class="grid2">
+      <div class="vc-field"><label for="cpBtTexto">Texto do botão (opcional)</label><input class="vc-input" id="cpBtTexto" maxlength="60" placeholder="Abrir meu resultado"></div>
+      <div class="vc-field"><label for="cpBtUrl">Link do botão</label><input class="vc-input" id="cpBtUrl" maxlength="500" placeholder="https://... ou {link}" autocomplete="off"></div>
+    </div>
+    <div class="row">
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="cpPrevia" type="button">Ver prévia</button>
+      <input class="vc-input" id="cpPara" type="email" placeholder="Seu e-mail, para teste" aria-label="Seu e-mail, para teste" style="max-width:16rem">
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="cpTeste" type="button">Enviar teste</button>
+      <button class="vc-btn vc-btn--sm" id="cpEnviar" type="button" disabled>Enviar campanha</button>
+    </div>
+    <p class="msg" id="cpMsg" role="status" aria-live="polite"></p>
+    <div id="cpPreviaBox" hidden><p class="small" style="margin:0 0 0.5rem">Assunto: <b id="cpPreviaAssunto"></b></p>
+      <iframe id="cpPreviaFrame" title="Prévia do e-mail" sandbox="" style="width:100%;height:32rem;border:1px solid #DFE6F1;border-radius:14px;background:#F4F7FC"></iframe></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-camps">
+    <h2 id="h-camps">Campanhas</h2>
+    <div class="stats" id="cpStats"></div>
+    <div class="tbl"><table><thead><tr><th>Criada em</th><th>Assunto</th><th>Público</th><th>Andamento</th><th>Situação</th><th></th></tr></thead>
+      <tbody id="cpLista"></tbody></table></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-smtp">
+    <div class="row" style="justify-content:space-between"><h2 id="h-smtp">Conta de envio (SMTP)</h2><strong id="smEstado" class="small">Não configurada</strong></div>
+    <p class="small" style="margin:0">Funciona com qualquer provedor que ofereça SMTP: Brevo, Amazon SES, Resend, Zoho ou o e-mail da sua hospedagem. Os dados ficam no painel do provedor. Autorize lá o seu domínio (registros SPF e DKIM no DNS), senão os e-mails caem no spam.</p>
+    <div class="row" style="align-items:flex-end">
+      <div class="vc-field" style="flex:2 1 16rem"><label for="smHost">Servidor SMTP</label><input class="vc-input" id="smHost" placeholder="smtp-relay.brevo.com" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+      <div class="vc-field" style="flex:0 1 7rem"><label for="smPort">Porta</label><input class="vc-input" id="smPort" type="number" min="1" max="65535"></div>
+      <div class="vc-field" style="flex:2 1 14rem"><label for="smUser">Usuário</label><input class="vc-input" id="smUser" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+      <div class="vc-field" style="flex:2 1 14rem"><label for="smSenha">Senha ou chave SMTP</label><input class="vc-input" id="smSenha" type="password" autocomplete="new-password" placeholder="Cole aqui para salvar ou trocar"></div>
+    </div>
+    <p class="small" id="smSenhaInfo" style="margin:0"></p>
+    <div class="row" style="align-items:flex-end">
+      <div class="vc-field" style="flex:1 1 12rem"><label for="smNome">Nome de quem envia</label><input class="vc-input" id="smNome" maxlength="80"></div>
+      <div class="vc-field" style="flex:2 1 16rem"><label for="smDe">E-mail de quem envia</label><input class="vc-input" id="smDe" type="email" placeholder="contato@seudominio.com"></div>
+      <div class="vc-field" style="flex:2 1 16rem"><label for="smResp">E-mail para respostas (opcional)</label><input class="vc-input" id="smResp" type="email"></div>
+    </div>
+    <div class="row" style="align-items:flex-end">
+      <div class="vc-field" style="max-width:12rem"><label for="smMin">E-mails por minuto</label><input class="vc-input" id="smMin" type="number" min="1" max="120"></div>
+      <div class="vc-field" style="max-width:14rem"><label for="smDia">Limite em 24 h (0 = sem limite)</label><input class="vc-input" id="smDia" type="number" min="0" max="100000"></div>
+    </div>
+    <p class="small" style="margin:0">Use o limite do seu plano no provedor. Ao chegar nele, a campanha espera e continua sozinha.</p>
+    <div class="row">
+      <button class="vc-btn vc-btn--sm" id="smSalvar" type="button">Salvar</button>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="smTestar" type="button">Testar conexão</button>
+    </div>
+    <p class="msg" id="smMsg" role="status" aria-live="polite"></p>
+  </section>
   </div>
 
   <div class="aba" id="aba-ia" role="tabpanel" aria-labelledby="tab-ia" hidden>
@@ -601,6 +710,7 @@
       <button class="vc-btn vc-btn--sm" id="saveSite" type="button">Salvar</button>
     </div>
     <p class="small" id="siteInfo"></p>
+    <p class="small" id="metaInfo"></p>
     <div class="vc-field" style="max-width:40rem"><label for="googleVerificacao">Google Search Console (tag de verificação)</label>
       <input class="vc-input" id="googleVerificacao" maxlength="200" autocomplete="off" spellcheck="false" placeholder='&lt;meta name="google-site-verification" content="..."&gt;'></div>
     <p class="small">No Search Console, adicione a propriedade “Prefixo do URL” com o endereço do site, escolha o método “Tag HTML”, cole a tag aqui e clique em Salvar. Depois, clique em Verificar no Search Console e envie o sitemap: <code>sitemap.xml</code>.</p>
@@ -621,15 +731,12 @@
   </div>
 
 </main>
-<script src="/admin-secret/admin.js"></script>
-<script src="/admin-secret/admin-parceiros.js"></script>
-<script src="/admin-secret/admin-recuperacao.js?v=2"></script>
-<script src="/admin-secret/admin-metricas.js"></script>
 <script>
-/* Abas do painel: lembra a última aba (localStorage) e aceita link direto (#pagamento, #parceiros...). */
+/* Vem antes dos outros scripts para o clique numa aba funcionar assim que ela aparece.
+   Abas do painel: lembra a última aba (localStorage) e aceita link direto (#pagamento, #parceiros...). */
 (function () {
   var DESC = { resultados: 'Resumo, resultados gerados e vendas.', pagamento: 'Modo de pagamento, preço, oferta, e-books e gateways.',
-    parceiros: 'Parceiros, links com UTM, conversões e repasses.', recuperacao: 'Mensagens automáticas no WhatsApp para quem não pagou.',
+    parceiros: 'Parceiros, links com UTM, conversões e repasses.', recuperacao: 'Avisos automáticos no WhatsApp e no e-mail para quem não pagou.', email: 'Campanhas para quem usou o site e conta de envio.',
     ia: 'Provedor, chaves, modelo e prompt da IA.', metricas: 'Visitas, funil, conversão, upsell, aviso de saída e cookies.', site: 'Suporte, envio de currículo, foto por IA e destaque da página inicial.' };
   var btns = [].slice.call(document.querySelectorAll('[data-aba-btn]'));
   var ids = btns.map(function (b) { return b.dataset.abaBtn; });
@@ -656,6 +763,7 @@
       ev.preventDefault(); abrir(ids[(n + ids.length) % ids.length], true);
     });
   });
+  document.querySelectorAll('[data-ir-aba]').forEach(function (b) { b.addEventListener('click', function () { abrir(b.dataset.irAba, true); }); });
   window.addEventListener('hashchange', function () { abrir(location.hash.slice(1)); });
   var salvo = null; try { salvo = localStorage.getItem('vc_admin_aba'); } catch (_) { /* ok */ }
   var barra = document.getElementById('abas');
@@ -665,5 +773,10 @@
   abrir(ids.indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : salvo);
 })();
 </script>
+<script src="/admin-secret/admin.js"></script>
+<script src="/admin-secret/admin-parceiros.js"></script>
+<script src="/admin-secret/admin-recuperacao.js?v=3"></script>
+<script src="/admin-secret/admin-email.js"></script>
+<script src="/admin-secret/admin-metricas.js"></script>
 </body>
 </html>

@@ -90,13 +90,15 @@ Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome)
 | `resultados-e2e.mjs` | "Últimos resultados" no painel: 50 por página, filtro "Só pagos", coluna de origem (UTM) | 11 |
 | `privacidade-e2e.mjs` | Política de privacidade, aviso de cookies (Clarity só com aceite), apagar dados, parar avisos, prazo de guarda | 37 |
 | `recuperacao-e2e.mjs` | Recuperação pelo WhatsApp (Evolution falsa): padrão só Pix pendente; no modo "todos que não pagaram", quem recebe, textos, lembrete, horário, quem pagou não recebe, parar avisos, falhas, painel (o modo só Pix está em `tests/recuperacao.test.js`) | 41 |
+| `email-e2e.mjs` | E-mail (SMTP falso): conta de envio, campanhas por público, prévia, teste, limite em 24 h, pausar e cancelar, servidor fora do ar, descadastro pelo link e de um clique, recuperação por e-mail com conferência do Pix, telas em 390 e 1280 px | 59 |
+| `meta-e2e.mjs` | Pixel e API de Conversões com a Meta simulada: aceite e recusa, mesmo `event_id`, SHA-256, compra pelo webhook, menor de idade, nada do currículo nem do link enviado | 38 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
 | `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |
 | `e2e.mjs` | Quiz completo em 390 px e 1280 px: sem prévia nem currículo na API antes da compra, download bloqueado, PDFs e carta depois da compra, sem erros de console | 6 |
 
 ```bash
 cd scrollcraft/builds/vaga-certa && npm install
-node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs & node fixtures/mock-abacatepay.mjs & node fixtures/mock-evolution.mjs &
+node fixtures/mock-asaas.mjs & node fixtures/mock-openrouter.mjs & node fixtures/mock-abacatepay.mjs & node fixtures/mock-evolution.mjs & node fixtures/mock-smtp.mjs & node fixtures/mock-meta.mjs &
 ```
 
 ```bash
@@ -128,7 +130,9 @@ lib/asaas.js         cobrança Pix (alternativa)
 lib/geo.js           cidade pelo IP (base própria em geo-br.bin.gz)
 lib/lp.js            vitrine de currículos da página inicial
 lib/parceiros.js     parceiros, conversões por UTM, lançamentos manuais e repasses
-lib/recuperacao.js   recuperação pelo WhatsApp (Evolution API) de quem não pagou
+lib/recuperacao.js   recuperação de quem não pagou: regras e envio pelo WhatsApp (Evolution API)
+lib/meta.js          API de Conversões da Meta (o Pixel fica em public/js/consent.js)
+lib/email.js         envio por SMTP, campanhas, descadastro e recuperação por e-mail
 public/              página inicial, quiz, resultado, política de privacidade, aviso de cookies, CSS e JS do navegador
 views/               painel /admin-secret e painel do parceiro /parceiro
 scripts/geo-br.mjs   gera a base de cidades a partir do DB-IP Lite

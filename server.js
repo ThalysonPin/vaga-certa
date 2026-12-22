@@ -25,7 +25,9 @@ const lp = require('./lib/lp');
 const geo = require('./lib/geo');
 const parceirosLib = require('./lib/parceiros');
 const recuperacaoLib = require('./lib/recuperacao');
+const emailLib = require('./lib/email');
 const metricasLib = require('./lib/metricas');
+const metaLib = require('./lib/meta');
 
 const PORT = +process.env.PORT || 3000;
 const PUBLIC = path.join(ROOT, 'public');
@@ -73,6 +75,9 @@ const DEFAULT_CONFIG = {
   ofertaFim: '',
   // Recuperação automática pelo WhatsApp (Evolution API), para quem gerou o resultado e não pagou.
   recuperacao: recuperacaoLib.PADRAO,
+  // E-mail: conta de envio (SMTP) e recuperação por e-mail (lib/email.js).
+  email: emailLib.PADRAO,
+  recuperacaoEmail: emailLib.RECUP_PADRAO,
   // Upsell oferecido depois da compra: até 3 e-books em PDF enviados pelo painel.
   upsell: { ativo: false, titulo: 'Kit com 3 e-books para conseguir sua vaga', descricao: 'Guias práticos para usar junto com o seu currículo.', preco: 19.9, precoDe: 0, ebooks: [{}, {}, {}] },
   siteUrl: process.env.SITE_URL || `http://localhost:${PORT}`,
@@ -104,6 +109,10 @@ config.upsell.ebooks = [0, 1, 2].map(i => (config.upsell.ebooks || [])[i] || {})
 config.preco = { ...DEFAULT_CONFIG.preco, ...(config.preco || {}) };
 config.recuperacao = { ...recuperacaoLib.PADRAO, ...(config.recuperacao || {}) };
 config.recuperacao.msg = { ...recuperacaoLib.MSG_PADRAO, ...(config.recuperacao.msg || {}) };
+config.email = { ...emailLib.PADRAO, ...(config.email || {}) };
+config.recuperacaoEmail = { ...emailLib.RECUP_PADRAO, ...(config.recuperacaoEmail || {}) };
+config.recuperacaoEmail.msg = { ...emailLib.MSG_PADRAO, ...(config.recuperacaoEmail.msg || {}) };
+config.recuperacaoEmail.assunto = { ...emailLib.ASSUNTO_PADRAO, ...(config.recuperacaoEmail.assunto || {}) };
 delete config.promoLimite; delete config.vendidas; // contador manual de vagas (substituído pela oferta por tempo)
 function chavesOpenRouter() {
   const lista = [...(config.apiKeys || []).map(k => k.key), config.apiKey, process.env.OPENROUTER_API_KEY].filter(Boolean);
@@ -170,7 +179,7 @@ async function apagarDados(id) {
   const r = await readResult(id, { interno: true });
   if (!r) return null;
   await apagarFotos(id);
-  if (!vendeu(r)) { await fsp.rm(resultPath(id), { force: true }); parc.indexar({ id }); if (recup) recup.acompanhar({ id, pago: true }); return 'apagado'; }
+  if (!vendeu(r)) { await fsp.rm(resultPath(id), { force: true }); parc.indexar({ id }); acompanharAvisos({ id, pago: true }); return 'apagado'; }
   const cob = c => c ? { id: c.id, gateway: c.gateway, ambiente: c.ambiente, status: c.status, valor: c.valor } : null;
   const u = r.upsell;
   const resto = {
@@ -180,7 +189,7 @@ async function apagarDados(id) {
     pessoal: { nome: '' }
   };
   await fsp.writeFile(resultPath(id), JSON.stringify(resto), { mode: 0o600 });
-  parc.indexar(resto); if (recup) recup.acompanhar({ id, pago: true });
+  parc.indexar(resto); acompanharAvisos({ id, pago: true });
   return 'anonimizado';
 }
 async function limparAntigos() {
@@ -202,18 +211,25 @@ setTimeout(() => { limparAntigos(); setInterval(limparAntigos, 6 * 3600e3).unref
 met = metricasLib.criar({ DATA, RESULTS, dia: parceirosLib.dia, contarSandbox: process.env.PARCEIROS_CONTAR_SANDBOX === '1' });
 setTimeout(() => met.backfill(), 1500).unref();
 
-async function writeResult(r) { met.pedido(r); await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); if (recup) recup.acompanhar(r); }
-// Recuperação pelo WhatsApp (lib/recuperacao.js). Os links usam o endereço público do site.
+// Meta (lib/meta.js): API de Conversões. A compra é enviada aqui, depois de met.pedido marcar a venda real.
+const mkt = metaLib.criar({ cookies, clientIp, siteUrl: () => siteBase(), robo: req => metricasLib.ROBO_RE.test(req.headers['user-agent'] || '') });
+async function writeResult(r) { met.pedido(r); mkt.pedido(r); await fsp.writeFile(resultPath(r.id), JSON.stringify(r), { mode: 0o600 }); parc.indexar(r); acompanharAvisos(r); }
+// Recuperação pelo WhatsApp (lib/recuperacao.js) e e-mails (lib/email.js). Os links usam o endereço público do site.
 const siteBase = () => String(config.siteUrl || '').replace(/\/+$/, '');
-let recup = null;
-setImmediate(() => { recup = recuperacaoLib.criar({ DATA, RESULTS, config, readResult, oferta, siteUrl: siteBase,
-  consultarPix: async (c, id) => {
+let recup = null, recupEmail = null, correio = null;
+const acompanharAvisos = r => { for (const x of [recup, correio, recupEmail]) if (x) x.acompanhar(r); };
+setImmediate(() => {
+  const base = { DATA, RESULTS, config, readResult, oferta, siteUrl: siteBase, consultarPix: async (c, id) => {
     const g = gatewayDe(c);
     if (!GATEWAYS.includes(g) || !temChave(g)) throw new Error('Gateway indisponível');
     const pay = await buscarCobranca(c);
     if (!pay?.status || pay.id !== c.id || (g === 'asaas' && pay.externalReference !== id)) throw new Error('Pix não identificado');
     return pay.status;
-  } }); });
+  } };
+  recup = recuperacaoLib.criar(base);
+  correio = emailLib.criar(base);
+  recupEmail = recuperacaoLib.criar({ ...base, canal: correio.canal });
+});
 // Contador real de currículos gerados, mostrado na página inicial (só aparece a partir de 50).
 let totalCurriculos = 0;
 try { totalCurriculos = fs.readdirSync(RESULTS).filter(f => f.endsWith('.json')).length; } catch (_) { /* pasta vazia */ }
@@ -263,7 +279,8 @@ async function publicView(r) {
     suporte: suporteView(),
     prova: { total: totalCurriculos, numero: config.resultado?.numero || '', texto: config.resultado?.texto || '' },
     plano: planoView(r),
-    fotoPro: fotoProView(r)
+    fotoPro: fotoProView(r),
+    mt: mkt.view(r)
   };
 }
 function suporteView() {
@@ -785,6 +802,21 @@ async function reembolsoHtml() {
   return html.replace('{{SUPORTE}}', zap);
 }
 
+/* Descadastro dos e-mails. O link abre uma página com um botão: só o POST descadastra, para
+   antivírus e prévias de link não tirarem ninguém da lista. O Gmail e outros apps mandam o
+   mesmo POST pelo botão "Cancelar inscrição" deles (List-Unsubscribe-Post). */
+function sairEmailHtml(estado, token) {
+  const T = {
+    pergunta: ['Parar de receber e-mails?', `<p>Você não vai mais receber avisos nem novidades da Vaga Certa por e-mail. O seu resultado continua disponível no site.</p><form method="post" action="/sair-email?t=${token}"><button class="vc-btn" type="submit">Parar de receber</button></form>`],
+    feito: ['Pronto, você saiu da lista', '<p>Não vamos mais enviar e-mails para este endereço.</p><p><a href="/">Voltar ao site</a></p>'],
+    invalido: ['Este link não é válido', '<p>Abra de novo o link que está no fim do e-mail que você recebeu. Se ele foi cortado, copie o endereço inteiro.</p><p><a href="/">Voltar ao site</a></p>']
+  }[estado];
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${T[0]} | Vaga Certa</title>
+<link rel="icon" href="/img/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/css/scrollcraft.css?v=20261218"><link rel="stylesheet" href="/css/brand.css?v=20261218">
+<style>body{background:#fff;color:var(--sc-ink)}main{max-width:32rem;margin:0 auto;padding:1.4rem 1.25rem 3rem;line-height:1.6}h1{font-family:var(--sc-font-display);font-size:1.7rem;line-height:1.2;margin:2.4rem 0 .8rem}form{margin-top:1.6rem}main p a{color:var(--sc-accent)}</style></head>
+<body><main><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="30" height="30"><span>Vaga <b>Certa</b></span></a><h1>${T[0]}</h1>${T[1]}</main></body></html>`;
+}
+
 /* ------------------------------------------------------ robots e sitemap -- */
 // Endereço público do site: SITE_URL; se ainda estiver como localhost, o domínio que chegou no pedido.
 function origemPublica(req) {
@@ -797,7 +829,7 @@ function origemPublica(req) {
 function robotsTxt(req) {
   return ['User-agent: *', 'Allow: /',
     // Área restrita e páginas de cada pessoa (currículo, resultado, PDFs) ficam fora da busca.
-    'Disallow: /admin-secret', 'Disallow: /parceiro', 'Disallow: /api/', 'Disallow: /resultado/', 'Disallow: /curriculo/', 'Disallow: /ebook/', 'Disallow: /upsell/',
+    'Disallow: /admin-secret', 'Disallow: /parceiro', 'Disallow: /api/', 'Disallow: /resultado/', 'Disallow: /curriculo/', 'Disallow: /ebook/', 'Disallow: /upsell/', 'Disallow: /sair-email',
     '', `Sitemap: ${origemPublica(req)}/sitemap.xml`, ''].join('\n');
 }
 async function sitemapXml(req) {
@@ -835,6 +867,17 @@ async function handle(req, res) {
     met.evento(nome, req, u && u.source);
     res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
   }
+  // Evento de anúncio que o Pixel acabou de mandar: vai também pela API de Conversões, com o mesmo event_id.
+  if (m === 'POST' && p === '/api/meta') {
+    const b = await readBody(req, 1024).then(JSON.parse).catch(() => null);
+    if (b && !rateLimited(`mt:${clientIp(req)}`, 60, 10 * 60 * 1000)) await mkt.doNavegador(req, b, { readResult, preco: () => oferta().por });
+    res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end();
+  }
+  // O número do Pixel vem da variável de ambiente; vazio, o site fica sem Pixel e sem aviso de anúncios.
+  if (m === 'GET' && p === '/js/consent.js') {
+    const js = await fsp.readFile(path.join(PUBLIC, 'js', 'consent.js'), 'utf8');
+    return send(res, 200, js.replace('{{META_PIXEL_ID}}', mkt.pixel), { 'Content-Type': TYPES['.js'], 'Cache-Control': 'public, max-age=300' });
+  }
   // Aviso de saída (página inicial e quiz): preço, desconto e prazo reais da oferta.
   if (m === 'GET' && p === '/api/oferta') return json(res, 200, { ...oferta(), pagamento: config.paymentMode, fotoIA: fotoIANoAr() });
   if (m === 'GET' && p === '/enviar') {
@@ -843,9 +886,18 @@ async function handle(req, res) {
   }
   if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
   if (m === 'GET' && p === '/privacidade') return serveFile(res, path.join(PUBLIC, 'privacidade.html'), 'no-cache');
+  if (p === '/sair-email' && (m === 'GET' || m === 'POST')) {
+    const t = url.searchParams.get('t') || '', H = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
+    const valido = !!(correio && correio.lerToken(t));
+    if (m === 'POST' && valido) await correio.sair(t);
+    return send(res, valido ? 200 : 400, sairEmailHtml(!valido ? 'invalido' : m === 'POST' ? 'feito' : 'pergunta', valido ? t : ''), H);
+  }
   if (m === 'GET' && p === '/reembolso') return send(res, 200, await reembolsoHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   let mm;
-  if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) return serveFile(res, path.join(PUBLIC, 'resultado.html'), 'no-cache');
+  if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) {
+    // O endereço abre o currículo: não pode seguir como referência nem para as outras páginas do site.
+    return send(res, 200, await fsp.readFile(path.join(PUBLIC, 'resultado.html')), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'strict-origin' });
+  }
   if (m === 'GET' && (mm = p.match(/^\/ebook\/([A-Za-z0-9_-]+)\/([1-3])\.pdf$/))) {
     const r = await readResult(mm[1]);
     if (!r) return notFound(res);
@@ -1007,6 +1059,7 @@ async function handle(req, res) {
       const r = await readResult(mm[1]);
       if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
       if (r.pago) return json(res, 200, { pago: true });
+      mkt.anotar(r, req);
       if (config.paymentMode === 'teste') {
         liberar(r, { modo: 'teste', valor: oferta().por });
         await writeResult(r);
@@ -1060,6 +1113,7 @@ async function handle(req, res) {
       // Consulta o gateway no máximo a cada 4 s por resultado (cobre quem roda sem webhook, como em localhost).
       if (Date.now() - (lastCheck.get(r.id) || 0) > 4000) {
         lastCheck.set(r.id, Date.now());
+        mkt.anotar(r, req);
         const g = gatewayDe(r.cobranca);
         try {
           const pay = await buscarCobranca(r.cobranca);
@@ -1151,6 +1205,7 @@ async function handle(req, res) {
       if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
       if (!r.pago) return json(res, 402, { erro: 'Libere o currículo primeiro.' });
       if (r.upsell && r.upsell.pago) return json(res, 200, { pago: true });
+      mkt.anotar(r, req);
       const of = upsellOferta();
       if (!of) return json(res, 404, { erro: 'Oferta indisponível.' });
       if (config.paymentMode === 'teste') {
@@ -1205,6 +1260,7 @@ async function handle(req, res) {
       if (!u.cobranca || !temChave(gatewayDe(u.cobranca))) return json(res, 200, { pago: false });
       if (Date.now() - (lastCheck.get(r.id + '.up') || 0) > 4000) {
         lastCheck.set(r.id + '.up', Date.now());
+        mkt.anotar(r, req);
         const g = gatewayDe(u.cobranca);
         try {
           const pay = await buscarCobranca(u.cobranca);
@@ -1284,12 +1340,14 @@ async function handleAdmin(req, res, p, m, url) {
   if (m === 'GET' && p === '/admin-secret/admin-parceiros.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-parceiros.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin-metricas.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-metricas.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin-recuperacao.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-recuperacao.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
+  if (m === 'GET' && p === '/admin-secret/admin-email.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin-email.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
   if (m === 'GET' && p === '/admin-secret/admin.js') return send(res, 200, await fsp.readFile(path.join(VIEWS, 'admin.js')), { 'Content-Type': 'text/javascript; charset=utf-8', ...noindex });
 
   // API do painel: exige o cabeçalho próprio (proteção extra contra CSRF).
   if (p.startsWith('/admin-secret/api/') && req.headers['x-vc-admin'] !== '1') return json(res, 403, { erro: 'Cabeçalho ausente' });
 
   if (p.startsWith('/admin-secret/api/recuperacao')) return adminRecuperacao(req, res, p, m);
+  if (p.startsWith('/admin-secret/api/email')) return adminEmail(req, res, p, m);
 
   /* Parceiros: cadastro, relatório por UTM, conversões manuais e repasses. */
   if (p.startsWith('/admin-secret/api/parceiros') || p.startsWith('/admin-secret/api/conversoes') || p.startsWith('/admin-secret/api/repasses')) return adminParceiros(req, res, p, m, url);
@@ -1320,6 +1378,7 @@ async function handleAdmin(req, res, p, m, url) {
       upsell: { ...config.upsell, ebooks: config.upsell.ebooks.map((e, i) => ({ titulo: e.titulo || '', nome: e.nome || '', tamanho: e.tamanho || 0, enviadoEm: e.enviadoEm || null, ok: !!e.arquivo && fs.existsSync(ebookFile(i + 1)) })) },
       upsellNoAr: !!upsellOferta(),
       upsellImagem: capaUrl(),
+      meta: mkt.status(),
       googleVerificacao: config.googleVerificacao || '', suporteWhatsapp: config.suporteWhatsapp || '', importarAtivo: config.importarAtivo !== false, importarNoAr: importarNoAr(),
       fotoIA: config.fotoIA !== false, fotoIAModelo: config.fotoIAModelo || ai.FOTO_MODEL, fotoIANoAr: fotoIANoAr(),
       provedorIA: ai.provedor(config), iaNoAr: iaNoAr(),
@@ -1534,7 +1593,7 @@ async function handleAdmin(req, res, p, m, url) {
           if (!(alvo.includes(busca) || (buscaDig.length >= 4 && dig.includes(buscaDig)))) continue;
         }
         list.push({
-          id: r.id, criadoEm: r.criadoEm, nome: r.apagado ? '(dados apagados)' : r.pessoal.nome, apagado: !!r.apagado, contatoWhats: !!r.contatoWhats, whatsapp: r.pessoal.whatsapp, email: r.pessoal.email,
+          id: r.id, criadoEm: r.criadoEm, nome: r.apagado ? '(dados apagados)' : r.pessoal.nome, apagado: !!r.apagado, contatoWhats: !!r.contatoWhats, avisosEmail: !!emailLib.limpo(r.pessoal.email) && !correio.saiu(r.pessoal.email), whatsapp: r.pessoal.whatsapp, email: r.pessoal.email,
           vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
           fonte: r.meta && r.meta.fonte, modelo: r.meta && r.meta.modelo, erro: r.meta && r.meta.erro, vip: r.vip || null,
           cobranca: r.cobranca ? { id: r.cobranca.id, status: r.cobranca.status, ambiente: r.cobranca.ambiente } : null,
@@ -1563,7 +1622,7 @@ async function handleAdmin(req, res, p, m, url) {
     return json(res, 200, { ...rest, pessoal: { ...pessoal, foto: pessoal.foto ? '(foto enviada)' : '' } });
   }
   if (m === 'POST' && p === '/admin-secret/api/privacidade/limpar') return json(res, 200, { apagados: await limparAntigos() });
-  // LGPD: apagar os dados de uma pessoa (pedido de exclusão) e parar os avisos no WhatsApp.
+  // LGPD: apagar os dados de uma pessoa (pedido de exclusão) e parar os avisos no WhatsApp e no e-mail.
   if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/apagar$/))) {
     const feito = await apagarDados(mm[1]);
     return feito ? json(res, 200, { ok: true, feito }) : json(res, 404, { erro: 'Não encontrado' });
@@ -1571,7 +1630,7 @@ async function handleAdmin(req, res, p, m, url) {
   if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/sem-whats$/))) {
     const r = await readResult(mm[1]);
     if (!r) return json(res, 404, { erro: 'Não encontrado' });
-    r.contatoWhats = false; await writeResult(r);
+    r.contatoWhats = false; await correio.parar(r.pessoal.email); await writeResult(r);
     return json(res, 200, { ok: true });
   }
   if (m === 'POST' && (mm = p.match(/^\/admin-secret\/api\/resultados\/([A-Za-z0-9_-]+)\/pago$/))) {
@@ -1592,6 +1651,25 @@ function recuperacaoView() {
   return { ativo: !!c.ativo, somentePix: c.somentePix, url: c.url, instancia: c.instancia, apiKeyMasked: maskKey(c.apiKey), minutos: c.minutos, lembrete: !!c.lembrete, horas: c.horas,
     horaIni: c.horaIni, horaFim: c.horaFim, desde: c.desde || '', msg: c.msg, padrao: recuperacaoLib.MSG_PADRAO };
 }
+// Regras iguais nos dois canais (público, prazos e horário). Devolve o erro, se houver.
+const inteiro = (v, min, max) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : null; };
+function regrasRecuperacao(c, b) {
+  if (b.somentePix != null) {
+    if (typeof b.somentePix !== 'boolean') return 'Público inválido.';
+    c.somentePix = b.somentePix;
+  }
+  for (const [k, min, max] of [['minutos', 5, 1440], ['horas', 1, 70], ['horaIni', 0, 23], ['horaFim', 1, 24]]) {
+    if (b[k] != null && inteiro(b[k], min, max) != null) c[k] = inteiro(b[k], min, max);
+  }
+  if (c.horaFim <= c.horaIni) return 'O horário de fim precisa ser depois do início.';
+  if (b.lembrete != null) c.lembrete = !!b.lembrete;
+  return '';
+}
+function ligarRecuperacao(c, ativo) {
+  // Ao ligar, vale para quem gerar o resultado a partir de agora (ninguém antigo recebe em massa).
+  if (ativo && !c.ativo) c.desde = new Date().toISOString();
+  c.ativo = !!ativo;
+}
 async function adminRecuperacao(req, res, p, m) {
   let c = config.recuperacao;
   if (m === 'GET' && p === '/admin-secret/api/recuperacao') return json(res, 200, { config: recuperacaoView(), relatorio: await recup.relatorio() });
@@ -1599,10 +1677,8 @@ async function adminRecuperacao(req, res, p, m) {
     const b = await readJSON(req, 64 * 1024);
     // Só trocar a configuração do motor depois de validar e gravar o formulário inteiro.
     c = { ...config.recuperacao, msg: { ...config.recuperacao.msg } };
-    if (b.somentePix != null) {
-      if (typeof b.somentePix !== 'boolean') return json(res, 400, { erro: 'Público inválido.' });
-      c.somentePix = b.somentePix;
-    }
+    const invalido = regrasRecuperacao(c, b);
+    if (invalido) return json(res, 400, { erro: invalido });
     if (b.url != null) {
       const u = String(b.url).trim().replace(/\/+$/, '');
       if (u && !/^https?:\/\/[^\s/]+/.test(u)) return json(res, 400, { erro: 'Endereço da Evolution inválido. Exemplo: https://evolution.seudominio.com' });
@@ -1611,13 +1687,6 @@ async function adminRecuperacao(req, res, p, m) {
     if (b.instancia != null) c.instancia = String(b.instancia).trim().slice(0, 100);
     if (typeof b.apiKey === 'string' && b.apiKey.trim()) c.apiKey = b.apiKey.trim().slice(0, 300);
     if (b.clearApiKey) { c.apiKey = ''; c.ativo = false; }
-    const n = (v, min, max) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : null; };
-    if (b.minutos != null && n(b.minutos, 5, 1440) != null) c.minutos = n(b.minutos, 5, 1440);
-    if (b.horas != null && n(b.horas, 1, 70) != null) c.horas = n(b.horas, 1, 70);
-    if (b.horaIni != null && n(b.horaIni, 0, 23) != null) c.horaIni = n(b.horaIni, 0, 23);
-    if (b.horaFim != null && n(b.horaFim, 1, 24) != null) c.horaFim = n(b.horaFim, 1, 24);
-    if (c.horaFim <= c.horaIni) return json(res, 400, { erro: 'O horário de fim precisa ser depois do início.' });
-    if (b.lembrete != null) c.lembrete = !!b.lembrete;
     if (b.msg && typeof b.msg === 'object') {
       for (const t of recuperacaoLib.TIPOS) if (typeof b.msg[t] === 'string') {
         const txt = b.msg[t].trim().slice(0, 1500);
@@ -1628,9 +1697,7 @@ async function adminRecuperacao(req, res, p, m) {
     }
     if (b.ativo != null) {
       if (b.ativo && !(c.url && c.instancia && c.apiKey)) return json(res, 400, { erro: 'Preencha o endereço, a instância e a chave da Evolution antes de ligar.' });
-      // Ao ligar, vale para quem gerar o resultado a partir de agora (ninguém antigo recebe em massa).
-      if (b.ativo && !c.ativo) c.desde = new Date().toISOString();
-      c.ativo = !!b.ativo;
+      ligarRecuperacao(c, b.ativo);
     }
     await saveConfig({ ...config, recuperacao: c });
     config.recuperacao = c;
@@ -1646,6 +1713,95 @@ async function adminRecuperacao(req, res, p, m) {
     return json(res, 200, await recup.enviarTeste(b.numero));
   }
   return json(res, 404, { erro: 'Rota do painel não encontrada' });
+}
+
+/* E-mail: conta de envio, recuperação por e-mail e campanhas para quem usou o site. */
+async function emailView() {
+  const c = config.email, r = config.recuperacaoEmail;
+  return {
+    config: { host: c.host, port: c.port, usuario: c.usuario, temSenha: !!c.senha, deNome: c.deNome, deEmail: c.deEmail, responder: c.responder, porMinuto: c.porMinuto, porDia: c.porDia, pronto: correio.pronto(), siteLocal: /\/\/(localhost|127\.0\.0\.1)/.test(siteBase()) },
+    recuperacao: { ativo: !!r.ativo, somentePix: r.somentePix, minutos: r.minutos, lembrete: !!r.lembrete, horas: r.horas, horaIni: r.horaIni, horaFim: r.horaFim, desde: r.desde || '', msg: r.msg, assunto: r.assunto },
+    relatorioRecuperacao: await recupEmail.relatorio(), ...correio.relatorio()
+  };
+}
+async function adminEmail(req, res, p, m) {
+  const rota = p.slice('/admin-secret/api/email'.length);
+  if (m === 'GET' && rota === '') return json(res, 200, await emailView());
+  if (m !== 'POST') return json(res, 404, { erro: 'Rota do painel não encontrada' });
+  const b = await readJSON(req, 64 * 1024);
+  const erro = (msg, status = 400) => json(res, status, { erro: msg });
+
+  if (rota === '') {
+    const c = { ...config.email };
+    if (b.host != null) {
+      const h = String(b.host).trim().toLowerCase();
+      if (h && !/^[a-z0-9.-]+$/.test(h)) return erro('Servidor SMTP inválido. Use só o endereço, por exemplo smtp-relay.brevo.com.');
+      c.host = h.slice(0, 200);
+    }
+    if (b.port != null) { const n = inteiro(b.port, 1, 65535); if (n == null) return erro('Porta inválida.'); c.port = n; }
+    if (b.usuario != null) c.usuario = String(b.usuario).trim().slice(0, 200);
+    if (typeof b.senha === 'string' && b.senha) c.senha = b.senha.trim().slice(0, 500);
+    if (b.deNome != null) c.deNome = str(String(b.deNome), 80).replace(/[\r\n]+/g, ' ') || 'Vaga Certa';
+    for (const [k, nome] of [['deEmail', 'E-mail de quem envia'], ['responder', 'E-mail para respostas']]) if (b[k] != null) {
+      const v = String(b[k]).trim();
+      if (v && !emailLib.limpo(v)) return erro(`${nome} inválido.`);
+      c[k] = emailLib.limpo(v);
+    }
+    if (b.porMinuto != null && inteiro(b.porMinuto, 1, 120) != null) c.porMinuto = inteiro(b.porMinuto, 1, 120);
+    if (b.porDia != null && inteiro(b.porDia, 0, 100000) != null) c.porDia = inteiro(b.porDia, 0, 100000);
+    // Trocar de servidor sem digitar a senha de novo não pode mandar a senha antiga para outro endereço.
+    if (c.host !== config.email.host && !b.senha) c.senha = '';
+    await saveConfig({ ...config, email: c });
+    config.email = c;
+    return json(res, 200, { ok: true, ...await emailView() });
+  }
+  if (rota === '/recuperacao') {
+    const c = { ...config.recuperacaoEmail, msg: { ...config.recuperacaoEmail.msg }, assunto: { ...config.recuperacaoEmail.assunto } };
+    const invalido = regrasRecuperacao(c, b);
+    if (invalido) return erro(invalido);
+    for (const t of recuperacaoLib.TIPOS) {
+      if (b.msg && typeof b.msg[t] === 'string') c.msg[t] = b.msg[t].trim().slice(0, 5000) || emailLib.MSG_PADRAO[t];
+      if (b.assunto && typeof b.assunto[t] === 'string') c.assunto[t] = b.assunto[t].replace(/[\r\n]+/g, ' ').trim().slice(0, 150) || emailLib.ASSUNTO_PADRAO[t];
+    }
+    if (b.ativo != null) {
+      if (b.ativo && !correio.pronto()) return erro('Configure primeiro a conta de envio na aba E-mail.');
+      ligarRecuperacao(c, b.ativo);
+    }
+    await saveConfig({ ...config, recuperacaoEmail: c });
+    config.recuperacaoEmail = c;
+    return json(res, 200, { ok: true, ...await emailView() });
+  }
+  if (rota === '/campanha/previa') {
+    const c = correio.validar({ publico: 'todos', ...b });
+    return c.erro ? erro(c.erro) : json(res, 200, correio.previa(c));
+  }
+  let mm;
+  if ((mm = rota.match(/^\/campanhas\/([0-9a-f]{16})\/(pausar|continuar|cancelar)$/))) {
+    if (!await correio.mudarStatus(mm[1], mm[2])) return erro('Essa campanha não pode mudar para esse estado.', 409);
+    return json(res, 200, { ok: true, ...await emailView() });
+  }
+
+  // Daqui para baixo, tudo envia e-mail.
+  if (!correio.pronto()) return erro('Preencha o servidor, o usuário, a senha e o e-mail de quem envia.');
+  if (rota === '/testar') return json(res, 200, await correio.testar());
+  if (rota === '/recuperacao/enviar-teste' || rota === '/campanha/enviar-teste') {
+    if (!emailLib.limpo(b.para)) return erro('Informe um e-mail válido para receber o teste.');
+    if (rota.startsWith('/recuperacao')) return json(res, 200, await correio.testeRecup(b.para, oferta().por));
+    const c = correio.validar({ publico: 'todos', ...b });
+    return c.erro ? erro(c.erro) : json(res, 200, await correio.testeCampanha(c, b.para));
+  }
+  if (rota === '/campanhas') {
+    const c = correio.validar(b);
+    if (c.erro) return erro(c.erro);
+    const total = correio.contagem()[c.publico];
+    if (!total) return erro('Ninguém nesse público tem e-mail para receber.');
+    // O painel confirma o número de pessoas; se mudou nesse meio-tempo, confirma de novo.
+    if (b.total !== total) return json(res, 409, { erro: `Agora são ${total} pessoa(s) nesse público. Confira e envie de novo.`, total });
+    if (correio.relatorio().campanhas.some(x => x.status === 'enviando' && x.assunto === c.assunto)) return erro('Já existe uma campanha com esse assunto sendo enviada.', 409);
+    await correio.criarCampanha(c);
+    return json(res, 200, { ok: true, ...await emailView() });
+  }
+  return erro('Rota do painel não encontrada', 404);
 }
 
 /* Filtros vindos da URL: período (de/ate em AAAA-MM-DD), utm_source e utm_medium. */

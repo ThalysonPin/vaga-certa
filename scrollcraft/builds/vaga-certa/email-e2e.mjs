@@ -1,0 +1,177 @@
+// E-mail: conta de envio (SMTP), campanhas, descadastro e recuperação por e-mail.
+// Uso: BASE=http://localhost:3002 DATA_DIR=... node email-e2e.mjs fixtures/sample.json
+// Requer: mock-smtp (4950/4951), mock-asaas (4600) e o servidor com os mesmos RECUPERACAO_* de recuperacao-e2e.mjs.
+import fs from 'node:fs';
+import { chromium } from 'playwright-core';
+const BASE = process.env.BASE || 'http://localhost:3002', SMTP = 'http://localhost:4951', MOCKAS = 'http://localhost:4600';
+const env = Object.fromEntries(fs.readFileSync('../../../.env', 'utf8').split('\n').filter(l => l.includes('=')).map(l => [l.split('=')[0], l.slice(l.indexOf('=') + 1)]));
+const sample = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+let falhas = 0; const ok = (c, m) => { if (!c) falhas++; console.log((c ? 'OK   ' : 'FALHA') + ' ' + m); };
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const ate = async (f, ms = 15000) => { const fim = Date.now() + ms; let v; while (!(v = await f()) && Date.now() < fim) await espera(150); return v; };
+fs.mkdirSync('lab/email', { recursive: true });
+await fetch(`${SMTP}/__zera`);
+
+const login = await fetch(`${BASE}/admin-secret/login`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'senha=' + encodeURIComponent(env.ADMIN_PASSWORD) });
+const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+const raw = (path, body) => fetch(`${BASE}/admin-secret/api/${path}`, { method: body ? 'POST' : 'GET', headers: { Cookie: cookie, 'X-VC-Admin': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+const adm = (path, body) => raw(path, body).then(r => r.json());
+const log = async () => (await fetch(`${SMTP}/__log`)).json();
+const para = async e => (await log()).filter(x => x.para === e);
+const ip = () => ({ 'Content-Type': 'application/json', 'X-Forwarded-For': `10.8.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
+const novo = async extra => (await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: ip(), body: JSON.stringify({ ...sample, whatsapp: '', ...extra }) })).json()).id;
+const pix = id => fetch(`${BASE}/api/checkout/${id}`, { method: 'POST', headers: ip(), body: '{"cpf":"52998224725"}' }).then(r => r.json());
+const rec = id => JSON.parse(fs.readFileSync(`${process.env.DATA_DIR}/results/${id}.json`, 'utf8'));
+const estado = () => fs.readFileSync(`${process.env.DATA_DIR}/email.json`, 'utf8');
+const camp = async id => (await adm('email')).campanhas.find(c => !id || c.id === id);
+const texto = { assunto: '{nome}, novidade', texto: 'Oi, {nome}!\n\nVeja <b>isto</b>: {link}', botao: { texto: 'Abrir', url: '{link}' } };
+
+// ---------------------------------------------------------------- conta de envio
+ok((await fetch(`${BASE}/admin-secret/api/email`)).status === 401, 'sem login, a API de e-mail não abre');
+ok((await raw('email/recuperacao', { ativo: true })).status === 400, 'recuperação não liga sem conta de envio');
+ok((await raw('email/campanhas', { ...texto, publico: 'todos', total: 1 })).status === 400, 'campanha não sai sem conta de envio');
+ok((await raw('email', { host: 'http://smtp.x.com' })).status === 400, 'servidor SMTP inválido é recusado');
+ok((await raw('email', { deEmail: 'nao-e-email' })).status === 400, 'remetente inválido é recusado');
+let j = await adm('email', { host: 'localhost', port: 4950, usuario: 'vc', senha: 'errada', deNome: 'Vaga Certa', deEmail: 'contato@vaga.test', responder: 'ajuda@vaga.test', porMinuto: 60, porDia: 0 });
+ok(j.config.pronto && j.config.temSenha && !JSON.stringify(j).includes('errada'), 'conta salva e a senha nunca volta para o painel');
+let r = await adm('email/testar', {});
+ok(!r.ok && /usuário ou a senha/.test(r.erro), 'senha errada é explicada: ' + r.erro);
+j = await adm('email', { host: 'outro.test' });
+ok(!j.config.temSenha, 'trocar de servidor sem a senha apaga a senha antiga');
+await adm('email', { host: 'localhost', senha: 'smtp-teste' });
+ok((await adm('email/testar', {})).ok, 'testar conexão funciona');
+
+// ---------------------------------------------------------------- campanhas
+const A = await novo({ nome: 'ana maria souza', email: 'Ana@pessoa.test' });
+const A2 = await novo({ nome: 'ana maria souza', email: 'ana@pessoa.test' }); // mesma pessoa, segundo pedido
+const B = await novo({ nome: 'bruno lima', email: 'bruno@pessoa.test' });
+const C = await novo({ nome: 'http://golpe.test Silva', email: 'carla@pessoa.test' });
+const D = await novo({ nome: 'davi rocha', email: 'davi@pessoa.test' });
+const F = await novo({ nome: 'fabio reis', email: 'recusa@pessoa.test' });
+const G = await novo({ nome: 'gabi alves', email: 'depois@pessoa.test' });
+await novo({ nome: 'sem email', email: '', whatsapp: '67911112222' });
+await adm(`resultados/${A}/pago`, { pago: true });
+j = await adm('email');
+ok(j.contagem.todos === 6 && j.contagem.compraram === 1 && j.contagem['nao-compraram'] === 5, `públicos contam pessoas, não pedidos (${JSON.stringify(j.contagem)})`);
+
+for (const [b, m] of [[{ ...texto, assunto: '' }, 'sem assunto'], [{ ...texto, texto: ' ' }, 'sem mensagem'], [{ ...texto, botao: { texto: 'x', url: 'javascript:alert(1)' } }, 'com link perigoso no botão'], [{ ...texto, botao: { texto: 'x', url: '' } }, 'com botão sem link'], [{ ...texto, publico: 'outro' }, 'com público desconhecido']])
+  ok((await raw('email/campanhas', { publico: 'todos', total: 6, ...b })).status === 400, 'campanha recusada ' + m);
+r = await adm('email/campanha/previa', texto);
+ok(r.assunto === 'Teste, novidade' && /&lt;b&gt;isto&lt;\/b&gt;/.test(r.html) && /Não quero mais receber/.test(r.html), 'prévia troca o nome, não aceita HTML e tem o descadastro');
+ok((await adm('email/campanha/enviar-teste', { ...texto, para: 'eu@vaga.test' })).ok && (await para('eu@vaga.test'))[0].assunto === '[Teste] Teste, novidade', 'e-mail de teste chega');
+r = await raw('email/campanhas', { ...texto, publico: 'todos', total: 99 });
+ok(r.status === 409 && (await r.json()).total === 6 && !(await adm('email')).campanhas.length, 'número de pessoas diferente do confirmado: não envia');
+
+// Dados apagados e descadastro entre a criação e o envio: ninguém recebe. Limite de 24 h segura a campanha.
+await adm('email', { porDia: 1 });
+j = await adm('email/campanhas', { ...texto, publico: 'todos', total: 6 });
+const id1 = j.campanhas[0].id;
+await espera(1200);
+ok((await log()).length === 1 && (await adm('email')).noLimite, 'limite em 24 h segura a campanha');
+ok((await raw('email/campanhas', { ...texto, publico: 'todos', total: 6 })).status === 409, 'mesma campanha duas vezes é recusada');
+await adm(`resultados/${B}/apagar`, {});
+await adm(`resultados/${D}/sem-whats`, {});
+await adm('email', { porDia: 0 });
+await ate(async () => (await camp(id1)).status === 'concluida');
+let c = await camp(id1);
+ok(c.status === 'concluida' && c.enviados === 3 && c.falhas === 1 && c.pulados === 2, `campanha termina: ${c.enviados} enviados, ${c.falhas} falha, ${c.pulados} pulados`);
+ok((await para('ana@pessoa.test')).length === 1, 'quem tem dois pedidos recebe uma vez');
+ok(!(await para('bruno@pessoa.test')).length, 'quem pediu para apagar os dados não recebe');
+ok(!(await para('davi@pessoa.test')).length, '"Parar avisos" no painel também para os e-mails');
+ok(/550/.test(c.exemploFalha), 'endereço recusado vira falha com o motivo');
+ok((await para('depois@pessoa.test')).length === 1, 'servidor que pede para esperar: tenta de novo e chega');
+const mAna = (await para('ana@pessoa.test'))[0], mC = (await para('carla@pessoa.test'))[0];
+ok(mAna.assunto === 'Ana, novidade' && mAna.texto.includes(`/resultado/${A2}`) && mAna.html.includes(`/resultado/${A2}`), 'nome e link do pedido mais recente');
+ok(/Vaga Certa <contato@vaga\.test>/.test(mAna.from.replace(/"/g, '')) && mAna.responder.includes('ajuda@vaga.test'), 'remetente e e-mail de resposta certos');
+ok(!/golpe\.test/.test(mC.texto + mC.html + mC.assunto), 'nome digitado como link não vira link no e-mail');
+ok(!/pessoa\.test/.test(estado()), 'email.json não guarda nenhum endereço');
+
+// Servidor fora do ar: pausa sem queimar a lista, e continua depois.
+await fetch(`${SMTP}/__fora?s=1`);
+j = await adm('email/campanhas', { ...texto, assunto: 'Segunda', publico: 'compraram', total: 1 });
+const id2 = j.campanhas[0].id;
+await ate(async () => (await camp(id2)).status === 'pausada');
+c = await camp(id2);
+ok(c.status === 'pausada' && c.naFila === 1 && !c.falhas && /senha/.test(c.erro), 'senha recusada pausa a campanha e mantém a fila');
+await fetch(`${SMTP}/__fora?s=0`);
+await adm(`email/campanhas/${id2}/continuar`, {});
+await ate(async () => (await camp(id2)).status === 'concluida');
+ok((await para('ana@pessoa.test')).length === 2 && (await camp(id2)).enviados === 1, 'continuar envia quem faltava');
+await adm('email', { porDia: 1 });
+j = await adm('email/campanhas', { ...texto, assunto: 'Terceira', publico: 'compraram', total: 1 });
+await adm(`email/campanhas/${j.campanhas[0].id}/cancelar`, {});
+await adm('email', { porDia: 0 }); await espera(800);
+ok((await camp(j.campanhas[0].id)).status === 'cancelada' && (await para('ana@pessoa.test')).length === 2, 'campanha cancelada não envia');
+
+// ---------------------------------------------------------------- descadastro
+const link = mC.sair.replace(/[<>]/g, '');
+ok(/^http.*\/sair-email\?t=[0-9a-f]{64}$/.test(link) && !/carla/.test(link) && mC.umClique === 'List-Unsubscribe=One-Click' && mC.html.includes(link) && mC.texto.includes(link), 'link de descadastro no cabeçalho, no HTML e no texto, sem o e-mail nele');
+r = await fetch(link);
+ok(r.status === 200 && /Parar de receber/.test(await r.text()) && (await adm('email')).contagem.todos === 4, 'abrir o link só pergunta, não descadastra');
+ok((await fetch(link.slice(0, -1) + (link.endsWith('0') ? '1' : '0'), { method: 'POST' })).status === 400, 'link adulterado é recusado');
+
+const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const erros = [];
+let pg = await browser.newPage({ viewport: { width: 375, height: 740 } });
+await pg.goto(link); await pg.screenshot({ path: 'lab/email/sair.png' });
+await pg.click('button[type=submit]'); await pg.waitForSelector('text=Pronto, você saiu da lista');
+ok((await adm('email')).saidas === 2 && (await adm('email')).contagem.todos === 3, 'botão descadastra e a pessoa sai dos públicos');
+const anaSair = mAna.sair.replace(/[<>]/g, '');
+ok((await fetch(anaSair, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' })).status === 200 && (await adm('email')).contagem.compraram === 0, 'descadastro de um clique do Gmail funciona');
+await pg.close();
+
+// ---------------------------------------------------------------- recuperação por e-mail
+await adm('config', { paymentMode: 'asaas', asaasEnv: 'producao', asaasKey: '$aact_prod_000TESTE', preco: { por: 12.9, de: 64.5 }, ofertaFim: '' });
+r = (await adm('email')).recuperacao;
+ok(r.somentePix === true && !r.ativo, 'padrão: desligada e só Pix pendente');
+const antigo = await novo({ email: 'antigo@pessoa.test' }); await pix(antigo); await espera(300);
+await adm('email/recuperacao', { ativo: true, minutos: 5, horas: 4, horaIni: 0, horaFim: 24, lembrete: true });
+const P = await novo({ nome: 'paula dias', email: 'paula@pessoa.test' }); await pix(P);
+const Q = await novo({ email: 'soresultado@pessoa.test' });
+const R = await novo({ email: 'pagou@pessoa.test' }); await pix(R); await fetch(`${MOCKAS}/__pay/${rec(R).cobranca.id}`); // pagou, webhook atrasado
+const X = await novo({ email: 'carla@pessoa.test' }); await pix(X); // já se descadastrou
+await ate(async () => (await para('paula@pessoa.test')).length);
+await espera(3000);
+const mp = await para('paula@pessoa.test');
+ok(mp.length === 1 && mp[0].assunto === 'Paula, falta só o Pix para baixar seu currículo' && /R\$ 12,90/.test(mp[0].texto) && mp[0].html.includes(`/resultado/${P}`) && mp[0].sair, 'Pix pendente recebe um e-mail com preço, link e descadastro');
+ok(!(await para('soresultado@pessoa.test')).length, 'quem não gerou Pix não recebe');
+ok(!(await para('pagou@pessoa.test')).length, 'gateway diz que pagou: não envia, mesmo sem webhook');
+ok((await para('carla@pessoa.test')).length === 1, 'quem se descadastrou não recebe recuperação');
+ok(!(await para('antigo@pessoa.test')).length, 'pedido de antes de ligar não recebe');
+await adm('email/recuperacao', { somentePix: false });
+await ate(async () => (await para('soresultado@pessoa.test')).length >= 2, 20000);
+const mq = await para('soresultado@pessoa.test');
+ok(mq.length === 2 && /currículo novo está pronto/.test(mq[0].assunto) && /continua guardado/.test(mq[1].assunto), 'todos que não pagaram: resultado e depois lembrete');
+await adm('email/recuperacao', { ativo: false });
+j = await adm('email');
+ok(j.relatorioRecuperacao.pessoas >= 2 && !j.recuperacao.ativo, 'relatório da recuperação conta os envios');
+ok((await adm('recuperacao')).relatorio.enviadas === 0, 'a recuperação do WhatsApp não foi tocada');
+
+// ---------------------------------------------------------------- telas
+for (const [w, h] of [[390, 844], [1280, 900]]) {
+  const cx = await browser.newContext({ viewport: { width: w, height: h } });
+  await cx.addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: BASE + '/admin-secret' }]);
+  pg = await cx.newPage(); pg.on('pageerror', e => erros.push(e.message)); pg.on('dialog', d => d.accept());
+  await pg.goto(`${BASE}/admin-secret#email`);
+  await pg.waitForFunction(() => /Enviar para/.test(document.getElementById('cpEnviar').textContent));
+  ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `aba E-mail sem rolagem lateral em ${w} px`);
+  await pg.fill('#cpAssunto', `Tela ${w}`); await pg.fill('#cpTexto', 'Oi, {nome}!\n\nTemos novidade.'); await pg.fill('#cpBtTexto', 'Ver'); await pg.fill('#cpBtUrl', '{link}');
+  await pg.click('#cpPrevia'); await pg.waitForSelector('#cpPreviaFrame');
+  ok(await pg.frameLocator('#cpPreviaFrame').getByText('Temos novidade.').isVisible(), `prévia aparece em ${w} px`);
+  await pg.screenshot({ path: `lab/email/aba-${w}.png`, fullPage: true });
+  await pg.click('#cpEnviar'); await pg.waitForSelector(`#cpLista td:text-is("Tela ${w}")`);
+  ok(/Campanha criada/.test(await pg.textContent('#cpMsg')) && !(await pg.inputValue('#cpAssunto')), `campanha criada pela tela em ${w} px`);
+  await pg.click('#tab-recuperacao'); await pg.waitForSelector('#recuperacaoEmail >> visible=true');
+  ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `aba Recuperação sem rolagem lateral em ${w} px`);
+  await pg.locator('#recuperacaoEmail').screenshot({ path: `lab/email/recup-${w}.png` });
+  await pg.click('#reLigar'); await pg.waitForFunction(() => /Ligada desde/.test(document.getElementById('reEstado').textContent));
+  await pg.click('#reLigar'); await pg.waitForFunction(() => document.getElementById('reEstado').textContent === 'Desligada');
+  ok(true, `liga e desliga a recuperação pela tela em ${w} px`);
+  await cx.close();
+}
+const pol = await (await fetch(`${BASE}/privacidade`)).text();
+ok(/novidades e ofertas da própria Vaga Certa/.test(pol) && /Provedor de envio de e-mails/.test(pol), 'política de privacidade explica os e-mails');
+ok(!erros.length, 'sem erros de console ' + erros.join(' | '));
+await browser.close();
+console.log(falhas ? `\n${falhas} falha(s)` : '\nPASS');
+process.exit(falhas ? 1 : 0);

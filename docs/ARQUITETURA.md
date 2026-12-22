@@ -108,7 +108,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 - Política de privacidade em `/privacidade` (`public/privacidade.html`), com controladora, operadores, bases legais, prazos, direitos e cookies. Link no rodapé e nas autorizações do quiz e do envio.
 - Aviso de cookies (`public/js/consent.js`): o Microsoft Clarity só carrega depois de "Aceitar"; a escolha fica em `localStorage.vc_cookies`. Qualquer elemento com `data-cookies` reabre o aviso.
 - Pedido de exclusão: botão "Apagar dados" no painel (`POST /admin-secret/api/resultados/:id/apagar`). Pedido sem pagamento some por inteiro (com a foto da IA); pedido pago vira só o registro da venda (`apagado: true`, pagamento, cobrança e UTM), que continua contando para parceiros e deixa de abrir no site.
-- "Parar avisos" (`.../sem-whats`) tira a autorização de WhatsApp do pedido.
+- "Parar avisos" (`.../sem-whats`) tira a autorização de WhatsApp do pedido e descadastra o e-mail.
 - Prazo de guarda: pedidos sem pagamento são apagados depois de `retencaoDias` (padrão 90, editável no painel), conferido na partida e a cada 6 horas (`POST /admin-secret/api/privacidade/limpar` roda na hora). Se mudar o prazo, atualize o item 5 da política.
 
 ## Testes
@@ -122,8 +122,24 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 
 ## Painel (`/admin-secret`)
 
-- Organizado em abas: Resultados (resumo e lista paginada, 50 por página, com filtro "Só pagos" e a origem UTM de cada pedido), Pagamento e oferta (modo, preço, oferta por tempo, e-books, AbacatePay, Asaas), Parceiros, Recuperação, IA e Site.
-- A aba aberta fica no endereço (`#pagamento`, `#parceiros`...) e é lembrada no navegador (`localStorage vc_admin_aba`). A barra de abas fica presa no topo ao rolar e aceita as setas do teclado. A aba Recuperação mostra uma bolinha verde quando a recuperação está ligada.
+- Organizado em abas: Resultados (resumo e lista paginada, 50 por página, com filtro "Só pagos" e a origem UTM de cada pedido), Pagamento e oferta (modo, preço, oferta por tempo, e-books, AbacatePay, Asaas), Parceiros, Recuperação (WhatsApp e e-mail), E-mail marketing, IA e Site.
+- A aba aberta fica no endereço (`#pagamento`, `#parceiros`...) e é lembrada no navegador (`localStorage vc_admin_aba`). A barra de abas fica presa no topo ao rolar e aceita as setas do teclado. A aba Recuperação mostra uma bolinha verde quando alguma recuperação está ligada; a E-mail marketing, quando há campanha saindo.
+
+## Meta: Pixel e API de Conversões (`lib/meta.js`, `public/js/consent.js`)
+
+- Ligado por `META_PIXEL_ID` e `META_CAPI_ACCESS_TOKEN`. Só vale para quem aceitou os cookies de anúncios (`vc_ads` no navegador, cookie `vc_mkt` para o servidor).
+- Eventos: PageView, Lead (resultado gerado), ViewContent (resultado aberto), InitiateCheckout (tocou em pagar) e Purchase (Pix confirmado no gateway; os e-books são outra compra). Pixel e API usam o mesmo `event_id`.
+- PageView, Lead, ViewContent e InitiateCheckout: o navegador manda pelo Pixel e chama `/api/meta`, que repete pela API. Purchase: sai do servidor em `writeResult`, mesmo com a página fechada, com os dados guardados em `r.mkt` no checkout.
+- O código do pedido abre o currículo, então nunca vai para a Meta: `/resultado` não carrega o `fbevents.js`, manda o evento por imagem com o endereço limpo e usa `Referrer-Policy: strict-origin`. O `event_id` usa um hash do código.
+- Pedido de menor de 18 anos não gera evento. Venda em sandbox também não.
+
+## E-mail (`lib/email.js`)
+
+- Envio por SMTP com `nodemailer`, para qualquer provedor (`config.email`). TLS é obrigatório fora do localhost. Se o servidor mudar sem uma senha nova, a senha antiga é apagada.
+- Recuperação por e-mail: `lib/recuperacao.js` tem as regras e a conferência no gateway; `lib/email.js` entrega o canal (quem pode receber e como enviar). Configuração em `config.recuperacaoEmail`, registro em `DATA/recuperacao-email.json`.
+- Campanhas: públicos todos, compraram e não compraram, uma vez por pessoa. `DATA/email.json` guarda os ids dos pedidos, nunca os endereços; o e-mail é lido na hora do envio, então exclusão e descadastro valem para campanhas em andamento.
+- Um e-mail por vez, no ritmo por minuto e no limite em 24 h (que também conta a recuperação). Falha de senha, conexão ou remetente, ou 5 endereços recusados em seguida, pausa a campanha com o motivo. Se o servidor reiniciar durante um envio, aquele e-mail vira falha e não é repetido.
+- Descadastro em `/sair-email?t=`: o código é um HMAC do endereço, assinado com o segredo de `email.json`. Abrir o link só pergunta; o POST (botão da página ou "Cancelar inscrição" do Gmail) descadastra. **Não apague `email.json`:** sem ele, quem saiu voltaria a receber.
 
 ## Aviso de saída (`public/js/saida.js`)
 

@@ -50,7 +50,7 @@
     $('evEstado').textContent = ativo ? (c.somentePix ? 'Só Pix pendente' : 'Todos que não pagaram') + ' · Ligada desde ' + quando(c.desde) : 'Desligada';
     $('evEstado').style.color = ativo ? 'var(--sc-ok, #1a7f37)' : '';
     var tab = document.getElementById('tab-recuperacao'); // bolinha verde na aba quando ligada
-    if (tab) { tab.classList.toggle('is-on', !!ativo); tab.title = ativo ? 'Recuperação ligada' : ''; }
+    if (tab) { tab.dataset.whats = ativo ? '1' : ''; tab.classList.toggle('is-on', !!(tab.dataset.whats || tab.dataset.email)); }
     atualizarPublico();
     $('evLigar').disabled = false;
   }

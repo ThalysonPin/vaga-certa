@@ -8,6 +8,20 @@
   function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
   var FUNIL = { pix_copiado: 1, pix_falha_copia: 1, up_pix_copiado: 1, up_pix_falha_copia: 1, resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; if (FUNIL[n]) metrica(n); try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
+  /* Eventos de anúncio (consent.js): só com aceite. R.mt não vem para menor de 18 anos nem com a integração desligada. */
+  function anuncio(ev, o) { if (!R || !R.mt) return; if (window.vcMeta) window.vcMeta(ev, o); else (window.vcMtq = window.vcMtq || []).push([ev, o]); }
+  function valorBRL(v) { return { value: v, currency: 'BRL' }; }
+  function anuncioCompra(antes) {
+    if (!antes || !R.mt) return;
+    if (!antes.pago && R.mt.compra) anuncio('Purchase', { id: 'compra.' + R.mt.h, dados: valorBRL(R.mt.compra) });
+    if (!(antes.upsell && antes.upsell.pago) && R.mt.extra) anuncio('Purchase', { id: 'extra.' + R.mt.h, dados: valorBRL(R.mt.extra) });
+  }
+  function anuncioVisita() {
+    var novo = false;
+    try { novo = sessionStorage.getItem('vc_lead') === id; if (novo) sessionStorage.removeItem('vc_lead'); } catch (_) { /* sem armazenamento */ }
+    if (novo) anuncio('Lead', { id: 'lead.' + (R.mt && R.mt.h), ped: id });
+    if (!R.pago) anuncio('ViewContent', { ped: id, dados: valorBRL(R.preco.por) });
+  }
   var app = document.getElementById('app');
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function esc(value) {
@@ -367,7 +381,7 @@
   /* ------------------------------------------------------ interação -- */
   app.addEventListener('click', function (ev) {
     if (ev.target.id === 'mobileBuy') evento('clicou_liberar_rodape');
-    if (ev.target.id === 'pay') { evento('clicou_pagar'); pay(ev.target); }
+    if (ev.target.id === 'pay') { if (!vistos.clicou_pagar) anuncio('InitiateCheckout', { ped: id, dados: valorBRL(R.preco.por) }); evento('clicou_pagar'); pay(ev.target); }
     if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
   });
@@ -546,7 +560,8 @@
     return fetch('/api/resultado/' + encodeURIComponent(id))
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Resultado não encontrado.'); return j; }); })
       .then(function (j) {
-        R = j; render();
+        var antes = R; R = j; render();
+        if (antes) anuncioCompra(antes); else anuncioVisita();
         // Aviso de saída só para quem ainda não pagou; quem já pagou nunca mais vê.
         if (window.VCSaida) { if (R.pago) VCSaida.comprou(); else VCSaida.iniciar({ pagina: 'resultado', oferta: precoAtual(), pagamento: R.pagamento, fotoIA: !!R.fotoPro }); }
       });
