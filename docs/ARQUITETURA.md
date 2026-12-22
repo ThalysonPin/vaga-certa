@@ -168,6 +168,7 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 ## Link do LinkedIn (`lib/linkedin.js`)
 
 - Sai sempre como `linkedin.com/in/nome`, sem https, www, UTM ou outro código. É limpo ao salvar (quiz e bônus) e ao ler o pedido (`readResult`), por isso os currículos já criados também saem certos.
+- O Instagram aparece na mesma coluna, também só de quem comprou. Vinha do bônus de Close Friends, retirado: hoje nenhum formulário pede o @.
 - O painel mostra o LinkedIn só de quem comprou (do quiz ou do bônus) e só cria link para endereço do LinkedIn.
 
 ## Diferenciais e depoimento na oferta

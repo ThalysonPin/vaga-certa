@@ -386,7 +386,7 @@
     return (r.linkedin || []).map(function (l) {
       var nome = l.texto.replace(/^linkedin\.com\//, '');
       return '<div class="rs-li">' + (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(nome) + '</a>' : esc(nome)) + (l.analise ? '<div class="small">Pediu a análise</div>' : '') + '</div>';
-    }).join('') || '<span class="small">' + (r.pago && !r.apagado ? 'Não informou' : '·') + '</span>';
+    }).join('') + (r.instagram ? '<div class="rs-li"><a href="https://www.instagram.com/' + encodeURIComponent(r.instagram) + '/" target="_blank" rel="noopener noreferrer">@' + esc(r.instagram) + '</a><div class="small">Instagram</div></div>' : '') || '<span class="small">' + (r.pago && !r.apagado ? 'Não informou' : '·') + '</span>';
   }
   function loadRows() {
     var q = $('busca').value.trim(), st = $('fStatus').value;
@@ -400,7 +400,7 @@
       $('rsLimpar').hidden = !filtrou && periodo === 'tudo';
       $('rsPeriodo').textContent = quando;
       $('rsInfo').textContent = !filtrou ? '' : d.filtrados + (d.filtrados === 1 ? ' resultado' : ' resultados') + (base ? ', pela data da compra' : '') + (quando ? ' ' + quando : '') + '.';
-      $('s-li').textContent = d.comLinkedin;
+      $('s-li').textContent = d.comLinkedin; $('s-ig').textContent = d.comInstagram;
       $('s-total').textContent = d.total; $('s-ia').textContent = d.ia; $('s-pagos').textContent = d.pagos;
       pagina = d.pagina; pager(d);
       if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="9" class="small">' + (filtrou ? 'Nada encontrado com esses filtros.' : 'Nenhum resultado ainda.') + '</td></tr>'; return; }
@@ -408,7 +408,6 @@
         var ger = (r.fonte === 'openrouter' || r.fonte === 'anthropic') ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
           : '<span class="tag tag--local">Local</span><div class="small">' + esc(r.erro || '') + '</div>';
         var vip = [];
-        if (r.vip && r.vip.instagram) vip.push('IG: @' + esc(r.vip.instagram.usuario));
         if (r.vipAte) vip.push('até ' + dt(r.vipAte).split(/[ ,]/)[0]);
         return '<tr><td>' + dt(r.criadoEm) + '</td>' +
           '<td><strong>' + esc(r.nome) + '</strong><div class="small">' + esc(r.whatsapp || '') + ' ' + esc(r.email || '') + '</div></td>' +

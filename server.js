@@ -1661,13 +1661,15 @@ async function handleAdmin(req, res, p, m, url) {
           const texto = linkedin.limpo(v), igual = perfis.find(x => x.texto.toLowerCase() === texto.toLowerCase());
           if (igual) igual.analise = igual.analise || analise; else if (texto) perfis.push({ texto, url: linkedin.abrir(texto), analise });
         }
+        // Instagram de quem comprou e preencheu (era pedido no antigo bônus de Close Friends).
+        const usuario = r.pago && r.vip && r.vip.instagram && String(r.vip.instagram.usuario || '').replace(/^@+/, ''), instagram = /^[A-Za-z0-9._]{1,30}$/.test(usuario || '') ? usuario : '';
         if (busca) {
-          const pe = r.pessoal || {}, alvo = `${pe.nome || ''} ${pe.email || ''} ${perfis.map(x => x.texto).join(' ')} ${r.id}`.toLowerCase(), dig = String(pe.whatsapp || '').replace(/\D/g, '');
+          const pe = r.pessoal || {}, alvo = `${pe.nome || ''} ${pe.email || ''} ${perfis.map(x => x.texto).join(' ')} ${instagram && '@' + instagram} ${r.id}`.toLowerCase(), dig = String(pe.whatsapp || '').replace(/\D/g, '');
           if (!(alvo.includes(busca) || (buscaDig.length >= 4 && dig.includes(buscaDig)))) continue;
         }
         list.push({
           id: r.id, criadoEm: r.criadoEm, nome: r.apagado ? '(dados apagados)' : r.pessoal.nome, apagado: !!r.apagado, contatoWhats: !!r.contatoWhats, avisosEmail: !!emailLib.limpo(r.pessoal.email) && !correio.saiu(r.pessoal.email), whatsapp: r.pessoal.whatsapp, email: r.pessoal.email,
-          linkedin: perfis, vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
+          linkedin: perfis, instagram, vagas: ai.vagaNomes(r.respostas || {}), pago: !!r.pago, pagoEm: r.pagoEm || null, vipAte: r.vipAte || null,
           fonte: r.meta && r.meta.fonte, modelo: r.meta && r.meta.modelo, erro: r.meta && r.meta.erro, vip: r.vip || null,
           cobranca: r.cobranca ? { id: r.cobranca.id, status: r.cobranca.status, ambiente: r.cobranca.ambiente } : null,
           pagamento: r.pagamento || null, utm: r.utm ? { source: r.utm.source || '', medium: r.utm.medium || '', campaign: r.utm.campaign || '' } : null,
@@ -1679,12 +1681,12 @@ async function handleAdmin(req, res, p, m, url) {
     list.sort((a, b) => String(b[ordem]).localeCompare(String(a[ordem])));
     // Paginação (50 por página) e filtro "só pagos". Os números do topo contam todos os resultados da busca e do período.
     const status = url.searchParams.get('status');
-    const filtrada = status === 'pagos' ? list.filter(x => x.pago) : status === 'linkedin' ? list.filter(x => x.linkedin.length) : list;
+    const filtrada = status === 'pagos' ? list.filter(x => x.pago) : status === 'linkedin' ? list.filter(x => x.linkedin.length) : status === 'instagram' ? list.filter(x => x.instagram) : list;
     const por = Math.min(200, Math.max(10, parseInt(url.searchParams.get('por'), 10) || 50));
     const paginas = Math.max(1, Math.ceil(filtrada.length / por));
     const pagina = Math.min(paginas, Math.max(1, parseInt(url.searchParams.get('pagina'), 10) || 1));
     return json(res, 200, {
-      total: list.length, pagos: list.filter(x => x.pago).length, comLinkedin: list.filter(x => x.linkedin.length).length, ia: list.filter(x => x.fonte === 'openrouter' || x.fonte === 'anthropic').length,
+      total: list.length, pagos: list.filter(x => x.pago).length, comLinkedin: list.filter(x => x.linkedin.length).length, comInstagram: list.filter(x => x.instagram).length, ia: list.filter(x => x.fonte === 'openrouter' || x.fonte === 'anthropic').length,
       filtrados: filtrada.length, pagina, paginas, por, itens: filtrada.slice((pagina - 1) * por, pagina * por)
     });
   }

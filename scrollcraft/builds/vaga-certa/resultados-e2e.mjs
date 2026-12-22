@@ -78,6 +78,11 @@ d = await adm('resultados?status=linkedin');
 ok(d.filtrados === 3 && d.comLinkedin === 3 && d.itens.every(x => x.pago && x.linkedin.length === 1) && d.itens.find(x => x.id === vendaB).linkedin[0].analise && !(await adm('resultados')).itens.find(x => x.id === semCompra).linkedin.length, 'painel: LinkedIn só de quem comprou e preencheu (quiz ou bônus)');
 ok((await adm('resultados?q=maria-silva')).filtrados === 2, 'busca acha pelo LinkedIn');
 
+// ---- Instagram: só de quem comprou; o que não for um @ válido é ignorado
+mudar(vendaB, r => { r.vip.instagram = { usuario: 'ana.teste_1' }; }); mudar(vendaC, r => { r.vip = { instagram: { usuario: 'x"><img src=x>' } }; }); mudar(semCompra, r => { r.vip = { instagram: { usuario: 'nao.comprou' } }; });
+d = await adm('resultados?status=instagram');
+ok(d.filtrados === 1 && d.comInstagram === 1 && d.itens[0].id === vendaB && d.itens[0].instagram === 'ana.teste_1' && (await adm('resultados?q=@ana.teste')).filtrados === 1, 'painel: Instagram só de quem comprou e preencheu, com filtro e busca');
+
 // ---- Datas (dias no horário de Campo Grande, UTC-4)
 mudar(vendaA, r => { r.criadoEm = '2026-10-05T15:00:00.000Z'; r.pagoEm = '2026-10-11T03:30:00.000Z'; }); // compra: 10/10 às 23h30
 mudar(vendaC, r => { r.criadoEm = '2026-10-11T03:59:00.000Z'; r.pagoEm = '2026-10-11T04:01:00.000Z'; }); // resultado 10/10, compra 11/10
@@ -90,10 +95,13 @@ ok(n1 === 57 && n2 === 59, 'só a data inicial vale como "desde"; data inválida
 
 await pg.setViewportSize({ width: 1600, height: 950 }); await pg.reload(); await pg.waitForFunction(() => document.querySelectorAll('#rows tr').length === 50);
 const linhasAte = n => pg.waitForFunction(x => document.querySelectorAll('#rows tr').length === x, n);
-ok(/^Data Pessoa LinkedIn Vagas/.test((await pg.$$eval('#aba-resultados thead th', x => x.map(t => t.textContent).join(' ')))) && await pg.textContent('#s-li') === '3', 'painel: coluna LinkedIn ao lado da pessoa e total no resumo');
+ok(/^Data Pessoa LinkedIn e Instagram Vagas/.test((await pg.$$eval('#aba-resultados thead th', x => x.map(t => t.textContent).join(' ')))) && await pg.textContent('#s-li') === '3', 'painel: coluna LinkedIn ao lado da pessoa e total no resumo');
 await pg.selectOption('#fStatus', 'linkedin'); await linhasAte(3);
-const hrefs = await pg.$$eval('.rs-li a', x => x.map(a => a.href + '|' + a.textContent + '|' + a.rel));
+const hrefs = await pg.$$eval('.rs-li a[href*="linkedin.com"]', x => x.map(a => a.href + '|' + a.textContent + '|' + a.rel));
 ok(hrefs.length === 3 && hrefs.filter(h => h === `https://www.${LIMPO}|in/maria-silva-a0575444b|noopener noreferrer`).length === 2, 'painel: o perfil abre no LinkedIn, sem UTM');
+await pg.selectOption('#fStatus', 'instagram'); await linhasAte(1);
+ok(await pg.$eval('#rows a[href*="instagram.com"]', a => a.href + a.textContent) === 'https://www.instagram.com/ana.teste_1/@ana.teste_1' && await pg.textContent('#s-ig') === '1' && !/IG:/.test(await pg.textContent('#rows')), 'painel: o @ abre o perfil no Instagram');
+await pg.selectOption('#fStatus', 'linkedin'); await linhasAte(3);
 const larg = await pg.evaluate(() => ({ painel: document.querySelector('#aba-resultados').getBoundingClientRect().width, abas: document.querySelector('#abas').getBoundingClientRect().width, tbl: (t => t.scrollWidth - t.clientWidth)(document.querySelector('#aba-resultados .tbl')), pg: document.documentElement.scrollWidth - innerWidth }));
 ok(larg.painel > 1400 && larg.tbl <= 0 && larg.pg <= 0, `painel: a lista usa a largura da tela (${Math.round(larg.painel)} de 1600 px), sem rolar para o lado`);
 await pg.evaluate(() => scrollTo(0, 140)); await pg.waitForTimeout(200); await pg.screenshot({ path: 'lab/resultados/linkedin-1600.png' });

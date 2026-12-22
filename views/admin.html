@@ -217,13 +217,14 @@
       <div><b id="s-ia">0</b><span>escritos pela IA</span></div>
       <div><b id="s-pagos">0</b><span>liberados (pagos)</span></div>
       <div><b id="s-li">0</b><span>compradores com LinkedIn</span></div>
+      <div><b id="s-ig">0</b><span>compradores com Instagram</span></div>
     </div>
   </section>
   <section class="panel" aria-labelledby="h-res">
     <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
     <form class="rs-filtros" id="buscaForm">
-      <div class="vc-field rs-busca"><label for="busca">Buscar por nome, WhatsApp, e-mail, LinkedIn ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
-      <div class="vc-field"><label for="fStatus">Mostrar</label><select class="vc-input" id="fStatus"><option value="">Todos</option><option value="pagos">Só pagos</option><option value="linkedin">Compraram e têm LinkedIn</option></select></div>
+      <div class="vc-field rs-busca"><label for="busca">Buscar por nome, WhatsApp, e-mail, LinkedIn, Instagram ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
+      <div class="vc-field"><label for="fStatus">Mostrar</label><select class="vc-input" id="fStatus"><option value="">Todos</option><option value="pagos">Só pagos</option><option value="linkedin">Compraram e têm LinkedIn</option><option value="instagram">Compraram e têm Instagram</option></select></div>
       <div class="vc-field"><label for="fData">Filtrar pela data</label><select class="vc-input" id="fData"><option value="">Do resultado</option><option value="compra">Da compra</option></select></div>
       <button class="vc-btn" type="submit">Buscar</button>
       <div class="rs-periodo">
@@ -241,7 +242,7 @@
       <p class="small rs-info" id="rsInfo" role="status"></p>
     </form>
     <div class="tbl"><table>
-      <thead><tr><th>Data</th><th>Pessoa</th><th>LinkedIn</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th>Origem (UTM)</th><th></th></tr></thead>
+      <thead><tr><th>Data</th><th>Pessoa</th><th>LinkedIn e Instagram</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th>Origem (UTM)</th><th></th></tr></thead>
       <tbody id="rows"><tr><td colspan="9" class="small">Carregando…</td></tr></tbody>
     </table></div>
     <nav class="pager" id="pager" aria-label="Páginas dos resultados" hidden>
