@@ -81,7 +81,7 @@ Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome)
 | `parceiros-e2e.mjs` | Cadastro de parceiros, cookie de UTM, visitas sem robôs, vendas por link, filtros, conversão manual, repasse, estorno, login do parceiro que só vê as próprias UTMs, telas em 390 e 1280 px | 62 |
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
-| `oferta-e2e.mjs` | Preço, desconto, validade do desconto abaixo do preço (com data, último dia ou sem data), nome da promoção na página inicial, na oferta e no aviso de saída, mudanças pelo painel | 37 |
+| `oferta-e2e.mjs` | Preço, desconto, validade do desconto abaixo do preço (com data, último dia ou sem data), nome da promoção na oferta e no aviso de saída (e fora da página inicial), mudanças pelo painel | 37 |
 | `natal-e2e.mjs` | Virada para a Promoção de Natal: R$ 19,89 para resultados novos, R$ 16,90 para os antigos, uma vez só; depois de 26/12 o preço continua, sem o nome | 9 |
 | `paginas-e2e.mjs` | Páginas de busca (3 comparativas e 7 por cargo): preço do painel, botão, FAQ, dados estruturados, links, robots, sitemap e telas em 320, 390 e 1280 px | 100 |
 | `responsivo-e2e.mjs` | Celulares de 320, 360 e 375 px: nada passa da largura da tela (início, quiz passo a passo, envio, resultado, privacidade, reembolso), a barra de baixo do quiz não cobre links, botões nem campos, e início e resultado levam às condições de reembolso | 69 |

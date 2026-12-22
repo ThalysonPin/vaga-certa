@@ -394,8 +394,6 @@ async function landingHtml(req) {
   return lpCache
     .replace(/\{\{CIDADE_EM\}\}/g, cid ? `em <b class="cidade">${cid}</b>` : 'na sua cidade')
     .replace(/\{\{CIDADE_DE\}\}/g, cid ? `de ${cid}` : 'da sua cidade')
-    .replace(/<!--PROMO-->([\s\S]*?)<!--\/PROMO-->/g, (_, bloco) => of.nome && of.fim && of.desconto && config.paymentMode !== 'desligado'
-      ? bloco.replace('{{PROMO_NOME}}', () => esc(of.nome)).replace('{{PROMO_TXT}}', `${of.desconto}% de desconto${of.garantido ? ', preço garantido até ' + of.fim.split('-').reverse().join('/') : of.fim === of.hoje ? ' só até hoje, às 23h59' : ' até ' + of.fim.split('-').reverse().join('/')}`) : '')
     .replace(/<!--RESULTADO-->([\s\S]*?)<!--\/RESULTADO-->/g, (_, bloco) => res.texto ? bloco.replace(/\{\{RES_NUM\}\}/g, esc(res.numero || '')).replace(/\{\{RES_TXT\}\}/g, esc(res.texto)) : '')
     .replace(/\{\{PRECO_POR\}\}/g, brl(of.por))
     .replace(/\{\{PRECO_DE\}\}/g, of.promo ? `<s class="price__old">${brl(of.de)}</s>` : '')

@@ -259,9 +259,6 @@ mark { background: linear-gradient(transparent 12%, #FFE27A 12%, #FFE27A 88%, tr
 }
 
 /* Cidade do visitante */
-.promo { margin: 0.9rem 0 0; padding: 0.5rem 0.9rem; border-radius: 0.9rem; background: #FFF1D6; color: #7A3400; font-size: 0.92rem; line-height: 1.35; text-align: center; text-wrap: balance; }
-.promo b { font-weight: 600; }
-.promo b::after { content: ':'; }
 .hero__pin { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0 0 1.1rem; padding: 0.38rem 0.85rem 0.38rem 0.6rem; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px #DCE5F5, 0 6px 16px -10px hsl(var(--sc-shadow-color) / 0.4); font-size: 0.92rem; color: var(--sc-ink-soft); }
 .hero__pin svg { width: 17px; height: 17px; color: var(--sc-accent); }
 .hero__pin .cidade { color: var(--sc-ink); font-weight: 600; }

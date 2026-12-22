@@ -97,7 +97,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 
 ### Oferta por tempo limitado
 - Sem data de fim (`ofertaFim` vazio), a oferta diz que o desconto "acaba em breve". Com data, vale até o fim desse dia (fuso de MS) e depois a página cobra o preço de comparação. O valor fica travado no Pix já gerado.
-- `ofertaNome` dá nome à promoção (página inicial, oferta e aviso de saída). `precoAntigo` (`{ ate, por, de }`) mantém o preço de quem gerou o resultado antes de `ate`: `oferta(r)` com o pedido respeita isso, `oferta()` é a oferta de quem chega agora. Com `ofertaManter`, o preço com desconto continua depois de `ofertaFim` (sai só o nome), e as páginas dizem "preço garantido até".
+- `ofertaNome` dá nome à promoção (oferta e aviso de saída; a página inicial não mostra). `precoAntigo` (`{ ate, por, de }`) mantém o preço de quem gerou o resultado antes de `ate`: `oferta(r)` com o pedido respeita isso, `oferta()` é a oferta de quem chega agora. Com `ofertaManter`, o preço com desconto continua depois de `ofertaFim` (sai só o nome), e as páginas dizem "preço garantido até".
 - Virada de Natal (`NATAL` em `server.js`): na primeira vez que sobe com R$ 16,90/R$ 91,00 salvos, troca para R$ 19,89 com o nome "Promoção de Natal" até 26/12/2026, liga `ofertaManter` e grava `precoAntigo`. Não repete.
 
 ### Envio de arquivo grande
