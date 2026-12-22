@@ -138,6 +138,7 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 ## E-mail (`lib/email.js`)
 
 - Envio por SMTP com `nodemailer`, para qualquer provedor (`config.email`). TLS é obrigatório fora do localhost. Se o servidor mudar sem uma senha nova, a senha antiga é apagada.
+- Textos da recuperação por e-mail: `{vagas}` usa só nomes da lista do site (cargo digitado não entra) e `{botao}` marca o lugar do botão. `{promo}` e `{prazo}` vêm de `oferta(r)`: somem quando a promoção acaba e para quem tem outro preço. `textosAtuais` troca os textos padrão antigos pelos novos quando o servidor sobe; texto escrito no painel não muda.
 - Recuperação por e-mail: `lib/recuperacao.js` tem as regras e a conferência no gateway; `lib/email.js` entrega o canal (quem pode receber e como enviar). Configuração em `config.recuperacaoEmail`, registro em `DATA/recuperacao-email.json`.
 - Campanhas: públicos todos, compraram e não compraram, uma vez por pessoa. `DATA/email.json` guarda os ids dos pedidos, nunca os endereços; o e-mail é lido na hora do envio, então exclusão e descadastro valem para campanhas em andamento.
 - Um e-mail por vez, no ritmo por minuto e no limite em 24 h (que também conta a recuperação). Falha de senha, conexão ou remetente, ou 5 endereços recusados em seguida, pausa a campanha com o motivo. Se o servidor reiniciar durante um envio, aquele e-mail vira falha e não é repetido.

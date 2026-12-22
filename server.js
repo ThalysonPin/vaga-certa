@@ -133,9 +133,7 @@ if (salvo && !salvo.precoAntigo && config.preco.por === 16.9 && config.preco.de 
 config.recuperacao = { ...recuperacaoLib.PADRAO, ...(config.recuperacao || {}) };
 config.recuperacao.msg = { ...recuperacaoLib.MSG_PADRAO, ...(config.recuperacao.msg || {}) };
 config.email = { ...emailLib.PADRAO, ...(config.email || {}) };
-config.recuperacaoEmail = { ...emailLib.RECUP_PADRAO, ...(config.recuperacaoEmail || {}) };
-config.recuperacaoEmail.msg = { ...emailLib.MSG_PADRAO, ...(config.recuperacaoEmail.msg || {}) };
-config.recuperacaoEmail.assunto = { ...emailLib.ASSUNTO_PADRAO, ...(config.recuperacaoEmail.assunto || {}) };
+config.recuperacaoEmail = emailLib.textosAtuais(config.recuperacaoEmail);
 delete config.promoLimite; delete config.vendidas; // contador manual de vagas (substituído pela oferta por tempo)
 function chavesOpenRouter() {
   const lista = [...(config.apiKeys || []).map(k => k.key), config.apiKey, process.env.OPENROUTER_API_KEY].filter(Boolean);
@@ -1862,7 +1860,7 @@ async function adminEmail(req, res, p, m) {
   if (rota === '/testar') return json(res, 200, await correio.testar());
   if (rota === '/recuperacao/enviar-teste' || rota === '/campanha/enviar-teste') {
     if (!emailLib.limpo(b.para)) return erro('Informe um e-mail válido para receber o teste.');
-    if (rota.startsWith('/recuperacao')) return json(res, 200, await correio.testeRecup(b.para, oferta().por));
+    if (rota.startsWith('/recuperacao')) return json(res, 200, await correio.testeRecup(b.para, oferta()));
     const c = correio.validar({ publico: 'todos', ...b });
     return c.erro ? erro(c.erro) : json(res, 200, await correio.testeCampanha(c, b.para));
   }

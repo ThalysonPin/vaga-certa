@@ -564,13 +564,13 @@
       <label class="small" data-re-geral hidden style="display:flex;gap:0.4rem;align-items:center;padding-bottom:0.6rem"><input type="checkbox" id="reLembrete"> Enviar o lembrete</label>
     </div>
     <details><summary>Assuntos e textos dos e-mails</summary>
-      <p class="small">Use {nome}, {preco}, {nota} e {link}. O botão com o link do resultado e o link de descadastro entram sozinhos. Apague o texto para voltar ao padrão.</p>
+      <p class="small">Use {nome}, {vagas}, {preco}, {nota}, {link} e {garantia} (página com as condições). {promo} mostra a promoção da aba Pagamento e oferta, e {prazo} põe a data dela no assunto; os dois somem sozinhos quando ela acaba. *Asteriscos* deixam em negrito. Escreva {botao} sozinho em uma linha para escolher onde fica o botão; sem isso, ele vai no fim. O link de descadastro entra sozinho. Apague o texto e salve para voltar ao padrão.</p>
       <div data-re-geral hidden><div class="vc-field"><label for="reAssuntoResultado">Assunto: gerou o resultado e não gerou o Pix</label><input class="vc-input" id="reAssuntoResultado" maxlength="150"></div>
-      <div class="vc-field"><label for="reMsgResultado">Texto</label><textarea class="vc-input" id="reMsgResultado" rows="8"></textarea></div></div>
+      <div class="vc-field"><label for="reMsgResultado">Texto</label><textarea class="vc-input" id="reMsgResultado" rows="14"></textarea></div></div>
       <div class="vc-field"><label for="reAssuntoPix">Assunto: gerou o Pix e não pagou</label><input class="vc-input" id="reAssuntoPix" maxlength="150"></div>
-      <div class="vc-field"><label for="reMsgPix">Texto</label><textarea class="vc-input" id="reMsgPix" rows="8"></textarea></div>
+      <div class="vc-field"><label for="reMsgPix">Texto</label><textarea class="vc-input" id="reMsgPix" rows="14"></textarea></div>
       <div data-re-geral hidden><div class="vc-field"><label for="reAssuntoLembrete">Assunto: lembrete</label><input class="vc-input" id="reAssuntoLembrete" maxlength="150"></div>
-      <div class="vc-field"><label for="reMsgLembrete">Texto</label><textarea class="vc-input" id="reMsgLembrete" rows="5"></textarea></div></div>
+      <div class="vc-field"><label for="reMsgLembrete">Texto</label><textarea class="vc-input" id="reMsgLembrete" rows="14"></textarea></div></div>
     </details>
     <div class="row">
       <button class="vc-btn vc-btn--sm" id="reSalvar" type="button">Salvar</button>

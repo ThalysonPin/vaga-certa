@@ -122,7 +122,7 @@
   function para(id) { var v = $(id).value.trim(); if (!v) throw new Error('Informe seu e-mail para receber o teste.'); return v; }
   acao('reTeste', msgR, function () {
     var e = para('rePara'); msgR('Enviando…', true);
-    return salvarRecup().then(function () { return api('/recuperacao/enviar-teste', { para: e }); }).then(function (r) { msgR(r.ok ? 'E-mail de teste enviado. Confira também a caixa de spam.' : r.erro, r.ok); });
+    return salvarRecup().then(function () { return api('/recuperacao/enviar-teste', { para: e }); }).then(function (r) { msgR(r.ok ? (r.enviados > 1 ? r.enviados + ' e-mails de teste enviados, um de cada tipo.' : 'E-mail de teste enviado.') + ' Confira também a caixa de spam.' : r.erro, r.ok); });
   });
 
   acao('cpPrevia', msgC, function () {

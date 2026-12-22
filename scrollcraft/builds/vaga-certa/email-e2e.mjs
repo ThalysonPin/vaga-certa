@@ -133,7 +133,7 @@ const X = await novo({ email: 'carla@pessoa.test' }); await pix(X); // já se de
 await ate(async () => (await para('paula@pessoa.test')).length);
 await espera(3000);
 const mp = await para('paula@pessoa.test');
-ok(mp.length === 1 && mp[0].assunto === 'Paula, falta só o Pix para baixar seu currículo' && /R\$ 12,90/.test(mp[0].texto) && mp[0].html.includes(`/resultado/${P}`) && mp[0].sair, 'Pix pendente recebe um e-mail com preço, link e descadastro');
+ok(mp.length === 1 && mp[0].assunto === 'Paula, falta só o Pix do seu currículo' && /R\$ 12,90/.test(mp[0].texto) && mp[0].html.includes(`/resultado/${P}`) && mp[0].sair, 'Pix pendente recebe um e-mail com preço, link e descadastro');
 ok(!(await para('soresultado@pessoa.test')).length, 'quem não gerou Pix não recebe');
 ok(!(await para('pagou@pessoa.test')).length, 'gateway diz que pagou: não envia, mesmo sem webhook');
 ok((await para('carla@pessoa.test')).length === 1, 'quem se descadastrou não recebe recuperação');
@@ -141,7 +141,14 @@ ok(!(await para('antigo@pessoa.test')).length, 'pedido de antes de ligar não re
 await adm('email/recuperacao', { somentePix: false });
 await ate(async () => (await para('soresultado@pessoa.test')).length >= 2, 20000);
 const mq = await para('soresultado@pessoa.test');
-ok(mq.length === 2 && /currículo novo está pronto/.test(mq[0].assunto) && /continua guardado/.test(mq[1].assunto), 'todos que não pagaram: resultado e depois lembrete');
+ok(mq.length === 2 && /currículo ficou pronto/.test(mq[0].assunto) && /ainda está parado/.test(mq[1].assunto), 'todos que não pagaram: resultado e depois lembrete');
+ok(mq.concat(mp).every(m => !/\{\w+\}|undefined/.test(m.assunto + m.texto + m.html) && m.html.indexOf('border-radius:999px') < m.html.search(/responda este e-mail/i)), 'nenhuma marca sobra no texto e o botão vem antes da despedida');
+ok(mq.concat(mp).every(m => m.html.includes('/reembolso"') && /100% do seu dinheiro/.test(m.texto) && !/7 dias|Promoção/.test(m.texto + m.assunto)), 'todos falam da garantia com o link das condições; sem promoção ativa, nada de promoção');
+const fimPromo = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+await adm('config', { ofertaFim: fimPromo, ofertaNome: 'Promoção de Natal', ofertaManter: true });
+await adm('email/recuperacao/enviar-teste', { para: 'teste@pessoa.test' });
+ok((await para('teste@pessoa.test')).every(m => m.assunto.includes('Promoção de Natal até ' + fimPromo.slice(8) + '/' + fimPromo.slice(5, 7)) && m.texto.includes('preço garantido até ' + fimPromo.split('-').reverse().join('/'))), 'com promoção ativa, assunto e texto trazem o nome e a data dela');
+ok((await para('teste@pessoa.test')).length === 3, 'o teste manda um e-mail de cada tipo em uso');
 await adm('email/recuperacao', { ativo: false });
 j = await adm('email');
 ok(j.relatorioRecuperacao.pessoas >= 2 && !j.recuperacao.ativo, 'relatório da recuperação conta os envios');
