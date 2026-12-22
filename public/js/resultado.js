@@ -8,7 +8,7 @@
   function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
   var FUNIL = { pix_copiado: 1, pix_falha_copia: 1, up_pix_copiado: 1, up_pix_falha_copia: 1, resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; if (FUNIL[n]) metrica(n); try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
-  /* Eventos de anúncio (consent.js): só com aceite. R.mt não vem para menor de 18 anos nem com a integração desligada. */
+  /* Eventos de anúncio (consent.js). R.mt não vem para menor de 18 anos nem com a integração desligada. */
   function anuncio(ev, o) { if (!R || !R.mt) return; if (window.vcMeta) window.vcMeta(ev, o); else (window.vcMtq = window.vcMtq || []).push([ev, o]); }
   function valorBRL(v) { return { value: v, currency: 'BRL' }; }
   function anuncioCompra(antes) {
@@ -18,6 +18,7 @@
   }
   function anuncioVisita() {
     var novo = false;
+    anuncio('PageView', { ped: id });
     try { novo = sessionStorage.getItem('vc_lead') === id; if (novo) sessionStorage.removeItem('vc_lead'); } catch (_) { /* sem armazenamento */ }
     if (novo) anuncio('Lead', { id: 'lead.' + (R.mt && R.mt.h), ped: id });
     if (!R.pago) anuncio('ViewContent', { ped: id, dados: valorBRL(R.preco.por) });
@@ -100,7 +101,7 @@
       planBlock(R.plano, paid) + '</details></div>';
     if (!paid) html += '<a class="backOffer" href="#liberar">Voltar à oferta e liberar meus arquivos ↑</a>';
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
-      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/reembolso">Garantia e reembolso</a> · <a href="/privacidade" data-cookies>Cookies</a></p></footer>';
+      '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/reembolso">Garantia e reembolso</a> · <a href="/privacidade#cookies">Cookies</a></p></footer>';
 
     app.innerHTML = html;
     updatePlan(false);
@@ -236,9 +237,29 @@
     return valor > 0 && valor !== R.preco.por ? { por: valor, promo: false } : R.preco;
   }
 
+  // O que diferencia a Vaga Certa. O suporte só aparece se houver WhatsApp configurado no painel.
+  function perksBlock() {
+    var item = function (icone, titulo, texto) {
+      return '<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icone + '</svg><p><b>' + titulo + '</b>' + texto + '</p></li>';
+    };
+    return '<ul class="perks">' +
+      item('<path d="M12 12c-2-2.7-3.6-4-5.5-4a4 4 0 0 0 0 8c1.9 0 3.5-1.3 5.5-4s3.6-4 5.5-4a4 4 0 0 1 0 8c-1.9 0-3.5-1.3-5.5-4Z"/>', 'Acesso vitalício', 'Pague uma vez e baixe seus arquivos de novo sempre que precisar.') +
+      (R.suporte ? item('<path d="M20.5 11.7a8.3 8.3 0 0 1-12.2 7.3L3.5 20.5l1.5-4.7a8.3 8.3 0 1 1 15.5-4.1Z"/><path d="M8.8 10.3h6.4M8.8 13.6h4"/>', 'Suporte 100% humanizado', 'Uma pessoa de verdade responde você no WhatsApp.') : '') + '</ul>';
+  }
+  // Print real enviado pelo painel. Sem print, nada aparece.
+  function depoimentoBlock() {
+    var d = R.depoimento;
+    if (!d) return '';
+    return '<figure class="depo"><figcaption>Quem usou conta</figcaption><img src="' + esc(d.url) + '" alt="' + esc('Conversa no WhatsApp' + (d.texto ? ': ' + d.texto : ' com o depoimento de um cliente')) + '"' +
+      (d.largura && d.altura ? ' width="' + d.largura + '" height="' + d.altura + '"' : '') + ' loading="lazy" decoding="async"></figure>';
+  }
+
   function offerBlock() {
     var pr = precoAtual();
-    var validade = pr.promo && pr.fim ? (pr.fim === pr.hoje ? 'Desconto até hoje às 23h59' :
+    // Promoção com nome (ex.: Natal): nome e data completa acima do preço. Sem nome: só o prazo, abaixo dele.
+    var promo = pr.promo && pr.nome ? '<p class="offer__promo"><b>' + esc(pr.nome) + '</b>' +
+      (pr.fim ? (pr.garantido ? ' · preço garantido até ' + pr.fim.split('-').reverse().join('/') : pr.fim === pr.hoje ? ' · só até hoje, às 23h59' : ' · até ' + pr.fim.split('-').reverse().join('/')) : '') + '</p>' : '';
+    var validade = !promo && pr.promo && pr.fim ? (pr.fim === pr.hoje ? 'Desconto até hoje às 23h59' :
       'Desconto até ' + pr.fim.slice(8,10) + '/' + pr.fim.slice(5,7)) : '';
     return '<section class="offer" id="liberar" aria-labelledby="h-o">' +
       '<h2 class="rh2" id="h-o">Tudo para enviar sua candidatura</h2>' +
@@ -248,18 +269,18 @@
       (R.fotoPro ? '<li id="bonusFoto"><b>Modelo extra com foto profissional</b><small>Sua foto com fundo e roupa de estúdio, gerada por IA.</small></li>' : '') +
       '</ul><details class="extras"><summary>Bônus de LinkedIn e grupo de vagas</summary>' +
       '<p><b>Análise do LinkedIn</b> pelo WhatsApp em até 48 horas após o envio do perfil.</p>' +
-      '<p><b>Grupo de vagas no WhatsApp.</b> Você entra na lista para receber o convite quando o grupo abrir, em 2027.</p></details>' +
-      '<div class="checkout"><p class="offer__price">' +
+      '<p><b>Grupo de vagas no WhatsApp.</b> Você entra na lista para receber o convite quando o grupo abrir, em 2027.</p></details>' + perksBlock() +
+      '<div class="checkout">' + promo + '<p class="offer__price">' +
         (pr.promo ? '<del class="vc-price-old">' + money(pr.de) + '</del>' : '') +
         '<strong>' + money(pr.por) + '</strong>' +
         (pr.promo && pr.desconto ? '<span class="offer__off">−' + pr.desconto + '%</span>' : '') + '</p>' +
-      '<p class="vc-note">Pagamento único via Pix · Sem assinatura</p>' +
+      '<p class="vc-note">Pagamento único via Pix · Sem assinatura · Acesso vitalício</p>' +
       (validade ? '<p class="validity">' + esc(validade) + '</p>' : '') +
       '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Gerar Pix de ' + money(pr.por) + '</button>') + '</div>' +
       '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +
       '<p class="vc-note">Baixe os PDFs aqui após a confirmação do Pix.</p></div>' +
       '<div class="guarantee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor. <a href="/reembolso" target="_blank" rel="noopener">Veja as condições</a>.</p></div></section>';
+      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor. <a href="/reembolso" target="_blank" rel="noopener">Veja as condições</a>.</p></div>' + depoimentoBlock() + '</section>';
   }
 
   function fotoDownload() {
@@ -279,6 +300,7 @@
       fotoDownload() +
       pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
       '<p class="vc-note">' + saveHint() + '</p>' +
+      '<p class="vc-note"><b>Seu acesso é vitalício.</b> Guarde o link desta página para baixar de novo quando precisar.</p>' +
       (R.suporte ? '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
         '<a class="vc-btn vc-btn--ghost" href="' + suporteUrl() + '" target="_blank" rel="noopener">WhatsApp ' + R.suporte.rotulo + '</a></div>' : '') +
       '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
@@ -287,7 +309,7 @@
       '<div class="vip">' +
         '<div class="vipcard"><h3>LinkedIn</h3><p>Cole o link do seu perfil.</p>' +
           (v.linkedin ? '<p class="vip-done">Recebido! A análise chega no seu WhatsApp em até 48 h.</p>' : '') +
-          '<form data-vip="linkedin"><label class="sr-only" for="li">Link do LinkedIn</label><input class="vc-input" id="li" data-clarity-mask="true" name="linkedin" placeholder="linkedin.com/in/seu-nome" maxlength="200" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
+          '<form data-vip="linkedin"><label class="sr-only" for="li">Link do LinkedIn</label><input class="vc-input" id="li" data-clarity-mask="true" name="linkedin" placeholder="linkedin.com/in/seu-nome" maxlength="400" autocomplete="off"><button class="vc-btn" type="submit">Enviar</button></form></div>' +
         '<div class="vipcard"><h3>Grupo secreto no WhatsApp</h3><p>Você está na lista. O convite chega no seu WhatsApp quando o grupo abrir, em 2027.</p></div>' +
       '</div></section>';
   }

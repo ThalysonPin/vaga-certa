@@ -46,40 +46,43 @@ async function pessoa(antes) {
   return v;
 }
 
-// ---------------------------------------------------------------- aceite e recusa
+// ---------------------------------------------------------------- toda visita conta, sem aviso
 let v = await pessoa();
-await v.pg.goto(BASE + '/'); await v.pg.waitForSelector('#vcCk'); await espera(400);
-ok(!v.script && !v.meta.length && !(await log()).length, 'antes de escolher, nada vai para a Meta');
-ok(/anúncios \(Meta/.test(await v.pg.textContent('#vcCk')), 'aviso de cookies fala dos anúncios da Meta');
-await v.pg.screenshot({ path: 'lab/meta/aviso-390.png' });
-await v.pg.click('[data-ck=nao]'); await v.pg.goto(BASE + '/quiz'); await espera(500);
-ok(!v.meta.length && !(await log()).length, '"Só os necessários": nada vai para a Meta');
-ok((await v.cx.cookies()).find(c => c.name === 'vc_mkt')?.value === '0', 'servidor fica sabendo da recusa');
-await v.cx.close();
-
-v = await pessoa({ vc_cookies: 'sim' });
-await v.pg.goto(BASE + '/'); await v.pg.waitForSelector('#vcCk'); await espera(300);
-ok(!v.meta.length, 'quem aceitou só análise antes vê o aviso de novo, e o Pixel espera');
-await v.pg.click('[data-ck=sim]'); await ate(() => v.track('PageView').length); await ate(async () => (await api('PageView')).length);
+await v.pg.goto(BASE + '/'); await ate(() => v.track('PageView').length); await ate(async () => (await api('PageView')).length);
+ok(!await v.pg.locator('#vcCk').count(), 'primeira visita: sem aviso de cookies');
 let pv = v.track('PageView')[0], a = (await api('PageView'))[0];
-ok(v.script === 1 && v.fbq.some(x => x[0] === 'init' && x[1] === '1234567890'), 'aceitou: Pixel carrega com o número do servidor');
+ok(v.script === 1 && v.fbq.some(x => x[0] === 'init' && x[1] === '1234567890'), 'primeira visita: Pixel carrega com o número do servidor');
 ok(v.fbq.findIndex(x => x[0] === 'set' && x[1] === 'autoConfig' && x[2] === false) < v.fbq.findIndex(x => x[0] === 'init'), 'leitura automática de botões e formulários desligada antes do início');
 ok(pv[3].eventID && a.event_id === pv[3].eventID, 'PageView: mesmo event_id no Pixel e na API');
 ok(a.action_source === 'website' && a.user_data.client_user_agent === UA && a.user_data.client_ip_address && a.event_source_url.endsWith('/') && Math.abs(a.event_time - Date.now() / 1000) < 30, 'API recebe os campos exigidos');
-await v.pg.goto(BASE + '/privacidade'); await v.pg.click('[data-cookies]'); await v.pg.waitForSelector('#vcCk');
-await Promise.all([v.pg.waitForEvent('load'), v.pg.click('[data-ck=nao]')]); await espera(300);
+for (const p of ['/quiz', '/privacidade', '/reembolso']) { const q = v.track('PageView').length; await v.pg.goto(BASE + p); await ate(() => v.track('PageView').length > q); }
+await ate(async () => (await api('PageView')).length === 4);
+ok(v.track('PageView').length === 4 && (await api('PageView')).length === 4, 'todas as páginas mandam um PageView pelo Pixel e um pela API');
+// Botão da política: desliga e liga de novo
+await v.pg.goto(BASE + '/privacidade'); await ate(async () => (await api('PageView')).length === 5);
+ok(/Ligados/.test(await v.pg.textContent('[data-cookies-estado]')), 'política mostra que análise e anúncios estão ligados');
+await Promise.all([v.pg.waitForEvent('load'), v.pg.click('[data-cookies]')]); await espera(300);
+ok(/Desligados/.test(await v.pg.textContent('[data-cookies-estado]')) && (await v.cx.cookies()).find(c => c.name === 'vc_mkt')?.value === '0', 'desligou na política: a página confirma e o servidor fica sabendo');
 const antes = (await log()).length, s1 = v.script; await v.pg.goto(BASE + '/'); await espera(500);
-ok(v.script === s1 && (await log()).length === antes && !(await v.cx.cookies()).some(c => /^_fb/.test(c.name)), 'retirou o aceite: Pixel e API param e os cookies da Meta somem');
+ok(v.script === s1 && (await log()).length === antes && !(await v.cx.cookies()).some(c => /^_fb/.test(c.name)), 'desligado: Pixel e API param e os cookies da Meta somem');
+await v.pg.goto(BASE + '/privacidade'); await v.pg.click('[data-cookies]'); await ate(() => v.script > s1); await ate(async () => (await log()).length > antes);
+ok((await log()).length > antes && !(await v.cx.cookies()).some(c => c.name === 'vc_mkt'), 'ligou de novo: Pixel e API voltam');
+await v.cx.close();
+v = await pessoa({ vc_cookies: 'nao', vc_ads: 'nao' });
+const antes2 = (await log()).length; await v.pg.goto(BASE + '/'); await espera(500);
+ok(!v.meta.length && (await log()).length === antes2, 'quem recusou no aviso antigo continua de fora');
 await v.cx.close();
 
-// ---------------------------------------------------------------- funil de quem aceitou
-v = await pessoa({ vc_cookies: 'sim', vc_ads: 'sim' });
+// ---------------------------------------------------------------- funil
+v = await pessoa({ vc_cookies: 'sim' });
 await v.pg.goto(BASE + '/quiz'); await ate(() => v.track('PageView').length);
 const id = await novo(), h = sha('vaga-certa:' + id).slice(0, 24);
 await v.pg.evaluate(i => sessionStorage.setItem('vc_lead', i), id);
 const scripts = v.script;
 await v.pg.goto(`${BASE}/resultado/${id}`); await ate(() => v.im('ViewContent').length); await ate(async () => (await api('ViewContent')).length);
 ok(v.script === scripts, 'página do resultado não carrega o fbevents.js');
+const vr = v.im('PageView')[0]; await ate(async () => (await api('PageView', vr?.eid)).length);
+ok(vr?.dl === BASE + '/resultado' && (await api('PageView', vr.eid)).length === 1, 'resultado também manda PageView, com o endereço limpo');
 let l = v.im('Lead')[0]; a = (await api('Lead'))[0];
 ok(l?.eid === 'lead.' + h && a?.event_id === l.eid, 'Lead: mesmo event_id no Pixel e na API');
 ok(a.user_data.em[0] === sha('marcela@pessoa.test') && a.user_data.ph[0] === sha('5567991234567'), 'e-mail e telefone vão normalizados e com SHA-256');
@@ -105,7 +108,7 @@ ok(await v.pg.evaluate(() => document.referrer) === BASE + '/', 'sair do resulta
 
 // ---------------------------------------------------------------- compra com a página fechada (webhook)
 const id2 = await novo({ nome: 'Rosana Prado', email: 'rosana@pessoa.test' });
-const ck = 'vc_mkt=1; _fbp=fb.1.1700000000000.5; _fbc=fb.1.1700000000000.AbC-1_x', H = extra => ({ 'Content-Type': 'application/json', 'User-Agent': UA, 'X-Forwarded-For': `10.9.1.${++n}`, ...extra });
+const ck = '_fbp=fb.1.1700000000000.5; _fbc=fb.1.1700000000000.AbC-1_x', H = extra => ({ 'Content-Type': 'application/json', 'User-Agent': UA, 'X-Forwarded-For': `10.9.1.${++n}`, ...extra });
 const checkout = (i, cookie) => fetch(`${BASE}/api/checkout/${i}`, { method: 'POST', headers: H(cookie ? { Cookie: cookie } : {}), body: '{"cpf":"52998224725"}' }).then(r => r.json());
 const webhook = async i => { const cid = rec(i).cobranca.id; await fetch(`${MOCKAS}/__pay/${cid}`); return fetch(`${BASE}/api/pagamento/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'asaas-access-token': whToken }, body: JSON.stringify({ id: 'evt', event: 'PAYMENT_RECEIVED', payment: { id: cid, value: 12.9, status: 'RECEIVED', externalReference: i } }) }); };
 await checkout(id2, ck); await webhook(id2); await webhook(id2);
@@ -114,29 +117,32 @@ await ate(async () => (await api('Purchase', 'compra.' + cod(id2))).length); awa
 a = await api('Purchase', 'compra.' + cod(id2));
 ok(a.length === 1 && a[0].user_data.fbc === 'fb.1.1700000000000.AbC-1_x' && a[0].user_data.em[0] === sha('rosana@pessoa.test'), 'webhook manda a compra uma vez, com o clique do anúncio');
 
-const recusou = await novo(), semEscolha = await novo(), jovem = await novo({ idade: '16' }), mudou = await novo();
-await checkout(recusou, 'vc_mkt=0'); await checkout(semEscolha); await checkout(jovem, ck); await checkout(mudou, ck);
-ok(rec(mudou).mkt && !rec(recusou).mkt && !rec(semEscolha).mkt && !rec(jovem).mkt, 'só o pedido de quem aceitou, com 18 anos ou mais, guarda dados de anúncio');
+const recusou = await novo(), semCookie = await novo(), jovem = await novo({ idade: '16' }), mudou = await novo();
+await checkout(recusou, 'vc_mkt=0'); await checkout(semCookie); await checkout(jovem, ck); await checkout(mudou, ck);
+ok(rec(mudou).mkt && rec(semCookie).mkt && !rec(recusou).mkt && !rec(jovem).mkt, 'pedido guarda dados de anúncio, menos o de quem desligou e o de menor de 18');
 await fetch(`${BASE}/api/checkout/${mudou}/status`, { headers: H({ Cookie: 'vc_mkt=0' }) });
-ok(!rec(mudou).mkt, 'mudou de ideia antes de pagar: os dados de anúncio são apagados do pedido');
-for (const i of [recusou, semEscolha, jovem, mudou]) await webhook(i);
-await espera(600);
+ok(!rec(mudou).mkt, 'desligou antes de pagar: os dados de anúncio são apagados do pedido');
+for (const i of [recusou, semCookie, jovem, mudou]) await webhook(i);
+await ate(async () => (await api('Purchase', 'compra.' + cod(semCookie))).length); await espera(400);
 const compras = await api('Purchase');
-ok(![recusou, semEscolha, jovem, mudou].some(i => compras.some(e => e.event_id.endsWith(cod(i)))) && rec(jovem).pago, 'compra de quem recusou, não escolheu ou é menor não é enviada');
+ok(compras.some(e => e.event_id === 'compra.' + cod(semCookie)), 'compra sem nenhum cookie da Meta também é enviada');
+ok(![recusou, jovem, mudou].some(i => compras.some(e => e.event_id.endsWith(cod(i)))) && rec(jovem).pago, 'compra de quem desligou ou é menor não é enviada');
 const manual = await novo(); await checkout(manual, ck); await adm(`resultados/${manual}/pago`, { pago: true }); await espera(400);
 ok(!(await api('Purchase', 'compra.' + cod(manual))).length, 'liberar no painel não vira compra na Meta');
 
-const outro = await pessoa({ vc_cookies: 'sim', vc_ads: 'sim' }), idJ = await novo({ idade: '17' });
+const outro = await pessoa(), idJ = await novo({ idade: '17' });
 await outro.pg.goto(`${BASE}/resultado/${idJ}`); await outro.pg.waitForSelector('#pay'); await espera(600);
 ok(!outro.meta.length, 'resultado de menor de idade não manda nada pelo Pixel');
+const direto = await pessoa(); await direto.pg.goto(`${BASE}/resultado/${await novo()}`); await ate(() => direto.im('PageView').length);
+ok(/^fb\.1\.\d{13}\.\d{10}$/.test(direto.im('PageView')[0]?.fbp || ''), 'quem chega direto no resultado também ganha o identificador da Meta');
 
 // ---------------------------------------------------------------- abuso, falhas e sigilo
 const total = (await log()).length;
-const post = (b, cookie = 'vc_mkt=1') => fetch(`${BASE}/api/meta`, { method: 'POST', headers: H({ Cookie: cookie }), body: typeof b === 'string' ? b : JSON.stringify(b) });
+const post = (b, cookie = '') => fetch(`${BASE}/api/meta`, { method: 'POST', headers: H({ Cookie: cookie }), body: typeof b === 'string' ? b : JSON.stringify(b) });
 await post({ ev: 'Purchase', id: 'forjado.12345', pg: '/' }); await post({ ev: 'PageView', id: 'x.12345678', pg: '/resultado/' + id }); await post('{lixo');
-await post({ ev: 'PageView', id: 'x.12345678', pg: '/' }, ''); await post({ ev: 'Lead', pg: '/resultado', ped: '../config' });
+await post({ ev: 'PageView', id: 'x.12345678', pg: '/' }, 'vc_mkt=0'); await post({ ev: 'Lead', pg: '/resultado', ped: '../config' });
 await espera(400);
-ok((await log()).length === total, 'compra forjada, endereço com código, lixo e pedido sem aceite são ignorados');
+ok((await log()).length === total, 'compra forjada, endereço com código, lixo e visita de quem desligou são ignorados');
 await fetch(`${META}/__erro?s=400`); await post({ ev: 'PageView', id: 'erro.12345678', pg: '/' });
 const st = await ate(async () => { const m = (await adm('config')).meta; return m.falhas ? m : null; });
 ok(st && /Token inválido/.test(st.erro) && !JSON.stringify(await adm('config')).includes('token-de-teste'), 'painel mostra o erro da Meta sem mostrar o token');
@@ -147,7 +153,7 @@ await adminPg.goto(`${BASE}/admin-secret#site`); await adminPg.waitForFunction((
 ok(/Pixel 1234567890 ligado\. API de Conversões ligada/.test(await adminPg.textContent('#metaInfo')), 'painel mostra Pixel e API ligados');
 
 const tudo = JSON.stringify((await log()).map(e => e._url + e._corpo)) + decodeURIComponent(v.meta.join(' '));
-const ids = [id, id2, recusou, semEscolha, jovem, mudou, manual, idJ];
+const ids = [id, id2, recusou, semCookie, jovem, mudou, manual, idJ];
 ok(!ids.some(i => tudo.includes(i)), 'nenhum código de pedido chega à Meta');
 const achou = [...tudo.matchAll(/marcela|teixeira|rosana|prado|pessoa\.test|99123-?4567|52998224725/gi)].map(x => tudo.slice(Math.max(0, x.index - 45), x.index + 45));
 ok(!achou.length, 'nenhum nome, e-mail, telefone ou CPF legível chega à Meta ' + achou.join(' || '));

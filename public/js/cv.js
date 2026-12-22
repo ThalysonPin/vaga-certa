@@ -62,7 +62,7 @@
   function contatoLinha(p) {
     var c = contatos(p);
     if (p.idade) c.push(esc(p.idade) + ' anos');
-    return '<p class="cv__contact">' + c.join(' | ') + '</p>';
+    return '<p class="cv__contact">' + c.map(function (x) { return x.length <= 60 ? '<span>' + x + '</span>' : x; }).join(' | ') + '</p>';
   }
 
   /* Uma coluna, na mesma ordem do PDF (lido por sistemas de triagem/ATS). */

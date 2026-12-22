@@ -29,7 +29,7 @@ const locs = [...st.matchAll(/<loc>([^<]+)<\/loc>/g)].map(x => x[1]);
 const base = sm.replace(/\/sitemap\.xml$/, '');
 ok(s.status === 200 && /xml/.test(s.headers.get('content-type')) && st.startsWith('<?xml') && st.includes('http://www.sitemaps.org/schemas/sitemap/0.9'), 'sitemap.xml existe e é XML de sitemap');
 ok(locs.includes(base + '/') && locs.includes(base + '/quiz') && locs.includes(base + '/privacidade') && locs.includes(base + '/reembolso'), 'sitemap tem início, quiz, privacidade e reembolso: ' + locs.join(', '));
-ok(locs.every(u => u.startsWith(base + '/')) && !locs.some(u => /resultado|curriculo|admin|parceiro|api/.test(u)), 'sitemap só tem páginas públicas, no mesmo endereço do robots.txt');
+ok(locs.every(u => u.startsWith(base + '/')) && !locs.some(u => /\/(resultado|admin|parceiro|api)|\/curriculo\/[^/]*\//.test(u)), 'sitemap só tem páginas públicas, no mesmo endereço do robots.txt');
 ok(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/.test(st), 'sitemap informa a data da última mudança');
 
 // Títulos, descrições e endereço canônico de cada página

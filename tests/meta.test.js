@@ -25,7 +25,7 @@ test('normaliza e codifica e-mail e telefone', () => {
 
 test('currículo e e-books são duas compras, cada uma enviada uma vez', async t => {
   const { m, envios } = preparar(t), r = pago();
-  m.anotar(r, req('1')); m.pedido(r); m.anotar(r, req('1')); m.pedido(r);
+  m.anotar(r, req()); m.pedido(r); m.anotar(r, req()); m.pedido(r);
   r.upsell = { pago: true, pagoEm: new Date().toISOString(), pagamento: { valor: 9.9 } }; r.met.uv = 1;
   m.pedido(r); m.pedido(r); await pausa(5);
   assert.deepEqual(envios.map(e => [e.data[0].event_id, e.data[0].custom_data.value]), [['compra.' + codigo(r.id), 12.9], ['extra.' + codigo(r.id), 9.9]]);
@@ -34,17 +34,27 @@ test('currículo e e-books são duas compras, cada uma enviada uma vez', async t
 
 test('venda antiga, venda de teste e token ausente não enviam nada', async t => {
   const { m, envios } = preparar(t);
-  for (const r of [pago({ pagoEm: '2026-01-01T00:00:00Z' }), pago({ met: {} })]) { m.anotar(r, req('1')); m.pedido(r); }
+  for (const r of [pago({ pagoEm: '2026-01-01T00:00:00Z' }), pago({ met: {} })]) { m.anotar(r, req()); m.pedido(r); }
   const semToken = preparar(t, { ambiente: { META_PIXEL_ID: '1234567890' } }), r = pago();
-  semToken.m.anotar(r, req('1')); semToken.m.pedido(r); await pausa(5);
+  semToken.m.anotar(r, req()); semToken.m.pedido(r); await pausa(5);
   assert.equal(envios.length + semToken.envios.length, 0);
   assert.equal(r.mkt, undefined);
 });
 
 test('tenta de novo quando a Meta cai e desiste quando ela recusa, sem expor o token', async t => {
   const { m, envios } = preparar(t, { respostas: [500, 200, 400] });
-  let r = pago(); m.anotar(r, req('1')); m.pedido(r); await pausa(40);
+  let r = pago(); m.anotar(r, req()); m.pedido(r); await pausa(40);
   assert.deepEqual([envios.length, m.status().enviados, m.status().erro], [2, 1, '']);
-  r = pago({ id: 'pedido-secreto-2' }); m.anotar(r, req('1')); m.pedido(r); await pausa(40);
+  r = pago({ id: 'pedido-secreto-2' }); m.anotar(r, req()); m.pedido(r); await pausa(40);
   assert.deepEqual([envios.length, m.status().falhas, m.status().erro], [3, 1, 'falhou ***']);
+});
+
+test('quem desligou os anúncios não gera compra nem evento do navegador', async t => {
+  const { m, envios } = preparar(t), r = pago(), ev = { ev: 'PageView', id: 'visita.12345678', pg: '/' }, dep = { readResult: async () => null, preco: () => 12.9 };
+  m.anotar(r, req()); assert.equal(r.mkt.ua, 'UA');
+  m.anotar(r, req('0')); m.pedido(r);
+  assert.equal(await m.doNavegador(req('0'), ev, dep), false);
+  assert.equal(await m.doNavegador(req(), ev, dep), true);
+  await pausa(5);
+  assert.deepEqual([r.mkt, envios.map(e => e.data[0].event_name)], [undefined, ['PageView']]);
 });

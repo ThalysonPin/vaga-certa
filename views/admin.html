@@ -65,6 +65,27 @@
   @media (max-width: 560px) { #aba-email .grid2 { grid-template-columns: 1fr; } #aba-email .seg, #aba-recuperacao .seg { flex-wrap: wrap; border-radius: 18px; } }
   .pager[hidden] { display: none; }
   .utm b { font-weight: 600; }
+  /* Resultados: a lista usa a largura da tela, e as abas não saem do lugar. */
+  @media (min-width: 76rem) { #aba-resultados { --larg: min(100vw - 2 * var(--sc-gutter) - 1.2rem, 112rem); width: var(--larg); margin-inline: calc((100% - var(--larg)) / 2); } }
+  .rs-filtros { display: grid; grid-template-columns: minmax(0, 1fr) 18rem 12.5rem auto; gap: 0.9rem 0.8rem; align-items: end; }
+  .rs-filtros .vc-input { width: 100%; min-width: 0; height: 3.3rem; }
+  .rs-periodo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.2rem; }
+  .rs-periodo .mt-pers { flex-basis: auto; align-items: center; } .rs-periodo .mt-pers label { display: flex; align-items: center; gap: 0.45rem; }
+  .mt-pers input { font: inherit; }
+  .rs-filtros > p { grid-column: 1 / -1; margin: 0; }
+  .rs-info:empty { display: none; }
+  .rs-lgpd { padding-top: 1.1rem; border-top: 1px solid #E8EDF5; }
+  #aba-resultados th { white-space: nowrap; } #aba-resultados td { padding-block: 0.95rem; line-height: 1.45; }
+  #aba-resultados td:nth-child(1) { min-width: 6rem; } #aba-resultados td:nth-child(2) { min-width: 13rem; overflow-wrap: anywhere; } #aba-resultados td:nth-child(3) { min-width: 12rem; max-width: 19rem; overflow-wrap: anywhere; }
+  #aba-resultados td:nth-child(4) { min-width: 9rem; }
+  @media (min-width: 76rem) and (max-width: 94rem) { /* notebook: colunas mais justas, para os botões caberem */
+    #aba-resultados table { font-size: 0.85rem; } #aba-resultados :is(th, td) { padding-inline: 0.4rem; }
+    #aba-resultados td:nth-child(1) { min-width: 5.2rem; } #aba-resultados td:nth-child(2) { min-width: 9.5rem; } #aba-resultados td:nth-child(3) { min-width: 8rem; } #aba-resultados td:nth-child(4) { min-width: 7rem; }
+    #aba-resultados td.row { gap: 0.4rem 0.6rem; } #aba-resultados td .vc-btn--sm { padding-inline: 0.8rem; }
+  }
+  .rs-li a { font-weight: 600; } .rs-li + .rs-li { margin-top: 0.4rem; }
+  @media (max-width: 900px) { .rs-filtros { grid-template-columns: 1fr 1fr; } .rs-busca, .rs-filtros > .vc-btn { grid-column: 1 / -1; } }
+  @media (max-width: 640px) { .rs-filtros { grid-template-columns: minmax(0, 1fr); } .rs-periodo .mt-pers { flex-basis: 100%; } .rs-periodo .mt-pers label { display: grid; } }
   /* Métricas */
   .mt-per { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--sc-surface); box-shadow: inset 0 0 0 1px #DFE6F1; }
   .mt-per button { border: 0; background: none; padding: 0.45rem 0.85rem; border-radius: 999px; font: 500 0.9rem/1 inherit; font-family: inherit; color: var(--sc-ink-soft); cursor: pointer; }
@@ -149,6 +170,7 @@
     margin: -0.6rem calc(var(--sc-gutter) * -1) 0; padding: 0.6rem var(--sc-gutter); background: var(--sc-surface);
     box-shadow: 0 1px 0 #DFE6F1; }
   .abas::-webkit-scrollbar { display: none; }
+  @media (min-width: 76rem) { .abas { box-shadow: 0 0 0 100vmax var(--sc-surface); clip-path: inset(0 -100vmax); } } /* cobre a lista larga ao rolar */
   .aba-btn { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; flex: none; border: 0; cursor: pointer;
     padding: 0.6rem 0.95rem; border-radius: 999px; background: transparent; color: var(--sc-ink-soft); font: 500 0.95rem/1 var(--sc-font-body, inherit); white-space: nowrap;
     transition: background-color .15s, color .15s; }
@@ -189,35 +211,52 @@
 
   <div class="aba" id="aba-resultados" role="tabpanel" aria-labelledby="tab-resultados" hidden>
   <section class="panel" aria-labelledby="h-num">
-    <h2 id="h-num">Resumo</h2>
+    <h2 id="h-num">Resumo <span class="small" id="rsPeriodo"></span></h2>
     <div class="stats">
       <div><b id="s-total">0</b><span>resultados gerados</span></div>
       <div><b id="s-ia">0</b><span>escritos pela IA</span></div>
       <div><b id="s-pagos">0</b><span>liberados (pagos)</span></div>
+      <div><b id="s-li">0</b><span>compradores com LinkedIn</span></div>
     </div>
   </section>
   <section class="panel" aria-labelledby="h-res">
     <div class="row" style="justify-content:space-between"><h2 id="h-res">Últimos resultados</h2><button class="vc-btn vc-btn--ghost vc-btn--sm" id="reload" type="button">Atualizar</button></div>
-    <form class="row" id="buscaForm" style="gap:0.6rem;flex-wrap:wrap;align-items:flex-end;margin:0.4rem 0 0.8rem">
-      <div class="vc-field" style="flex:1 1 16rem"><label for="busca">Buscar por nome, WhatsApp, e-mail ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
-      <div class="vc-field" style="max-width:12rem"><label for="fStatus">Mostrar</label><select class="vc-input" id="fStatus"><option value="">Todos</option><option value="pagos">Só pagos</option></select></div>
-      <button class="vc-btn vc-btn--sm" type="submit">Buscar</button>
+    <form class="rs-filtros" id="buscaForm">
+      <div class="vc-field rs-busca"><label for="busca">Buscar por nome, WhatsApp, e-mail, LinkedIn ou código</label><input class="vc-input" id="busca" type="search" autocomplete="off"></div>
+      <div class="vc-field"><label for="fStatus">Mostrar</label><select class="vc-input" id="fStatus"><option value="">Todos</option><option value="pagos">Só pagos</option><option value="linkedin">Compraram e têm LinkedIn</option></select></div>
+      <div class="vc-field"><label for="fData">Filtrar pela data</label><select class="vc-input" id="fData"><option value="">Do resultado</option><option value="compra">Da compra</option></select></div>
+      <button class="vc-btn" type="submit">Buscar</button>
+      <div class="rs-periodo">
+        <div class="mt-per" role="group" aria-label="Período">
+          <button type="button" data-rs="tudo" aria-pressed="true">Tudo</button><button type="button" data-rs="hoje" aria-pressed="false">Hoje</button><button type="button" data-rs="ontem" aria-pressed="false">Ontem</button><button type="button" data-rs="7" aria-pressed="false">7 dias</button><button type="button" data-rs="30" aria-pressed="false">30 dias</button><button type="button" data-rs="mes" aria-pressed="false">Este mês</button><button type="button" data-rs="pers" aria-pressed="false" aria-controls="rsPers">Escolher datas</button>
+        </div>
+        <div class="mt-pers" id="rsPers" hidden>
+          <label><span>De</span><input type="date" id="rsDe"></label>
+          <label><span>Até</span><input type="date" id="rsAte"></label>
+          <button class="vc-btn vc-btn--sm" type="submit">Aplicar</button>
+        </div>
+        <button class="linkbtn" id="rsLimpar" type="button" hidden>Limpar filtros</button>
+      </div>
+      <p class="small mt-pers__erro" id="rsErro" role="alert"></p>
+      <p class="small rs-info" id="rsInfo" role="status"></p>
     </form>
-    <p class="small" style="margin:0 0 0.6rem">Privacidade (LGPD): "Apagar dados" atende um pedido de exclusão. Pedido sem pagamento some por inteiro; pedido pago fica só com o registro da venda (valor, data, Pix e UTM), sem nome, contato, respostas, currículo ou foto. "Parar avisos" tira a pessoa da recuperação pelo WhatsApp.</p>
-    <div class="row" style="gap:0.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.8rem">
-      <div class="vc-field" style="max-width:17rem"><label for="retencaoDias">Apagar pedidos sem pagamento depois de (dias)</label><input class="vc-input" id="retencaoDias" type="number" min="7" max="3650"></div>
-      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="saveRetencao" type="button">Salvar prazo</button>
-      <span class="msg" id="retencaoMsg" role="status" aria-live="polite"></span>
-    </div>
     <div class="tbl"><table>
-      <thead><tr><th>Data</th><th>Pessoa</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th>Origem (UTM)</th><th></th></tr></thead>
-      <tbody id="rows"><tr><td colspan="8" class="small">Carregando…</td></tr></tbody>
+      <thead><tr><th>Data</th><th>Pessoa</th><th>LinkedIn</th><th>Vagas</th><th>Geração</th><th>VIP</th><th>Pagamento</th><th>Origem (UTM)</th><th></th></tr></thead>
+      <tbody id="rows"><tr><td colspan="9" class="small">Carregando…</td></tr></tbody>
     </table></div>
     <nav class="pager" id="pager" aria-label="Páginas dos resultados" hidden>
       <button class="vc-btn vc-btn--ghost vc-btn--sm" id="pgPrev" type="button">‹ Anterior</button>
       <span class="small" id="pgInfo"></span>
       <button class="vc-btn vc-btn--ghost vc-btn--sm" id="pgNext" type="button">Próxima ›</button>
     </nav>
+    <div class="rs-lgpd">
+    <p class="small" style="margin:0 0 0.6rem">Privacidade (LGPD): "Apagar dados" atende um pedido de exclusão. Pedido sem pagamento some por inteiro; pedido pago fica só com o registro da venda (valor, data, Pix e UTM), sem nome, contato, respostas, currículo ou foto. "Parar avisos" tira a pessoa da recuperação pelo WhatsApp.</p>
+    <div class="row" style="gap:0.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:0.8rem">
+      <div class="vc-field" style="max-width:17rem"><label for="retencaoDias">Apagar pedidos sem pagamento depois de (dias)</label><input class="vc-input" id="retencaoDias" type="number" min="7" max="3650"></div>
+      <button class="vc-btn vc-btn--ghost vc-btn--sm" id="saveRetencao" type="button">Salvar prazo</button>
+      <span class="msg" id="retencaoMsg" role="status" aria-live="polite"></span>
+    </div>
+    </div>
   </section>
   </div>
 
@@ -244,7 +283,7 @@
       <ol class="mt-leg" id="mtLeg"></ol>
     </div>
     <details class="mt-det"><summary>Todas as etapas, passo a passo</summary><ol class="mt-funil" id="mtFunil"></ol></details>
-    <p class="small">Contagem própria e anônima: cada etapa conta uma vez por visita (sessão do navegador), sem cookie e sem identificar ninguém, e vale também para quem recusa os cookies. Quem chega por um link direto do quiz entra a partir do passo 2. Vendas e receita contam só pagamentos reais (Pix em produção).</p>
+    <p class="small">Contagem própria e anônima: cada etapa conta uma vez por visita (sessão do navegador), sem cookie e sem identificar ninguém. Quem chega por um link direto do quiz entra a partir do passo 2. Vendas e receita contam só pagamentos reais (Pix em produção).</p>
   </section>
 
   <div class="mt-grid">
@@ -257,7 +296,6 @@
     </section>
     <section class="panel" aria-labelledby="h-mt-up"><h2 id="h-mt-up">Upsell (e-books)</h2><dl class="mt-dl" id="mtUp"></dl></section>
     <section class="panel" aria-labelledby="h-mt-sa"><h2 id="h-mt-sa">Aviso de saída</h2><dl class="mt-dl" id="mtSaida"></dl></section>
-    <section class="panel" aria-labelledby="h-mt-ck"><h2 id="h-mt-ck">Cookies</h2><dl class="mt-dl" id="mtCk"></dl></section>
   </div>
 
   <section class="panel" aria-labelledby="h-mt-dia">
@@ -291,12 +329,16 @@
     <p class="msg" id="precoMsg" role="status" aria-live="polite"></p>
     <h3 style="margin:0.6rem 0 0;font-size:1rem">Oferta por tempo limitado</h3>
     <div class="row" style="align-items:flex-end;gap:0.8rem;flex-wrap:wrap">
+      <div class="vc-field" style="max-width:17rem"><label for="ofertaNome">Nome da promoção (opcional)</label>
+        <input class="vc-input" id="ofertaNome" maxlength="40" placeholder="Promoção de Natal"></div>
       <div class="vc-field" style="max-width:15rem"><label for="ofertaFim">O desconto vale até (opcional)</label>
         <input class="vc-input" id="ofertaFim" type="date"></div>
       <button class="vc-btn vc-btn--sm" id="savePromo" type="button">Salvar</button>
     </div>
+    <label class="switch"><input type="checkbox" id="ofertaManter"> Depois dessa data, manter o preço com desconto (sai só o nome da promoção)</label>
     <p class="small" id="promoInfo"></p>
-    <p class="small">Sem data, a página mostra "Oferta por tempo limitado: o desconto acaba em breve". Com data, mostra até que dia vale e, depois desse dia, a página passa a cobrar o preço de comparação. Quem já gerou o Pix paga o valor que viu.</p>
+    <p class="small">Sem data, a página mostra "Oferta por tempo limitado: o desconto acaba em breve". Com data, mostra até que dia vale e, depois desse dia, a página passa a cobrar o preço de comparação, a não ser que a opção acima esteja marcada. Quem já gerou o Pix paga o valor que viu. O nome aparece na página inicial (só com data), na oferta e no aviso de saída.</p>
+    <p class="small" id="antigoInfo" hidden></p>
     <p class="msg" id="promoMsg" role="status" aria-live="polite"></p>
   </section>
   <section class="panel" aria-labelledby="h-up">
@@ -725,6 +767,22 @@
       <div class="vc-field" style="flex:1 1 22rem"><label for="resTxt">Frase</label><input class="vc-input" id="resTxt" maxlength="140" placeholder="pessoas passaram de fase em processos seletivos com nossos currículos otimizados"></div>
     </div>
     <p class="small">Aparece no topo da página e numa faixa logo abaixo dos currículos. Use só números reais. Frase vazia esconde o destaque.</p>
+    <h3 style="margin:0.6rem 0 0;font-size:1rem">Depoimento na oferta do resultado</h3>
+    <div class="arte">
+      <div class="arte__prev" id="depPrev" style="aspect-ratio:4/5"><span class="small">Sem print</span></div>
+      <div class="arte__info">
+        <strong>Print de uma conversa no WhatsApp</strong>
+        <p class="small" id="depInfo"></p>
+        <p class="small">Use só uma conversa real, com a autorização da pessoa. Antes de enviar, recorte o print e cubra nome, foto e telefone. Sem print, nada aparece na página.</p>
+        <div class="row">
+          <label class="vc-btn vc-btn--sm" style="cursor:pointer"><span id="depBtn">Enviar print</span><input type="file" id="depImg" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="depDel" hidden>Remover print</button>
+        </div>
+        <div class="vc-field"><label for="depTxt">O que a pessoa escreveu (para quem usa leitor de tela)</label><input class="vc-input" id="depTxt" maxlength="300" autocomplete="off"></div>
+        <div class="row"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" id="depSave">Salvar texto</button></div>
+        <p class="msg" id="depMsg" role="status" aria-live="polite"></p>
+      </div>
+    </div>
     <p class="small">O WhatsApp aparece depois da compra e enquanto o Pix aguarda pagamento. Deixe vazio para esconder. “Enviar meu currículo” deixa a pessoa mandar o currículo que já tem (PDF, Word ou foto) em vez de responder o quiz inteiro. Esse caminho precisa da IA ligada e com saldo no provedor escolhido; sem isso, o botão some sozinho e todos vão para o quiz.</p>
     <p class="msg" id="siteMsg" role="status" aria-live="polite"></p>
   </section>
@@ -737,7 +795,7 @@
 (function () {
   var DESC = { resultados: 'Resumo, resultados gerados e vendas.', pagamento: 'Modo de pagamento, preço, oferta, e-books e gateways.',
     parceiros: 'Parceiros, links com UTM, conversões e repasses.', recuperacao: 'Avisos automáticos no WhatsApp e no e-mail para quem não pagou.', email: 'Campanhas para quem usou o site e conta de envio.',
-    ia: 'Provedor, chaves, modelo e prompt da IA.', metricas: 'Visitas, funil, conversão, upsell, aviso de saída e cookies.', site: 'Suporte, envio de currículo, foto por IA e destaque da página inicial.' };
+    ia: 'Provedor, chaves, modelo e prompt da IA.', metricas: 'Visitas, funil, conversão, upsell e aviso de saída.', site: 'Suporte, envio de currículo, foto por IA e destaque da página inicial.' };
   var btns = [].slice.call(document.querySelectorAll('[data-aba-btn]'));
   var ids = btns.map(function (b) { return b.dataset.abaBtn; });
   var top = document.querySelector('.top');

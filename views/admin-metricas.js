@@ -1,4 +1,4 @@
-/* Painel do superadmin: aba Métricas (funil, conversão, upsell, aviso de saída e cookies). */
+/* Painel do superadmin: aba Métricas (funil, conversão, upsell e aviso de saída). */
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
@@ -148,14 +148,6 @@
       ['Clicaram no botão do aviso', n(t.saida_cta)],
       ['Taxa de clique', pct(t.saida_cta, t.saida_vista), 'cliques ÷ avisos vistos', true],
       ['Tocaram em "Sair mesmo assim"', n(t.saida_sair), pct(t.saida_sair, t.saida_vista) + ' dos avisos']
-    ]);
-    var ck = t.cookies_aviso || 0, sim = t.cookies_sim || 0, nao = t.cookies_nao || 0;
-    $('mtCk').innerHTML = dl([
-      ['Viram o aviso de cookies', n(ck)],
-      ['Aceitaram', n(sim)],
-      ['Taxa de aceite', pct(sim, ck), 'aceites ÷ avisos exibidos', true],
-      ['Só os necessários', n(nao), pct(nao, ck) + ' dos avisos'],
-      ['Não responderam', n(Math.max(0, ck - sim - nao)), pct(Math.max(0, ck - sim - nao), ck) + ' dos avisos']
     ]);
 
     var dias = d.dias || [];

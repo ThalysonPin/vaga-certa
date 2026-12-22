@@ -8,6 +8,7 @@
 .cv ul { margin: 0; padding: 0; }
 .cv__name { margin: 0; font-family: "Outfit", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; }
 .cv__title { color: #1F4FD8; font-weight: 600; font-size: 14px; margin-top: 4px !important; }
+.cv__contact span { white-space: nowrap; } /* o link do LinkedIn não quebra no hífen */
 .cv__sec { margin-top: 20px; }
 .cv__h { margin: 0 0 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
 .cv__item + .cv__item { margin-top: 11px; }

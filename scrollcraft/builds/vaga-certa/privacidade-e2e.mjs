@@ -33,7 +33,7 @@ let r = await fetch(`${BASE}/privacidade`); let html = await r.text();
 ok(r.status === 200 && /THALYSON EMANUEL DE SOUZA PINTO LTDA/.test(html) && /69\.313\.127\/0001-67/.test(html) && /thalysonemanuel@protonmail\.com/.test(html), '/privacidade abre com razão social, CNPJ e e-mail de contato');
 ok(/OpenRouter/.test(html) && /Anthropic/.test(html) && /AbacatePay/.test(html) && /Clarity/.test(html) && /90 dias/.test(html) && /art\. 18/.test(html) && /ANPD/.test(html), 'política cita os operadores, o prazo de 90 dias, os direitos e a ANPD');
 html = await (await fetch(`${BASE}/`)).text();
-ok(/href="\/privacidade">Política de privacidade/.test(html) && /data-cookies/.test(html), 'página inicial tem link da política e das preferências de cookies');
+ok(/href="\/privacidade">Política de privacidade/.test(html) && /href="\/privacidade#cookies"/.test(html), 'página inicial tem link da política e do item de cookies');
 ok(!/clarity\.ms\/tag/.test(html) && /\/js\/consent\.js/.test(html), 'Clarity não vem direto no HTML (só pelo aviso de cookies)');
 for (const pg of ['quiz', 'enviar']) { const h = await (await fetch(`${BASE}/${pg}`)).text(); ok(!/clarity\.ms\/tag/.test(h) && /consent\.js/.test(h), `/${pg} sem Clarity direto, com aviso de cookies`); }
 ok((fs.readFileSync('../../../public/js/quiz.js', 'utf8').match(/minha análise\. <a href="\/privacidade"[^>]*>Política de privacidade/g) || []).length === 2 && !/não são vendidos/.test(fs.readFileSync('../../../public/js/quiz.js', 'utf8')), 'autorização do quiz e do envio tem link para a política');
@@ -87,34 +87,25 @@ const nova = async (w = 390, h = 844) => {
   return pg;
 };
 let pg = await nova();
-await pg.goto(BASE + '/'); await pg.waitForSelector('#vcCk');
-ok(pg.claritys === 0 && await pg.evaluate(() => typeof window.clarity) === 'undefined', 'antes de escolher: aviso aparece e o Clarity não carrega');
-await pg.screenshot({ path: 'lab/privacidade/aviso-390.png' });
-const box = await pg.locator('#vcCk').boundingBox();
-ok(box.width <= 390 && box.y + box.height <= 844, 'aviso cabe na tela do celular');
-await pg.click('[data-ck=nao]');
-ok(await pg.locator('#vcCk').count() === 0 && pg.claritys === 0, '"Só os necessários": aviso some, Clarity não carrega');
-await pg.reload(); await pg.waitForTimeout(600);
-ok(await pg.locator('#vcCk').count() === 0 && pg.claritys === 0, 'escolha fica guardada: sem aviso e sem Clarity ao voltar');
-await pg.click('footer [data-cookies]'); await pg.waitForSelector('#vcCk');
-ok(true, 'link "Cookies" do rodapé reabre o aviso');
-await pg.click('[data-ck=sim]'); await pg.waitForTimeout(500);
-ok(pg.claritys === 1 && await pg.evaluate(() => typeof window.clarity) === 'function', '"Aceitar": Clarity carrega na hora');
-await pg.goto(BASE + '/quiz'); await pg.waitForTimeout(600);
-ok(await pg.locator('#vcCk').count() === 0 && pg.claritys === 2, 'com aceite: Clarity carrega nas outras páginas sem aviso');
-await pg.goto(BASE + '/privacidade'); await pg.click('[data-cookies]'); await pg.waitForSelector('#vcCk');
-await Promise.all([pg.waitForEvent('load'), pg.click('[data-ck=nao]')]);
-await pg.waitForTimeout(500); const n = pg.claritys;
 await pg.goto(BASE + '/'); await pg.waitForTimeout(600);
-ok(pg.claritys === n && await pg.evaluate(() => localStorage.getItem('vc_cookies')) === 'nao', 'retirar o aceite na política: Clarity para de carregar');
+ok(await pg.locator('#vcCk').count() === 0 && pg.claritys === 1 && await pg.evaluate(() => typeof window.clarity) === 'function', 'primeira visita: sem aviso de cookies, e o Clarity carrega');
+await pg.click('footer a[href="/privacidade#cookies"]'); await pg.waitForURL('**/privacidade#cookies'); await pg.waitForTimeout(400);
+ok(pg.claritys === 2 && /Ligados/.test(await pg.textContent('[data-cookies-estado]')), 'link "Cookies" do rodapé leva à política, que mostra o estado');
+await Promise.all([pg.waitForEvent('load'), pg.click('[data-cookies]')]); await pg.waitForTimeout(400);
+const n = pg.claritys;
+ok(/Desligados/.test(await pg.textContent('[data-cookies-estado]')) && await pg.textContent('[data-cookies]') === 'Ligar de novo', 'desligar na política: a página confirma e oferece ligar de novo');
+await pg.goto(BASE + '/'); await pg.waitForTimeout(600);
+ok(pg.claritys === n, 'desligado: Clarity não carrega nas outras páginas');
+await pg.goto(BASE + '/privacidade'); await pg.click('[data-cookies]'); await pg.waitForTimeout(400);
+ok(pg.claritys === n + 1 && /Ligados/.test(await pg.textContent('[data-cookies-estado]')), 'ligar de novo: Clarity volta na hora');
 await pg.goto(BASE + '/privacidade'); await pg.screenshot({ path: 'lab/privacidade/politica-390.png', fullPage: true });
 ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'política sem rolagem lateral em 390 px');
 
-// Resultado: rodapé com a política; o aviso não cobre o botão de pagar depois da escolha
+// Resultado: rodapé com a política e o link de cookies
 pg = await nova();
 await pg.goto(`${BASE}/resultado/${recente}`); await pg.waitForSelector('.rfoot');
 ok(/Política de privacidade/.test(await pg.textContent('.rfoot')), 'página do resultado tem link da política no rodapé');
-await pg.click('[data-ck=sim]');
+ok(await pg.locator('#vcCk').count() === 0 && await pg.locator('.rfoot a[href="/privacidade#cookies"]').count() === 1, 'resultado sem aviso, com o link de cookies no rodapé');
 // Revisão do quiz: link da política na autorização
 pg = await nova(1280, 900);
 await pg.goto(`${BASE}/privacidade`); await pg.screenshot({ path: 'lab/privacidade/politica-1280.png' });

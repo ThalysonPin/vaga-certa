@@ -26,7 +26,7 @@ Um proxy reverso (Traefik) termina o HTTPS e encaminha para um nginx na frente d
 ## Meta: Pixel e API de Conversões
 
 1. No Coolify, cadastre `META_PIXEL_ID` e `META_CAPI_ACCESS_TOKEN` e faça o redeploy. O token fica só ali: nunca no código, no painel ou no git.
-2. Para conferir, copie o código da aba "Testar eventos" do Gerenciador de Eventos para `META_TEST_EVENT_CODE`, faça o redeploy, aceite os cookies no site e gere um resultado. Depois apague a variável e faça outro redeploy, senão os eventos do servidor continuam indo para o teste.
+2. Para conferir, copie o código da aba "Testar eventos" do Gerenciador de Eventos para `META_TEST_EVENT_CODE`, faça o redeploy, abra o site e gere um resultado. Depois apague a variável e faça outro redeploy, senão os eventos do servidor continuam indo para o teste.
 3. Painel, aba Site: mostra se o Pixel e a API estão ligados, o último envio e o último erro.
 
 ## Pagamento

@@ -2,7 +2,7 @@
    Aparece uma vez por sessão quando a pessoa:
    - toca em "voltar" no celular (o site guarda um passo no histórico depois do primeiro toque), ou
    - leva o mouse para fechar a aba, no computador.
-   Não mostra data: só "oferta por tempo limitado", o desconto, a prova social, os entregáveis, os bônus e a
+   Não mostra data: só o nome da promoção (ou "oferta por tempo limitado"), o desconto, a prova social, os entregáveis, os bônus e a
    garantia. Sem desconto ligado, não fala de oferta nem mostra preço riscado.
    Uso:
    - página inicial e quiz: <script src="/js/saida.js" data-pagina="home|quiz" defer></script> (busca /api/oferta)
@@ -34,6 +34,11 @@
   function textos(of, pagina) {
     var pct = of.promo && of.desconto ? of.desconto + '%' : '';
     if (!of.promo) return { tag: 'Antes de sair', h: pagina === 'resultado' ? 'Espere! Seu currículo novo já está pronto' : 'Seu currículo novo está a poucos minutos' };
+    // Resultado de antes de uma mudança de valor: o preço não vai acabar, então não diz que vai.
+    if (of.fixo) return { tag: 'Seu preço está guardado', h: 'Espere! Seu currículo novo já está pronto', sub: 'O valor subiu para resultados novos, mas o seu continua o mesmo.' };
+    if (of.nome) return pagina === 'resultado'
+      ? { tag: of.nome, h: 'Espere! Seu currículo novo já está pronto', sub: 'Aproveite o desconto' + (pct ? ' de ' + pct : '') + ' da ' + of.nome + (of.garantido ? '.' : ', que é por tempo limitado.') }
+      : { tag: of.nome, h: 'Espere! Não perca ' + (pct ? 'os ' + pct + ' de desconto' : 'o desconto'), sub: of.garantido ? 'Aproveite o desconto da ' + of.nome + '.' : 'O desconto da ' + of.nome + ' é por tempo limitado.' };
     if (pagina === 'resultado') return { tag: 'Oferta por tempo limitado', h: 'Espere! Seu currículo novo já está pronto', sub: 'Se você sair agora, pode perder o desconto' + (pct ? ' de ' + pct : '') + '. A oferta é por tempo limitado e pode sair do ar a qualquer momento.' };
     return { tag: 'Oferta por tempo limitado', h: 'Espere! Não perca ' + (pct ? 'os ' + pct + ' de desconto' : 'o desconto'), sub: 'A oferta é por tempo limitado e pode sair do ar a qualquer momento. Garanta o seu preço agora.' };
   }

@@ -41,7 +41,7 @@ test('Pix, confirmação concorrente, métricas e conciliação', { timeout: 300
   portCheck.close();
   await once(portCheck, 'close');
   await fs.writeFile(path.join(dir, 'config.json'), JSON.stringify({
-    paymentMode: 'abacatepay', aiEnabled: false, preco: { por: 16.9, de: 91 },
+    paymentMode: 'abacatepay', aiEnabled: false, preco: { por: 16.9, de: 91 }, precoAntigo: { ate: '2000-01-01', por: 16.9, de: 91 }, // com precoAntigo, a virada de Natal não roda
     abacateKey: secret, asaasKey: secret, abacateWebhookSecret: secret, asaasWebhookToken: secret
   }));
   const server = spawn(process.execPath, [path.resolve(__dirname, '../server.js')], {

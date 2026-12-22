@@ -1,8 +1,7 @@
-/* Vaga Certa · aviso de cookies (LGPD)
-   O Microsoft Clarity (análise) e o Pixel da Meta (anúncios) só carregam depois que a pessoa
-   toca em "Aceitar". A escolha fica em localStorage ("vc_cookies": "sim" ou "nao"). Quem aceitou
-   antes de o aviso falar em anúncios não tem "vc_ads" e vê o aviso de novo.
-   Qualquer elemento com data-cookies reabre o aviso para mudar a escolha. */
+/* Vaga Certa · métricas, Microsoft Clarity e Pixel da Meta
+   Não há aviso de cookies: Clarity e Pixel carregam em toda visita. A política de privacidade explica
+   e tem um botão (data-cookies) para desligar os dois naquele navegador. A escolha fica em
+   localStorage: "vc_cookies" = "nao" desliga. Vale também para quem recusou no aviso antigo. */
 (function () {
   'use strict';
   var KEY = 'vc_cookies', ID = 'zjwkheyanz';
@@ -10,7 +9,7 @@
   if (!/^\d+$/.test(PIXEL)) PIXEL = '';
 
   /* Métricas do funil, sem cookie e sem identificador: manda só o nome da etapa ("lp",
-     "quiz_visto"...) uma vez por sessão; o servidor soma +1 no dia. Vale com ou sem aceite. */
+     "quiz_visto"...) uma vez por sessão; o servidor soma +1 no dia. */
   function metrica(n) {
     try { if (sessionStorage.getItem('vc_m_' + n)) return; sessionStorage.setItem('vc_m_' + n, '1'); } catch (_) { /* sem armazenamento: manda assim mesmo */ }
     try { if (navigator.sendBeacon && navigator.sendBeacon('/api/m', new Blob([n], { type: 'text/plain' }))) return; } catch (_) { /* segue */ }
@@ -20,22 +19,18 @@
   (window.vcMq || []).forEach(metrica); window.vcMq = [];
   var pg = location.pathname.replace(/\/+$/, '') || '/';
   if (pg === '/') metrica('lp'); else if (pg === '/quiz') metrica('quiz_visto'); else if (pg === '/enviar') metrica('envio_visto');
-  function ler() { try { return localStorage.getItem(KEY); } catch (_) { return null; } }
-  function gravar(v) { try { localStorage.setItem(KEY, v); if (PIXEL) localStorage.setItem('vc_ads', v); } catch (_) { /* navegador sem armazenamento */ } }
-  function lerAds() { try { return localStorage.getItem('vc_ads'); } catch (_) { return null; } }
+  function desligado() { try { return localStorage.getItem(KEY) === 'nao'; } catch (_) { return false; } }
 
   /* Pixel da Meta. vcMeta('Evento', { id, dados, ped }) manda pelo Pixel e avisa o servidor (/api/meta),
      que repete pela API de Conversões com o mesmo event_id. Com "id" sozinho (compra), o servidor já cuida.
-     Antes da escolha os eventos esperam na página; com a recusa, são descartados.
-     Na página do resultado o endereço abre o currículo, e o fbevents.js manda o endereço inteiro. Por isso
-     lá o evento sai por imagem (o formato sem script da Meta), com o endereço limpo. */
-  var RESULTADO = pg.indexOf('/resultado') === 0, anuncios = false, espera = [];
+     Na página do resultado o endereço abre o currículo pago, com telefone e e-mail, e o fbevents.js manda
+     o endereço inteiro. Por isso lá o evento sai por imagem (o formato sem script da Meta), com o endereço limpo. */
+  var RESULTADO = pg.indexOf('/resultado') === 0, anuncios = false;
   function ck(n) { var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)')); return m ? m[1] : ''; }
-  function gravarCk(v) { document.cookie = 'vc_mkt=' + v + '; path=/; max-age=15552000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); }
+  function gravarCk(nome, v, dias, dominio) { document.cookie = nome + '=' + v + '; path=/; max-age=' + dias * 86400 + (dominio ? '; domain=' + dominio : '') + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); }
   function vcMeta(ev, o) {
     o = o || {};
-    if (!PIXEL) return;
-    if (!anuncios) { if (espera) espera.push([ev, o]); return; }
+    if (!anuncios) return;
     var id = o.id || ev + '.' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12), d = o.dados || {};
     if (RESULTADO) {
       var q = { id: PIXEL, ev: ev, eid: id, dl: location.origin + '/resultado', ts: Date.now(), fbp: ck('_fbp'), fbc: ck('_fbc') };
@@ -48,11 +43,9 @@
     try { if (navigator.sendBeacon && navigator.sendBeacon('/api/meta', new Blob([corpo], { type: 'text/plain' }))) return; } catch (_) { /* segue */ }
     try { fetch('/api/meta', { method: 'POST', body: corpo, keepalive: true, headers: { 'Content-Type': 'text/plain' } }); } catch (_) { /* sem rede */ }
   }
-  window.vcMeta = vcMeta;
-  (window.vcMtq || []).forEach(function (x) { vcMeta(x[0], x[1]); }); window.vcMtq = [];
   function ligarAnuncios() {
     if (!PIXEL || anuncios) return;
-    anuncios = true; gravarCk('1');
+    anuncios = true; gravarCk('vc_mkt', '', 0);
     if (!RESULTADO) {
       (function (f, b, e, v, n, t, s) {
         if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
@@ -63,13 +56,15 @@
       window.fbq('set', 'autoConfig', false, PIXEL); // sem leitura automática de botões e formulários
       window.fbq('init', PIXEL);
       vcMeta('PageView');
+    } else if (!ck('_fbp')) {
+      // Quem chega direto no resultado (link do e-mail ou do WhatsApp) não tem o _fbp que o fbevents.js criaria.
+      var fbp = 'fb.1.' + Date.now() + '.' + Math.floor(1e9 + Math.random() * 9e9);
+      gravarCk('_fbp', fbp, 90, '.' + location.hostname.split('.').slice(-2).join('.'));
+      if (!ck('_fbp')) gravarCk('_fbp', fbp, 90);
     }
-    var fila = espera || []; espera = [];
-    fila.forEach(function (x) { vcMeta(x[0], x[1]); });
   }
   function desligarAnuncios() {
-    if (!PIXEL) return;
-    espera = null; gravarCk('0');
+    gravarCk('vc_mkt', '0', 180); // avisa o servidor, que para de mandar pela API de Conversões
     if (anuncios && window.fbq) window.fbq('consent', 'revoke');
     anuncios = false;
     var h = location.hostname.split('.');
@@ -90,49 +85,27 @@
     window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
   }
 
-  var CSS = '.vc-ck{position:fixed;z-index:9999;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 24px));' +
-    'background:#fff;color:#14213D;border-radius:16px;box-shadow:0 10px 40px rgba(20,33,61,.22),0 0 0 1px rgba(20,33,61,.08);padding:14px 16px;font:15px/1.45 Geist,system-ui,sans-serif}' +
-    '.vc-ck p{margin:0 0 10px}.vc-ck a{color:#1D4ED8}.vc-ck__b{display:flex;gap:8px;flex-wrap:wrap}' +
-    '.vc-ck button{font:600 15px/1 Geist,system-ui,sans-serif;border-radius:999px;padding:11px 16px;cursor:pointer;border:0;flex:1 1 auto}' +
-    '.vc-ck__ok{background:#1D4ED8;color:#fff}.vc-ck__no{background:#EEF2F8;color:#14213D}' +
-    '@media (prefers-reduced-motion:no-preference){.vc-ck{animation:vcck .25s ease-out}@keyframes vcck{from{opacity:0;transform:translate(-50%,10px)}}}';
-
-  function aviso() {
-    if (document.getElementById('vcCk')) return;
-    if (!document.getElementById('vcCkCss')) { var st = document.createElement('style'); st.id = 'vcCkCss'; st.textContent = CSS; document.head.appendChild(st); }
-    var d = document.createElement('div');
-    d.className = 'vc-ck'; d.id = 'vcCk'; d.setAttribute('role', 'region'); d.setAttribute('aria-label', 'Aviso de cookies');
-    d.innerHTML = '<p>Usamos cookies necessários para o site funcionar e, se você aceitar, ' +
-      (PIXEL ? 'cookies de análise (Microsoft Clarity), para melhorar o site, e de anúncios (Meta, dona do Facebook e do Instagram), para medir e direcionar nossa divulgação.' : 'cookies de análise (Microsoft Clarity) para entender como as pessoas usam o site e melhorá-lo.') + ' <a href="/privacidade">Política de privacidade</a>.</p>' +
-      '<div class="vc-ck__b"><button type="button" class="vc-ck__no" data-ck="nao">Só os necessários</button><button type="button" class="vc-ck__ok" data-ck="sim">Aceitar</button></div>';
-    d.addEventListener('click', function (ev) {
-      var v = ev.target.getAttribute && ev.target.getAttribute('data-ck');
-      if (!v) return;
-      var antes = ler();
-      if (!antes) metrica(v === 'sim' ? 'cookies_sim' : 'cookies_nao');
-      gravar(v); d.remove();
-      if (v === 'sim') { carregarClarity(); ligarAnuncios(); return; }
-      desligarAnuncios();
-      if (antes === 'sim') {
-        // Retirou o aceite: pede ao Clarity para apagar os cookies e recarrega a página sem Clarity e sem Pixel.
-        try { window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' }); window.clarity('consent', false); } catch (_) { /* sem Clarity */ }
-        setTimeout(function () { location.reload(); }, 300);
-      }
-    });
-    document.body.appendChild(d);
+  /* Botão da política de privacidade: desliga ou liga de novo neste navegador. */
+  function botoes() {
+    var fora = desligado();
+    document.querySelectorAll('[data-cookies]').forEach(function (b) { b.textContent = fora ? 'Ligar de novo' : 'Desligar neste navegador'; });
+    document.querySelectorAll('[data-cookies-estado]').forEach(function (e) { e.textContent = fora ? 'Desligados neste navegador.' : 'Ligados neste navegador.'; });
+  }
+  function trocar() {
+    try { if (desligado()) localStorage.removeItem(KEY); else localStorage.setItem(KEY, 'nao'); } catch (_) { return; }
+    if (!desligado()) { carregarClarity(); ligarAnuncios(); botoes(); return; }
+    desligarAnuncios(); botoes();
+    // Pede ao Clarity para apagar os cookies e recarrega a página sem Clarity e sem Pixel.
+    try { window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' }); window.clarity('consent', false); } catch (_) { /* sem Clarity */ }
+    setTimeout(function () { location.reload(); }, 300);
   }
 
+  if (desligado()) desligarAnuncios(); else { carregarClarity(); ligarAnuncios(); }
+  window.vcMeta = vcMeta;
+  (window.vcMtq || []).forEach(function (x) { vcMeta(x[0], x[1]); }); window.vcMtq = [];
   function iniciar() {
-    var v = ler();
-    if (v === 'sim') {
-      carregarClarity();
-      if (lerAds() === 'sim') ligarAnuncios(); else if (PIXEL) aviso();
-    } else if (v === 'nao') desligarAnuncios();
-    else { aviso(); metrica('cookies_aviso'); }
-    document.addEventListener('click', function (ev) {
-      var t = ev.target.closest && ev.target.closest('[data-cookies]');
-      if (t) { ev.preventDefault(); aviso(); }
-    });
+    botoes();
+    document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('[data-cookies]')) { ev.preventDefault(); trocar(); } });
   }
   if (document.body) iniciar(); else document.addEventListener('DOMContentLoaded', iniciar);
 })();

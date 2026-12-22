@@ -58,7 +58,7 @@ for (const [b, m] of [[{ ...texto, assunto: '' }, 'sem assunto'], [{ ...texto, t
   ok((await raw('email/campanhas', { publico: 'todos', total: 6, ...b })).status === 400, 'campanha recusada ' + m);
 r = await adm('email/campanha/previa', texto);
 ok(r.assunto === 'Teste, novidade' && /&lt;b&gt;isto&lt;\/b&gt;/.test(r.html) && /Não quero mais receber/.test(r.html), 'prévia troca o nome, não aceita HTML e tem o descadastro');
-ok((await adm('email/campanha/enviar-teste', { ...texto, para: 'eu@vaga.test' })).ok && (await para('eu@vaga.test'))[0].assunto === '[Teste] Teste, novidade', 'e-mail de teste chega');
+ok((await adm('email/campanha/enviar-teste', { ...texto, para: 'eu@vaga.test' })).ok && (await para('eu@vaga.test'))[0].assunto === 'Teste, novidade', 'e-mail de teste chega');
 r = await raw('email/campanhas', { ...texto, publico: 'todos', total: 99 });
 ok(r.status === 409 && (await r.json()).total === 6 && !(await adm('email')).campanhas.length, 'número de pessoas diferente do confirmado: não envia');
 

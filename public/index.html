@@ -31,10 +31,10 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Outfit:wght@400;500;600&display=swap"></noscript>
 <link rel="stylesheet" href="/css/scrollcraft.css?v=20261218">
 <link rel="stylesheet" href="/css/brand.css?v=20261218">
-<link rel="stylesheet" href="/css/landing.css?v=20261218c">
-<!-- Aviso de cookies: o Microsoft Clarity só carrega depois do aceite (LGPD). Dados pessoais mascarados com data-clarity-mask. -->
+<link rel="stylesheet" href="/css/landing.css?v=20261222">
+<!-- Métricas, Microsoft Clarity e Pixel da Meta. Dados pessoais mascarados com data-clarity-mask. -->
 <script src="/js/consent.js" defer></script>
-<script src="/js/saida.js?v=20261218s" data-pagina="home" defer></script>
+<script src="/js/saida.js?v=20261222" data-pagina="home" defer></script>
 </head>
 <body class="lp">
 
@@ -71,6 +71,7 @@
         </a>
         <!--/SEMIMPORTAR-->
       </div>
+      <!--PROMO--><p class="promo"><b>{{PROMO_NOME}}</b> <span>{{PROMO_TXT}}</span></p><!--/PROMO-->
       <p class="trust">
         <span>Análise grátis · Sem assinatura · Pague só para baixar</span>
         <span><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6"/></svg>Seus currículos continuam privados</span>
@@ -256,7 +257,8 @@
 <footer class="foot">
   <div class="wrap foot__in">
     <a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>
-    <p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">Instagram</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/reembolso">Garantia e reembolso</a> · <a href="/privacidade#cookies" data-cookies>Cookies</a></p>
+    <p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">Instagram</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/reembolso">Garantia e reembolso</a> · <a href="/privacidade#cookies">Cookies</a></p>
+    {{PAGINAS}}
   </div>
 </footer>
 

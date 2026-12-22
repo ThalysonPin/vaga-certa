@@ -1,5 +1,5 @@
-// Os testes de fluxo entram com a escolha de cookies já feita ("só os necessários"), para o
-// aviso não cobrir os botões. O aviso em si é testado em privacidade-e2e.mjs.
+// Os testes de fluxo entram com análise e anúncios desligados, para nada ir ao Clarity nem à Meta de
+// verdade. O botão que liga e desliga é testado em privacidade-e2e.mjs e meta-e2e.mjs.
 export function semAvisoCookies(browser) {
   const novo = browser.newContext.bind(browser);
   browser.newContext = async opts => {

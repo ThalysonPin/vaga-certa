@@ -113,7 +113,7 @@
   acao('smSalvar', msgS, function () { return salvarConta().then(function (j) { msgS(j.config.pronto ? 'Salvo. Agora teste a conexão.' : 'Salvo. Ainda faltam dados para enviar.', true); }); });
   acao('smTestar', msgS, function () {
     msgS('Testando…', true);
-    return salvarConta().then(function () { return api('/testar', {}); }).then(function (r) { msgS(r.ok ? 'Conectado. Envie um e-mail de teste para conferir se ele não cai no spam.' : r.erro, r.ok); });
+    return salvarConta().then(function () { return api('/testar', {}); }).then(function (r) { msgS(r.ok ? 'Conectado. Envie um e-mail de teste com o texto de verdade: texto sem sentido, como “teste teste”, costuma cair no spam.' : r.erro, r.ok); });
   });
 
   function salvarRecup(extra) { var b = corpoRecup(); if (extra) b.ativo = extra.ativo; return api('/recuperacao', b).then(function (j) { preencherRecup(j.recuperacao); numeros(j); return j; }); }
@@ -130,7 +130,7 @@
   });
   acao('cpTeste', msgC, function () {
     var b = campanha(); b.para = para('cpPara'); msgC('Enviando…', true);
-    return api('/campanha/enviar-teste', b).then(function (r) { msgC(r.ok ? 'Teste enviado. Confira também a caixa de spam.' : r.erro, r.ok); });
+    return api('/campanha/enviar-teste', b).then(function (r) { msgC(r.ok ? 'Teste enviado, igual ao que as pessoas vão receber. Confira também a caixa de spam.' : r.erro, r.ok); });
   });
   acao('cpEnviar', msgC, function () {
     var b = campanha(); b.total = contagem[b.publico];

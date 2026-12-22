@@ -107,7 +107,7 @@
         return subhead('Como o RH fala com você?', 'Informe um WhatsApp com DDD ou um e-mail. Basta um dos dois.') + '<div class="qgrid">' +
           field('whatsapp', 'WhatsApp', S.whatsapp, { type: 'tel', auto: 'tel', mode: 'tel', ph: '(67) 99999-0000', max: 22 }) +
           field('email', 'E-mail', S.email, { type: 'email', auto: 'email', ph: 'seu.nome@gmail.com', attrs: ' autocapitalize="none" autocorrect="off" spellcheck="false"' }) +
-          field('linkedin', 'LinkedIn', S.linkedin, { opt: true, full: true, type: 'url', ph: 'linkedin.com/in/seu-nome', max: 160, attrs: ' autocapitalize="none" autocorrect="off" spellcheck="false"' }) + '</div>' +
+          field('linkedin', 'LinkedIn', S.linkedin, { opt: true, full: true, type: 'url', ph: 'linkedin.com/in/seu-nome', max: 400, attrs: ' autocapitalize="none" autocorrect="off" spellcheck="false"' }) + '</div>' +
           '<p class="vc-hint">Podemos enviar avisos do seu pedido e novidades da Vaga Certa por e-mail. Você sai da lista quando quiser.</p>';
       },
       check: function () {

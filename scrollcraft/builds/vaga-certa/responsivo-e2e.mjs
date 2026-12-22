@@ -77,17 +77,15 @@ for (const [W, H] of [[320, 568], [360, 640], [375, 667]]) {
 }
 await browser.close();
 
-// Primeira visita (aviso de cookies na tela): o aviso cabe em 320 px e, depois da escolha, a barra do quiz fica livre.
+// Primeira visita, sem escolha guardada: nada aparece por cima do quiz em 320 px.
 {
   const b2 = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
   const ctx = await b2.newContext({ viewport: { width: 320, height: 568 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const pg = await ctx.newPage(); await pg.goto(`${BASE}/quiz`); await pg.waitForSelector('.vc-ck');
-  const v = await pg.evaluate(() => { const r = document.querySelector('.vc-ck').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, W: innerWidth, H: innerHeight }; });
-  ok(v.l >= 0 && v.r <= v.W && v.t >= 0, `320px · aviso de cookies cabe na tela [${Math.round(v.l)}→${Math.round(v.r)}, topo ${Math.round(v.t)} de ${v.H}]`);
-  await pg.screenshot({ path: `${OUT}/320-quiz-cookies.png` });
-  await pg.locator('.vc-ck button').first().click(); await pg.waitForTimeout(300);
+  await ctx.route('**/www.clarity.ms/**', r => r.abort()); // nada de mandar teste para o Clarity de verdade
+  const pg = await ctx.newPage(); await pg.goto(`${BASE}/quiz`); await pg.waitForSelector('#next'); await pg.waitForTimeout(500);
+  await pg.screenshot({ path: `${OUT}/320-quiz-primeira-visita.png` });
   const livre = await pg.evaluate(() => { const n = document.querySelector('#next').getBoundingClientRect(); const t = document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2); return !!t && !!t.closest('#next'); });
-  ok(livre, '320px · depois de escolher os cookies, o botão Continuar do quiz fica livre');
+  ok(livre, '320px · primeira visita: sem aviso por cima, o botão Continuar do quiz fica livre');
   await b2.close();
 }
 process.exit(falhas ? 1 : 0);

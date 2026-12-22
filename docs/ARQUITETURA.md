@@ -97,6 +97,8 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 
 ### Oferta por tempo limitado
 - Sem data de fim (`ofertaFim` vazio), a oferta diz que o desconto "acaba em breve". Com data, vale até o fim desse dia (fuso de MS) e depois a página cobra o preço de comparação. O valor fica travado no Pix já gerado.
+- `ofertaNome` dá nome à promoção (página inicial, oferta e aviso de saída). `precoAntigo` (`{ ate, por, de }`) mantém o preço de quem gerou o resultado antes de `ate`: `oferta(r)` com o pedido respeita isso, `oferta()` é a oferta de quem chega agora. Com `ofertaManter`, o preço com desconto continua depois de `ofertaFim` (sai só o nome), e as páginas dizem "preço garantido até".
+- Virada de Natal (`NATAL` em `server.js`): na primeira vez que sobe com R$ 16,90/R$ 91,00 salvos, troca para R$ 19,89 com o nome "Promoção de Natal" até 26/12/2026, liga `ofertaManter` e grava `precoAntigo`. Não repete.
 
 ### Envio de arquivo grande
 - Currículo acima de ~1 MB (até 5 MB) sobe antes em pedaços de 1,4 MB para `/api/arquivo`, porque o proxy aceita no máximo 2 MB por requisição. O `/api/importar` recebe só o código (`arquivoToken`); o arquivo temporário em `uploads/` é apagado depois de lido ou em 1 hora.
@@ -106,7 +108,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 - Campos sensíveis marcados com `data-clarity-mask` para a gravação de sessões não capturar dados pessoais.
 - A cidade por IP é resolvida dentro do servidor; nenhum IP é enviado a terceiros.
 - Política de privacidade em `/privacidade` (`public/privacidade.html`), com controladora, operadores, bases legais, prazos, direitos e cookies. Link no rodapé e nas autorizações do quiz e do envio.
-- Aviso de cookies (`public/js/consent.js`): o Microsoft Clarity só carrega depois de "Aceitar"; a escolha fica em `localStorage.vc_cookies`. Qualquer elemento com `data-cookies` reabre o aviso.
+- Sem aviso de cookies: o Microsoft Clarity e o Pixel da Meta carregam em toda visita (`public/js/consent.js`). O botão com `data-cookies` na política desliga os dois naquele navegador (`localStorage.vc_cookies = 'nao'`), e quem recusou no aviso antigo continua de fora.
 - Pedido de exclusão: botão "Apagar dados" no painel (`POST /admin-secret/api/resultados/:id/apagar`). Pedido sem pagamento some por inteiro (com a foto da IA); pedido pago vira só o registro da venda (`apagado: true`, pagamento, cobrança e UTM), que continua contando para parceiros e deixa de abrir no site.
 - "Parar avisos" (`.../sem-whats`) tira a autorização de WhatsApp do pedido e descadastra o e-mail.
 - Prazo de guarda: pedidos sem pagamento são apagados depois de `retencaoDias` (padrão 90, editável no painel), conferido na partida e a cada 6 horas (`POST /admin-secret/api/privacidade/limpar` roda na hora). Se mudar o prazo, atualize o item 5 da política.
@@ -122,12 +124,12 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 
 ## Painel (`/admin-secret`)
 
-- Organizado em abas: Resultados (resumo e lista paginada, 50 por página, com filtro "Só pagos" e a origem UTM de cada pedido), Pagamento e oferta (modo, preço, oferta por tempo, e-books, AbacatePay, Asaas), Parceiros, Recuperação (WhatsApp e e-mail), E-mail marketing, IA e Site.
+- Organizado em abas: Resultados (resumo e lista paginada, 50 por página, com busca, filtros por situação e por data do resultado ou da compra no horário de Campo Grande, o LinkedIn de quem comprou e a origem UTM de cada pedido), Pagamento e oferta (modo, preço, oferta por tempo, e-books, AbacatePay, Asaas), Parceiros, Recuperação (WhatsApp e e-mail), E-mail marketing, IA e Site.
 - A aba aberta fica no endereço (`#pagamento`, `#parceiros`...) e é lembrada no navegador (`localStorage vc_admin_aba`). A barra de abas fica presa no topo ao rolar e aceita as setas do teclado. A aba Recuperação mostra uma bolinha verde quando alguma recuperação está ligada; a E-mail marketing, quando há campanha saindo.
 
 ## Meta: Pixel e API de Conversões (`lib/meta.js`, `public/js/consent.js`)
 
-- Ligado por `META_PIXEL_ID` e `META_CAPI_ACCESS_TOKEN`. Só vale para quem aceitou os cookies de anúncios (`vc_ads` no navegador, cookie `vc_mkt` para o servidor).
+- Ligado por `META_PIXEL_ID` e `META_CAPI_ACCESS_TOKEN`. Vale para toda visita, menos para quem desligou na política (cookie `vc_mkt=0` avisa o servidor) e para o pedido de menor de 18 anos.
 - Eventos: PageView, Lead (resultado gerado), ViewContent (resultado aberto), InitiateCheckout (tocou em pagar) e Purchase (Pix confirmado no gateway; os e-books são outra compra). Pixel e API usam o mesmo `event_id`.
 - PageView, Lead, ViewContent e InitiateCheckout: o navegador manda pelo Pixel e chama `/api/meta`, que repete pela API. Purchase: sai do servidor em `writeResult`, mesmo com a página fechada, com os dados guardados em `r.mkt` no checkout.
 - O código do pedido abre o currículo, então nunca vai para a Meta: `/resultado` não carrega o `fbevents.js`, manda o evento por imagem com o endereço limpo e usa `Referrer-Policy: strict-origin`. O `event_id` usa um hash do código.
@@ -144,13 +146,32 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 ## Aviso de saída (`public/js/saida.js`)
 
 - Na página inicial, no quiz e no resultado de quem não pagou. Abre uma vez por sessão quando a pessoa toca em "voltar" no celular (o site guarda um passo no histórico só depois do primeiro toque, e voltar de uma âncora da própria página não conta) ou leva o mouse para fora da janela pelo topo, no computador, depois de 6 s.
-- Mostra o prazo real da oferta (`config.ofertaFim`, via `GET /api/oferta` ou `R.preco`): "Hoje é o último dia do desconto" só quando a data de fim é hoje; sem data, "acaba em breve"; com data futura, "vale só até DD/MM". Também o preço cheio riscado, o preço com desconto, os entregáveis (foto por IA só se estiver no ar), os 3 bônus e a garantia.
+- Não mostra data: só o nome da promoção (`config.ofertaNome`) ou "Oferta por tempo limitado". Quem tem o preço antigo (`fixo`) lê que o valor dele continua o mesmo. Também o preço cheio riscado, o preço com desconto, os entregáveis (foto por IA só se estiver no ar), os 3 bônus e a garantia.
 - Não aparece com o pagamento desligado nem para quem já pagou (`localStorage vc_comprou`). Eventos do Clarity: `saida_vista`, `saida_vista_voltar`/`_mouse`, `saida_cta`, `saida_sair`.
 
 ## Métricas (`lib/metricas.js`, aba Métricas do painel)
 
-- Contagem própria e anônima, por dia, em `DATA/metricas.json`. O navegador manda só o nome da etapa para `POST /api/m` (texto puro, `sendBeacon`), uma vez por sessão (`sessionStorage vc_m_*`), sem cookie e sem identificador; vale com ou sem aceite de cookies. Robôs não contam; cada IP soma no máximo 30 vezes a mesma etapa por dia.
-- Etapas do navegador: `lp`, `quiz_visto`, `envio_visto`, `quiz_inicio`, `envio_inicio`, `resultado_visto`, `oferta_vista`, `clicou_pagar`, `upsell_visto`, `saida_vista`, `saida_cta`, `saida_sair`, `cookies_aviso`, `cookies_sim`, `cookies_nao`.
+- Contagem própria e anônima, por dia, em `DATA/metricas.json`. O navegador manda só o nome da etapa para `POST /api/m` (texto puro, `sendBeacon`), uma vez por sessão (`sessionStorage vc_m_*`), sem cookie e sem identificador. Robôs não contam; cada IP soma no máximo 30 vezes a mesma etapa por dia.
+- Etapas do navegador: `lp`, `quiz_visto`, `envio_visto`, `quiz_inicio`, `envio_inicio`, `resultado_visto`, `oferta_vista`, `clicou_pagar`, `upsell_visto`, `saida_vista`, `saida_cta`, `saida_sair`. As antigas `cookies_*`, do aviso retirado, só existem no histórico.
 - Etapas do servidor, contadas uma vez por pedido quando ele é gravado (`r.met`): `resultado`, `pix`, `venda` + `receita`, `up_pix`, `up_venda` + `up_receita`. Vendas contam só pagamentos reais (como nos parceiros). Na primeira partida, os pedidos que já existem entram pelas datas deles.
 - `GET /admin-secret/api/metricas?de=&ate=&source=` devolve os totais do período, o funil e a lista por dia; com `source`, só daquela origem (`(direto)` = sem UTM) e a lista `origens` para o filtro.
 - Por origem (`db.src`): as etapas do navegador usam a origem do cookie `vc_utm` (último link com UTM, 30 dias) e contam a partir de `inicioSrc`; os pedidos usam `r.utm.source`, e os antigos entram uma vez pelo backfill. O funil por origem só usa pedidos criados depois de `inicioSrc`.
+
+## Páginas de busca (`lib/paginas/`)
+
+- 3 comparativas (`comparativas.js`) e 7 por cargo (`cargos.js`), com o mesmo modelo (`index.js`) e o estilo de `public/css/paginas.css`. Para criar outro cargo, acrescente um item em `cargos.js`: rota, sitemap, robots, rodapé da página inicial e dados estruturados saem sozinhos.
+- O preço vem de `oferta()`: mudar no painel muda botão, textos, título e Schema. Nada de preço escrito à mão.
+- Os preços dos concorrentes ficam em `SITES` (`comparativas.js`), conferidos em 22/12/2026. Ao revisar, atualize também `ATUALIZADA` em `index.js`, que aparece na página e no sitemap.
+- `/curriculo/` é bloqueado no robots.txt por causa dos PDFs das pessoas; cada página por cargo tem uma linha `Allow` própria.
+- Não prometem prévia do currículo nem dizem que é o mais barato (o teste confere).
+
+## Link do LinkedIn (`lib/linkedin.js`)
+
+- Sai sempre como `linkedin.com/in/nome`, sem https, www, UTM ou outro código. É limpo ao salvar (quiz e bônus) e ao ler o pedido (`readResult`), por isso os currículos já criados também saem certos.
+- O painel mostra o LinkedIn só de quem comprou (do quiz ou do bônus) e só cria link para endereço do LinkedIn.
+
+## Diferenciais e depoimento na oferta
+
+- "Acesso vitalício": pedido pago não expira nem entra na limpeza automática; só sai a pedido da pessoa. Se isso mudar, mude também o texto da oferta.
+- "Suporte 100% humanizado" só aparece com o WhatsApp do suporte configurado no painel.
+- O print (aba Site) fica em `DATA_DIR/ebooks/depoimento.*`, é redesenhado no navegador (perde os dados da foto) e sai com `noindex` e cache de 1 hora. Só conversa real, com autorização e dados cobertos.

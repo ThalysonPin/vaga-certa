@@ -2,7 +2,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var H = { 'Content-Type': 'application/json', 'X-VC-Admin': '1' };
-  var defaults = {};
+  var defaults = {}, TZ = 'America/Campo_Grande';
   function api(path, opts) {
     opts = opts || {};
     return fetch('/admin-secret/api/' + path, { method: opts.method || 'GET', headers: H, body: opts.body ? JSON.stringify(opts.body) : undefined, credentials: 'same-origin' })
@@ -13,7 +13,7 @@
   }
   function say(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function dt(s) { try { return new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); } catch (_) { return s; } }
+  function dt(s) { try { return new Date(s).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: TZ }); } catch (_) { return s; } }
 
   function loadConfig() {
     return api('config').then(function (c) {
@@ -37,9 +37,11 @@
       var err = c.asaasUltimoErro;
       if (err && !$('asaasMsg').textContent) sayA('Último erro ao gerar Pix (' + dt(err.em) + '): ' + err.msg);
       var of = c.oferta || {};
-      $('ofertaFim').value = c.ofertaFim || '';
+      $('ofertaFim').value = c.ofertaFim || ''; $('ofertaNome').value = c.ofertaNome || ''; $('ofertaManter').checked = !!c.ofertaManter;
+      var va = c.precoAntigo; $('antigoInfo').hidden = !va;
+      if (va) $('antigoInfo').textContent = 'Quem gerou o resultado até ' + dt(va.ate) + ' continua com o preço antigo, ' + brl(va.por) + ', sem prazo.';
       $('retencaoDias').value = c.retencaoDias || 90;
-      $('promoInfo').textContent = of.promo ? 'No ar: a página cobra ' + brl(of.por) + (of.fim ? ' até ' + of.fim.split('-').reverse().join('/') + '.' : ' e diz que o desconto acaba em breve.') : 'Sem desconto agora: a página cobra ' + brl(of.por) + '.';
+      $('promoInfo').textContent = of.promo ? 'No ar: a página cobra ' + brl(of.por) + (of.fim ? ' até ' + of.fim.split('-').reverse().join('/') + (of.garantido ? ' como ' + (of.nome || 'promoção') + '. Depois, o preço continua o mesmo.' : '.') : of.promo && c.ofertaManter && c.ofertaFim ? '. A data da promoção já passou e o preço foi mantido.' : ' e diz que o desconto acaba em breve.') : 'Sem desconto agora: a página cobra ' + brl(of.por) + '.';
       var pr = c.preco || {};
       $('precoPor').value = pr.por != null ? Number(pr.por).toFixed(2) : '';
       $('precoDe').value = pr.de != null ? Number(pr.de).toFixed(2) : '';
@@ -51,6 +53,7 @@
       $('googleVerificacao').value = c.googleVerificacao || '';
       $('fotoIA').checked = !!c.fotoIA; $('fotoIAModelo').value = c.fotoIAModelo || '';
       $('fotoIAInfo').textContent = 'Quem manda foto no quiz ganha um terceiro currículo com a foto refeita por IA. Cada foto gerada é cobrada na OpenRouter. ' + (c.fotoIANoAr ? 'Está no ar.' : c.fotoIA ? 'Ligado, mas fora do ar: a IA está desligada ou sem chave.' : 'Desligado.');
+      renderDepoimento(c.depoimento || {}, c.depoimentoNoAr);
       $('resNum').value = (c.resultado || {}).numero || ''; $('resTxt').value = (c.resultado || {}).texto || '';
       $('metaInfo').textContent = !c.meta.pixel ? 'Meta: Pixel desligado (falta META_PIXEL_ID no servidor).' :
         'Meta: Pixel ' + c.meta.pixel + ' ligado. API de Conversões ' + (c.meta.api ? 'ligada: ' + c.meta.enviados + ' evento(s) aceito(s) desde que o servidor iniciou' +
@@ -181,7 +184,7 @@
 
   $('savePromo').addEventListener('click', function () {
     var m = $('promoMsg');
-    api('config', { method: 'POST', body: { ofertaFim: $('ofertaFim').value || '' } }).then(loadConfig)
+    api('config', { method: 'POST', body: { ofertaFim: $('ofertaFim').value || '', ofertaNome: $('ofertaNome').value, ofertaManter: $('ofertaManter').checked } }).then(loadConfig)
       .then(function () { m.textContent = 'Oferta salva.'; m.className = 'msg ok'; })
       .catch(function (e) { m.textContent = e.message; m.className = 'msg bad'; });
   });
@@ -232,14 +235,14 @@
     next().catch(function (e) { bar.hidden = true; sayU('Falhou: ' + e.message); });
   }
   /* A imagem é reduzida no navegador (máx. 1600 px) para caber no limite de 2 MB do servidor. */
-  function prepararImagem(file) {
+  function prepararImagem(file, refazer) {
     return new Promise(function (ok, falha) {
       var img = new Image(), src = URL.createObjectURL(file);
       img.onload = function () {
         URL.revokeObjectURL(src);
         var MAX = 1600, s = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
         var w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
-        if (s === 1 && file.size <= 1.4 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) return ok({ blob: file, w: w, h: h });
+        if (!refazer && s === 1 && file.size <= 1.4 * 1024 * 1024 && /^image\/(jpeg|png|webp)$/.test(file.type)) return ok({ blob: file, w: w, h: h });
         var c = document.createElement('canvas'); c.width = w; c.height = h;
         c.getContext('2d').drawImage(img, 0, 0, w, h);
         var tenta = function (tipo, q, depois) {
@@ -251,21 +254,37 @@
       img.src = src;
     });
   }
-  $('upImg').addEventListener('change', function (ev) {
-    var file = ev.target.files[0]; ev.target.value = '';
-    if (!file) return;
-    if (!/^image\//.test(file.type)) { sayU('Envie uma imagem JPG, PNG ou WebP.'); return; }
-    sayU('Enviando a imagem…', true);
-    prepararImagem(file).then(function (r) {
-      return fetch('/admin-secret/api/upsell/imagem?w=' + r.w + '&h=' + r.h + '&nome=' + encodeURIComponent(file.name), {
-        method: 'POST', headers: { 'X-VC-Admin': '1', 'Content-Type': 'application/octet-stream' }, body: r.blob, credentials: 'same-origin'
-      }).then(function (res) { return res.json().then(function (j) { if (!res.ok) throw new Error(j.erro || ('Erro ' + res.status)); return j; }); });
-    }).then(loadConfig).then(function () { sayU('Imagem enviada. Ela já aparece na oferta.', true); })
-      .catch(function (e) { sayU('Falhou: ' + e.message); });
-  });
-  $('upImgDel').addEventListener('click', function () {
-    if (!confirm('Remover a arte da oferta?')) return;
-    api('upsell/imagem', { method: 'DELETE' }).then(loadConfig).then(function () { sayU('Imagem removida.', true); }).catch(function (e) { sayU(e.message); });
+  /* Arte dos e-books e print do depoimento: mesmo envio. `refazer` redesenha a imagem e tira os dados escondidos da foto. */
+  function ligarImagem(o) {
+    $(o.campo).addEventListener('change', function (ev) {
+      var file = ev.target.files[0]; ev.target.value = '';
+      if (!file) return;
+      if (!/^image\//.test(file.type)) { o.diz('Envie uma imagem JPG, PNG ou WebP.'); return; }
+      o.diz('Enviando a imagem…', true);
+      prepararImagem(file, o.refazer).then(function (r) {
+        return fetch('/admin-secret/api/' + o.rota + '?w=' + r.w + '&h=' + r.h + '&nome=' + encodeURIComponent(file.name), {
+          method: 'POST', headers: { 'X-VC-Admin': '1', 'Content-Type': 'application/octet-stream' }, body: r.blob, credentials: 'same-origin'
+        }).then(function (res) { return res.json().then(function (j) { if (!res.ok) throw new Error(j.erro || ('Erro ' + res.status)); return j; }); });
+      }).then(loadConfig).then(function () { o.diz('Imagem enviada. Ela já aparece na oferta.', true); })
+        .catch(function (e) { o.diz('Falhou: ' + e.message); });
+    });
+    $(o.apagar).addEventListener('click', function () {
+      if (!confirm(o.pergunta)) return;
+      api(o.rota, { method: 'DELETE' }).then(loadConfig).then(function () { o.diz('Imagem removida.', true); }).catch(function (e) { o.diz(e.message); });
+    });
+  }
+  function sayDep(t, ok) { var m = $('depMsg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'bad'); }
+  function renderDepoimento(d, noAr) {
+    var im = noAr && d.imagem;
+    $('depPrev').innerHTML = im ? '<img src="' + esc(noAr.url) + '" alt="Print do depoimento" style="object-fit:contain">' : '<span class="small">Sem print</span>';
+    $('depInfo').textContent = im ? 'No ar: ' + (im.nome || 'imagem') + ' (' + im.largura + ' × ' + im.altura + ').' : 'Aparece no fim da oferta, para quem ainda não pagou. JPG, PNG ou WebP.';
+    $('depBtn').textContent = im ? 'Trocar print' : 'Enviar print';
+    $('depDel').hidden = !im; $('depTxt').value = (d && d.texto) || '';
+  }
+  ligarImagem({ campo: 'upImg', apagar: 'upImgDel', rota: 'upsell/imagem', diz: sayU, pergunta: 'Remover a arte da oferta?' });
+  ligarImagem({ campo: 'depImg', apagar: 'depDel', rota: 'depoimento/imagem', diz: sayDep, pergunta: 'Remover o print do depoimento?', refazer: true });
+  $('depSave').addEventListener('click', function () {
+    api('config', { method: 'POST', body: { depoimento: { texto: $('depTxt').value } } }).then(loadConfig).then(function () { sayDep('Texto salvo.', true); }).catch(function (e) { sayDep(e.message); });
   });
   $('ebooks').addEventListener('change', function (ev) {
     var n = ev.target.dataset.up; if (n && ev.target.files[0]) uploadEbook(n, ev.target.files[0]);
@@ -351,24 +370,51 @@
     $('pgInfo').textContent = 'Página ' + d.pagina + ' de ' + d.paginas + ' · ' + d.filtrados + (d.filtrados === 1 ? ' resultado' : ' resultados');
     $('pgPrev').disabled = d.pagina <= 1; $('pgNext').disabled = d.pagina >= d.paginas;
   }
+  // Período da lista: dias no horário de Campo Grande. "Escolher datas" aceita só uma das pontas.
+  var periodo = 'tudo', pedido = 0;
+  function somaDias(d, n) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+  function diaBr(d) { return d.split('-').reverse().join('/'); }
+  function intervalo(p) {
+    var h = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date()), o = somaDias(h, -1);
+    return p === 'hoje' ? [h, h] : p === 'ontem' ? [o, o] : p === '7' ? [somaDias(h, -6), h] : p === '30' ? [somaDias(h, -29), h] : p === 'mes' ? [h.slice(0, 8) + '01', h]
+      : p === 'pers' ? [$('rsDe').value, $('rsAte').value] : ['', ''];
+  }
+  function periodoTexto(iv) {
+    return !iv[0] && !iv[1] ? '' : iv[0] === iv[1] ? 'em ' + diaBr(iv[0]) : iv[0] && iv[1] ? 'de ' + diaBr(iv[0]) + ' a ' + diaBr(iv[1]) : iv[0] ? 'desde ' + diaBr(iv[0]) : 'até ' + diaBr(iv[1]);
+  }
+  function perfis(r) {
+    return (r.linkedin || []).map(function (l) {
+      var nome = l.texto.replace(/^linkedin\.com\//, '');
+      return '<div class="rs-li">' + (l.url ? '<a href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(nome) + '</a>' : esc(nome)) + (l.analise ? '<div class="small">Pediu a análise</div>' : '') + '</div>';
+    }).join('') || '<span class="small">' + (r.pago && !r.apagado ? 'Não informou' : '·') + '</span>';
+  }
   function loadRows() {
     var q = $('busca').value.trim(), st = $('fStatus').value;
-    var qs = '?pagina=' + pagina + (q ? '&q=' + encodeURIComponent(q) : '') + (st ? '&status=' + st : '');
+    var iv = intervalo(periodo), base = $('fData').value, esta = ++pedido;
+    $('rsErro').textContent = iv[0] && iv[1] && iv[0] > iv[1] ? 'A data inicial precisa ser antes da final.' : '';
+    if ($('rsErro').textContent) return Promise.resolve();
+    var qs = '?pagina=' + pagina + (q ? '&q=' + encodeURIComponent(q) : '') + (st ? '&status=' + st : '') + (base ? '&data=' + base : '') + (iv[0] ? '&de=' + iv[0] : '') + (iv[1] ? '&ate=' + iv[1] : '');
+    var filtrou = !!(q || st || base || iv[0] || iv[1]), quando = periodoTexto(iv);
     return api('resultados' + qs).then(function (d) {
+      if (esta !== pedido) return; // já saiu outra busca depois desta
+      $('rsLimpar').hidden = !filtrou && periodo === 'tudo';
+      $('rsPeriodo').textContent = quando;
+      $('rsInfo').textContent = !filtrou ? '' : d.filtrados + (d.filtrados === 1 ? ' resultado' : ' resultados') + (base ? ', pela data da compra' : '') + (quando ? ' ' + quando : '') + '.';
+      $('s-li').textContent = d.comLinkedin;
       $('s-total').textContent = d.total; $('s-ia').textContent = d.ia; $('s-pagos').textContent = d.pagos;
       pagina = d.pagina; pager(d);
-      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="8" class="small">' + (q ? 'Nada encontrado para essa busca.' : st ? 'Nenhuma venda ainda.' : 'Nenhum resultado ainda.') + '</td></tr>'; return; }
+      if (!d.itens.length) { $('rows').innerHTML = '<tr><td colspan="9" class="small">' + (filtrou ? 'Nada encontrado com esses filtros.' : 'Nenhum resultado ainda.') + '</td></tr>'; return; }
       $('rows').innerHTML = d.itens.map(function (r) {
         var ger = (r.fonte === 'openrouter' || r.fonte === 'anthropic') ? '<span class="tag tag--ia">IA</span><div class="small">' + esc(r.modelo || '') + '</div>'
           : '<span class="tag tag--local">Local</span><div class="small">' + esc(r.erro || '') + '</div>';
         var vip = [];
         if (r.vip && r.vip.instagram) vip.push('IG: @' + esc(r.vip.instagram.usuario));
-        if (r.vip && r.vip.linkedin) vip.push('<a href="' + esc(/^https?:/.test(r.vip.linkedin.url) ? r.vip.linkedin.url : 'https://' + r.vip.linkedin.url) + '" target="_blank" rel="noopener noreferrer">LinkedIn</a>');
-        if (r.vipAte) vip.push('até ' + dt(r.vipAte).split(' ')[0]);
+        if (r.vipAte) vip.push('até ' + dt(r.vipAte).split(/[ ,]/)[0]);
         return '<tr><td>' + dt(r.criadoEm) + '</td>' +
           '<td><strong>' + esc(r.nome) + '</strong><div class="small">' + esc(r.whatsapp || '') + ' ' + esc(r.email || '') + '</div></td>' +
+          '<td>' + perfis(r) + '</td>' +
           '<td>' + esc((r.vagas || []).join(', ')) + '</td><td>' + ger + '</td><td class="small">' + (vip.join('<br>') || '·') + '</td>' +
-          '<td>' + (r.pago ? '<span class="tag tag--pago">Pago</span><div class="small">' + esc((r.pagamento && r.pagamento.modo) || '') + '</div>' : '<span class="small">Prévia</span>') +
+          '<td>' + (r.pago ? '<span class="tag tag--pago">Pago</span><div class="small">' + esc((r.pagamento && r.pagamento.modo) || '') + (r.pagoEm ? '<br>' + dt(r.pagoEm) : '') + '</div>' : '<span class="small">Prévia</span>') +
             (r.cobranca ? '<div class="small">Pix ' + esc(r.cobranca.status || '') + (r.cobranca.ambiente === 'sandbox' ? ' (sandbox)' : '') + '</div>' : '') +
             (r.upsell ? '<div class="small">' + (r.upsell.pago ? '<span class="tag tag--pago">E-books</span>' : 'E-books: ' + esc(r.upsell.status || 'pendente')) + '</div>' : '') + '</td>' +
           '<td>' + utmCell(r.utm) + '</td>' +
@@ -378,7 +424,7 @@
             (r.contatoWhats || r.avisosEmail ? '<button class="linkbtn small" data-semwhats="' + esc(r.id) + '" type="button">Parar avisos</button>' : '') +
             '<button class="linkbtn small" data-apagar="' + esc(r.id) + '" data-nome="' + esc(r.nome) + '" data-pagou="' + (r.pago ? '1' : '0') + '" type="button" style="color:#B42318">Apagar dados</button>') + '</td></tr>';
       }).join('');
-    }).catch(function (e) { $('rows').innerHTML = '<tr><td colspan="8" class="small">' + esc(e.message) + '</td></tr>'; });
+    }).catch(function (e) { if (esta === pedido) $('rows').innerHTML = '<tr><td colspan="9" class="small">' + esc(e.message) + '</td></tr>'; });
   }
   $('rows').addEventListener('click', function (ev) {
     var del = ev.target.closest('button[data-apagar]');
@@ -397,7 +443,14 @@
   });
   $('reload').addEventListener('click', loadRows);
   $('buscaForm').addEventListener('submit', function (ev) { ev.preventDefault(); pagina = 1; loadRows(); });
-  $('fStatus').addEventListener('change', function () { pagina = 1; loadRows(); });
+  ['fStatus', 'fData'].forEach(function (id) { $(id).addEventListener('change', function () { pagina = 1; loadRows(); }); });
+  function marcarPeriodo(p) {
+    if (p === 'pers' && periodo !== 'pers') { var iv = intervalo(periodo), s = intervalo('7'); $('rsDe').value = iv[0] || s[0]; $('rsAte').value = iv[1] || s[1]; }
+    periodo = p; pagina = 1; $('rsPers').hidden = p !== 'pers';
+    document.querySelectorAll('[data-rs]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.rs === p ? 'true' : 'false'); });
+  }
+  document.querySelectorAll('[data-rs]').forEach(function (b) { b.addEventListener('click', function () { marcarPeriodo(b.dataset.rs); loadRows(); if (periodo === 'pers') $('rsDe').focus(); }); });
+  $('rsLimpar').addEventListener('click', function () { $('busca').value = ''; $('fStatus').value = ''; $('fData').value = ''; marcarPeriodo('tudo'); loadRows(); $('busca').focus(); });
   function irPara(n) { pagina = n; loadRows().then(function () { document.getElementById('h-res').scrollIntoView({ block: 'start' }); }); }
   $('pgPrev').addEventListener('click', function () { irPara(pagina - 1); });
   $('pgNext').addEventListener('click', function () { irPara(pagina + 1); });

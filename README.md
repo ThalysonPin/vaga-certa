@@ -81,17 +81,20 @@ Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome)
 | `parceiros-e2e.mjs` | Cadastro de parceiros, cookie de UTM, visitas sem robôs, vendas por link, filtros, conversão manual, repasse, estorno, login do parceiro que só vê as próprias UTMs, telas em 390 e 1280 px | 62 |
 | `anthropic-e2e.mjs` | Troca do provedor no painel, quiz, envio de currículo (Word e foto) e carta pela API do Claude, foto ainda pela OpenRouter, chave sem crédito, volta para a OpenRouter | 34 |
 | `pix-e2e.mjs` | Cobrança Pix no Asaas, webhook, consulta de reserva, liberação dos PDFs | 19 |
-| `oferta-e2e.mjs` | Preço, desconto, validade do desconto abaixo do preço (com data, último dia ou sem data), mudanças pelo painel | 29 |
-| `responsivo-e2e.mjs` | Celulares de 320, 360 e 375 px: nada passa da largura da tela (início, quiz passo a passo, envio, resultado, privacidade, reembolso), a barra de baixo do quiz não cobre links, botões nem campos, e início e resultado levam às condições de reembolso | 70 |
+| `oferta-e2e.mjs` | Preço, desconto, validade do desconto abaixo do preço (com data, último dia ou sem data), nome da promoção na página inicial, na oferta e no aviso de saída, mudanças pelo painel | 37 |
+| `natal-e2e.mjs` | Virada para a Promoção de Natal: R$ 19,89 para resultados novos, R$ 16,90 para os antigos, uma vez só; depois de 26/12 o preço continua, sem o nome | 9 |
+| `paginas-e2e.mjs` | Páginas de busca (3 comparativas e 7 por cargo): preço do painel, botão, FAQ, dados estruturados, links, robots, sitemap e telas em 320, 390 e 1280 px | 100 |
+| `responsivo-e2e.mjs` | Celulares de 320, 360 e 375 px: nada passa da largura da tela (início, quiz passo a passo, envio, resultado, privacidade, reembolso), a barra de baixo do quiz não cobre links, botões nem campos, e início e resultado levam às condições de reembolso | 69 |
 | `seo-e2e.mjs` | `robots.txt`, `sitemap.xml`, HEAD como GET, título/descrição/canônico de cada página, Schema.org (Organization, WebSite, Product, FAQPage) com o preço do site, tag do Google Search Console pelo painel, compressão brotli/gzip, cache longo dos arquivos com versão e fontes que não travam a página | 56 |
 | `whatsapp-e2e.mjs` | Número de WhatsApp com +55 (preenchimento automático), 0 de operadora e digitação: nunca sai cortado; o servidor também normaliza | 13 |
-| `metricas-e2e.mjs` | Aba Métricas: contagem anônima das etapas (uma vez por sessão, sem robôs), pedidos e vendas reais, upsell, aviso de saída, cookies e a tela do painel, filtro por origem e período personalizado | 37 |
+| `metricas-e2e.mjs` | Aba Métricas: contagem anônima das etapas (uma vez por sessão, sem robôs), pedidos e vendas reais, upsell, aviso de saída e a tela do painel, filtro por origem e período personalizado | 36 |
 | `saida-e2e.mjs` | Aviso de saída (voltar no celular, mouse saindo no computador): análise grátis na página inicial, oferta sem data, preço, entregáveis e bônus, uma vez por sessão, nunca para quem pagou nem com pagamento desligado | 30 |
-| `resultados-e2e.mjs` | "Últimos resultados" no painel: 50 por página, filtro "Só pagos", coluna de origem (UTM) | 11 |
-| `privacidade-e2e.mjs` | Política de privacidade, aviso de cookies (Clarity só com aceite), apagar dados, parar avisos, prazo de guarda | 37 |
+| `resultados-e2e.mjs` | "Últimos resultados" no painel: 50 por página, filtros (só pagos, LinkedIn, datas do resultado ou da compra), colunas de LinkedIn e origem (UTM), larguras de 390 a 1600 px; link do LinkedIn sem UTM nos currículos novos e já criados | 32 |
+| `diferenciais-e2e.mjs` | Oferta do resultado: acesso vitalício, suporte humanizado e print de depoimento enviado pelo painel | 16 |
+| `privacidade-e2e.mjs` | Política de privacidade, botão que desliga análise e anúncios, apagar dados, parar avisos, prazo de guarda | 35 |
 | `recuperacao-e2e.mjs` | Recuperação pelo WhatsApp (Evolution falsa): padrão só Pix pendente; no modo "todos que não pagaram", quem recebe, textos, lembrete, horário, quem pagou não recebe, parar avisos, falhas, painel (o modo só Pix está em `tests/recuperacao.test.js`) | 41 |
 | `email-e2e.mjs` | E-mail (SMTP falso): conta de envio, campanhas por público, prévia, teste, limite em 24 h, pausar e cancelar, servidor fora do ar, descadastro pelo link e de um clique, recuperação por e-mail com conferência do Pix, telas em 390 e 1280 px | 59 |
-| `meta-e2e.mjs` | Pixel e API de Conversões com a Meta simulada: aceite e recusa, mesmo `event_id`, SHA-256, compra pelo webhook, menor de idade, nada do currículo nem do link enviado | 38 |
+| `meta-e2e.mjs` | Pixel e API de Conversões com a Meta simulada: toda visita conta, botão que desliga, mesmo `event_id`, SHA-256, compra pelo webhook, menor de idade, nada do currículo nem do link enviado | 42 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
 | `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |
 | `e2e.mjs` | Quiz completo em 390 px e 1280 px: sem prévia nem currículo na API antes da compra, download bloqueado, PDFs e carta depois da compra, sem erros de console | 6 |
@@ -129,11 +132,13 @@ lib/abacatepay.js    cobrança Pix (gateway principal)
 lib/asaas.js         cobrança Pix (alternativa)
 lib/geo.js           cidade pelo IP (base própria em geo-br.bin.gz)
 lib/lp.js            vitrine de currículos da página inicial
+lib/linkedin.js      limpa o link do LinkedIn (sem UTM) no currículo e no painel
+lib/paginas/         páginas de busca: comparativas e currículo por cargo
 lib/parceiros.js     parceiros, conversões por UTM, lançamentos manuais e repasses
 lib/recuperacao.js   recuperação de quem não pagou: regras e envio pelo WhatsApp (Evolution API)
 lib/meta.js          API de Conversões da Meta (o Pixel fica em public/js/consent.js)
 lib/email.js         envio por SMTP, campanhas, descadastro e recuperação por e-mail
-public/              página inicial, quiz, resultado, política de privacidade, aviso de cookies, CSS e JS do navegador
+public/              página inicial, quiz, resultado, política de privacidade, CSS e JS do navegador
 views/               painel /admin-secret e painel do parceiro /parceiro
 scripts/geo-br.mjs   gera a base de cidades a partir do DB-IP Lite
 scrollcraft/builds/vaga-certa/   testes de ponta a ponta e servidores falsos

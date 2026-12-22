@@ -1,4 +1,4 @@
-// Aba Métricas: contagem anônima das etapas, pedidos e vendas reais, upsell, aviso de saída, cookies e painel.
+// Aba Métricas: contagem anônima das etapas, pedidos e vendas reais, upsell, aviso de saída e painel.
 // Uso: BASE=http://localhost:3002 DATA_DIR=... node metricas-e2e.mjs fixtures/sample.json
 // Requer: mock-asaas (4600) e servidor com ASAAS_BASE_URL=http://localhost:4600. Use uma pasta de dados limpa.
 import fs from 'node:fs';
@@ -118,17 +118,16 @@ async function contexto() {
   await ctx.route(/clarity\.ms/, r => r.abort()); // nada de mandar teste para o Clarity de verdade
   return ctx;
 }
-// Pessoa A: home duas vezes (conta 1), recusa cookies, abre o quiz e começa
+// Pessoa A: home duas vezes (conta 1), abre o quiz e começa
 let ctx = await contexto(); let pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto(`${BASE}/?utm_source=teste-src&utm_medium=zap`); await pg.waitForSelector('#vcCk'); await pg.reload(); await pg.waitForSelector('#vcCk');
-await pg.click('[data-ck=nao]');
+await pg.goto(`${BASE}/?utm_source=teste-src&utm_medium=zap`); await pg.waitForLoadState('networkidle'); await pg.reload(); await pg.waitForLoadState('networkidle');
 await pg.goto(`${BASE}/quiz`); await pg.waitForLoadState('networkidle');
 await passarPlano(pg, { vagas: ['Auxiliar administrativo', 'Recepcionista', 'Atendente'] });
 await pg.fill('[name=nome]', 'Lucas Pereira Gomes'); await pg.click('#next'); await pg.waitForTimeout(400);
 await ctx.close();
-// Pessoa B: home, aceita cookies (Clarity bloqueado), vai ao envio de currículo
+// Pessoa B: home, vai ao envio de currículo
 ctx = await contexto(); pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto(`${BASE}/`); await pg.waitForSelector('#vcCk'); await pg.click('[data-ck=sim]');
+await pg.goto(`${BASE}/`); await pg.waitForLoadState('networkidle');
 await pg.goto(`${BASE}/enviar`); await pg.waitForLoadState('networkidle');
 // Pessoa B gera resultado, vê a oferta, clica em pagar, gera o Pix, paga
 const ip = () => ({ 'X-Forwarded-For': `10.12.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
@@ -145,7 +144,6 @@ await pg.waitForSelector('.unlocked', { timeout: 20000 });
 await pg.goto(`${BASE}/resultado/${id2}`); // mesma sessão: já pagou, sem aviso
 await ctx.close();
 ctx = await contexto(); pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
-await pg.goto(`${BASE}/privacidade`); await pg.click('[data-ck=nao]').catch(() => {});
 await pg.goto(`${BASE}/resultado/${id3}`); await pg.waitForSelector('#pay');
 await pg.tap('h1'); await pg.evaluate(() => history.back()); await pg.waitForSelector('.vcs:not([hidden])');
 await pg.click('.vcs__cta'); await pg.waitForTimeout(400);
@@ -158,13 +156,12 @@ const d = await totais();
 const dif = k => Math.round(((d[k] || 0) - (antes[k] || 0)) * 100) / 100;
 ok(dif('lp') === 2, 'página inicial: 2 pessoas (recarregar não soma, robô não conta) → ' + dif('lp'));
 ok(dif('quiz_visto') === 1 && dif('envio_visto') === 1 && dif('quiz_inicio') === 1, 'quiz aberto, envio aberto e quiz começado');
-ok(dif('cookies_aviso') === 3 && dif('cookies_sim') === 1 && dif('cookies_nao') === 2, 'cookies: 3 avisos, 1 aceite, 2 recusas');
 ok(dif('resultado') === 3 && dif('resultado_visto') === 2 && dif('oferta_vista') >= 1 && dif('clicou_pagar') === 1, 'resultados gerados, vistos, oferta vista e clique em pagar');
 ok(dif('pix') === 1 && dif('venda') === 1 && dif('receita') === 12.9, 'Pix gerado, venda e receita (R$ 12,90) → ' + [dif('pix'), dif('venda'), dif('receita')].join(' / '));
 ok(dif('saida_vista') === 1 && dif('saida_cta') === 1 && !dif('saida_sair'), 'aviso de saída: visto e clicado');
 const met = JSON.parse(fs.readFileSync(path.join(DATA, 'metricas.json'), 'utf8'));
 const ts = (await adm('metricas?de=&ate=&source=teste-src')).funil;
-ok(ts.lp === 1 && ts.quiz_visto === 1 && ts.quiz_inicio === 1 && ts.cookies_nao === 1 && !ts.envio_visto && ts.resultado === 0, 'API por origem: teste-src tem 1 visita, 1 quiz começado e nada da outra pessoa');
+ok(ts.lp === 1 && ts.quiz_visto === 1 && ts.quiz_inicio === 1 && !ts.envio_visto && ts.resultado === 0, 'API por origem: teste-src tem 1 visita, 1 quiz começado e nada da outra pessoa');
 ok(!/Lucas|Gomes|5299|@/.test(JSON.stringify(met)), 'o arquivo de métricas só tem números (nada pessoal)');
 
 // 3. Painel
@@ -176,7 +173,7 @@ ok(/Compraram/.test(funil) && (await pd.locator('.mt-step').count()) === 8, 'aba
 ok((await pd.locator('#mtCone g').count()) === 5 && (await pd.locator('#mtLeg li').count()) === 6 && /Visitas na página inicial/.test(await pd.textContent('#mtLeg')) && /Conversão do funil/.test(await pd.textContent('#mtLeg')), 'desenho do funil: 5 faixas e a legenda com a conversão');
 const kpis = (await pd.textContent('#mtKpis')).replace(/\s+/g, ' ');
 ok(/Conversão do funil/.test(kpis) && /R\$\s?12,90/.test(kpis), 'aba Métricas: conversão e receita');
-ok(/Taxa de upsell/.test(await pd.textContent('#mtUp')) && /Taxa de clique/.test(await pd.textContent('#mtSaida')) && /Taxa de aceite/.test(await pd.textContent('#mtCk')), 'upsell, aviso de saída e cookies com as taxas');
+ok(/Taxa de upsell/.test(await pd.textContent('#mtUp')) && /Taxa de clique/.test(await pd.textContent('#mtSaida')), 'upsell e aviso de saída com as taxas');
 await pd.click('[data-mt=hoje]'); await pd.waitForTimeout(500);
 ok((await pd.locator('#mtDias tr').count()) === 1, '"Hoje": uma linha na tabela por dia');
 // Período personalizado
