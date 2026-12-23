@@ -297,7 +297,7 @@
   // Pergunta acima do preço: na virada do ano fala do ano novo; fora dela, não fica com data vencida.
   function pergunta(hoje) {
     var ano = +hoje.slice(0, 4), mes = +hoje.slice(5, 7);
-    return mes > 10 || mes === 1 ? 'Vamos começar ' + (mes === 1 ? ano : ano + 1) + ' de um jeito diferente?' : 'Vamos dar o próximo passo na sua carreira?';
+    return mes > 10 || mes === 1 ? 'Bora virar o jogo em ' + (mes === 1 ? ano : ano + 1) + '?' : 'Vamos dar o próximo passo na sua carreira?';
   }
 
   function offerBlock() {

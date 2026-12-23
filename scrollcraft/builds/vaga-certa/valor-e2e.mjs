@@ -80,7 +80,7 @@ for (const [w, h] of [[390, 844], [1280, 800]]) {
   ok(/Toque e segure/.test(await pg.textContent('#copyStatus')), 'aparelho que bloqueia a cópia: tocar no código explica como copiar à mão'); await pg.context().close(); }
 
 // Pergunta conforme a data; sem promoção com nome, sem faixa
-for (const [hoje, txt] of [['2026-12-23', 'Vamos começar 2027 de um jeito diferente?'], ['2027-01-10', 'Vamos começar 2027 de um jeito diferente?'], ['2027-05-02', 'Vamos dar o próximo passo na sua carreira?']]) {
+for (const [hoje, txt] of [['2026-12-23', 'Bora virar o jogo em 2027?'], ['2027-01-10', 'Bora virar o jogo em 2027?'], ['2027-05-02', 'Vamos dar o próximo passo na sua carreira?']]) {
   const pg = await tela(390, 844);
   await pg.route('**/api/resultado/*', async r => { const x = await r.fetch(), j = await x.json(); j.preco.hoje = hoje; if (hoje > '2027') { j.preco.nome = ''; j.preco.fim = ''; } await r.fulfill({ response: x, json: j }); });
   await abrir(pg); const p = await pg.locator('.promo').count();
