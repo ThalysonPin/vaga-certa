@@ -133,7 +133,7 @@
     $('mtPix').innerHTML = dl([
       ['Ficaram com o código do currículo copiado', n(t.pix_codigo), pct(t.pix_codigo, t.pix) + ' dos Pix gerados', true],
       ['Copiado sozinho ao gerar o Pix', n(t.pix_auto)],
-      ['Tocaram em “Copiar código Pix”', n(t.pix_copiado)],
+      ['Tocaram no botão ou no código para copiar', n(t.pix_copiado)],
       ['Falha ao copiar o código do currículo', n(t.pix_falha_copia)],
       ['Copiaram o código dos e-books', n(t.up_pix_copiado)],
       ['Falha ao copiar o código dos e-books', n(t.up_pix_falha_copia)]

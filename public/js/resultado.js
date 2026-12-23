@@ -63,7 +63,6 @@
     var a = R.analise, p = R.pessoal, paid = R.pago;
     document.body.classList.toggle('is-paid', paid);
     var nome = firstName(p.nome);
-    var quals = a.qualidades || [];
     var html = '';
 
     var target = a.titulo_perfil || (a.compatibilidade || []).map(function (v) { return v.vaga; }).join(', ') || 'Seu currículo';
@@ -71,35 +70,15 @@
       (nome ? '<span data-clarity-mask="true">' + esc(nome) + '</span>, seu' : 'Seu') + ' currículo está pronto</p>' +
       '<h1>' + esc(target) + '</h1></header>';
     if (paid) {
-      html += unlockedBlock() + scoreBlock(a);
+      html += unlockedBlock() + scoreBlock(a) + '<div class="report">' + perfilBlock(a) + fortesBlock(a);
     } else {
-      html += '<div class="decision">' + scoreBlock(a) + offerBlock() + '</div>' + socialProof() +
-        '<div class="buybar"><a href="#liberar" class="vc-btn" id="mobileBuy">Ver oferta</a></div>';
+      // Primeiro o valor (nota, perfil e vagas, provas, o que recebe, garantia); preço e Pix só no fim.
+      html += '<div class="decision">' + scoreBlock(a) + '<div class="perfil">' + perfilBlock(a) + '</div></div>' + fortesBlock(a) + socialProof() +
+        '<div class="valor' + (R.depoimento ? '' : ' valor--sem') + '">' + depoimentoBlock() + entregaBlock() + garantiaBlock() + '</div>' + offerBlock() +
+        '<div class="buybar" hidden><a href="#liberar" class="vc-btn" id="mobileBuy">Ver oferta</a></div><div class="report">';
     }
-    html += '<div class="report">';
-    if (a.resumo_ia) html += '<section class="rsec"><h2 class="rh2">Seu perfil profissional</h2><p class="rlead">' + esc(firstSentence(a.resumo_ia, 320)) + '</p></section>';
-
-
-    if (quals.length) {
-      html += '<section class="rsec" aria-labelledby="h-q"><h2 class="rh2" id="h-q">Seus pontos fortes</h2>' +
-        '<ul class="qchips">' + quals.map(function (q, i) {
-          return '<li><details' + (i === 0 ? ' open' : '') + '><summary>' + esc(q.nome) + '</summary><p>' + esc(firstSentence(q.descricao, 200)) + '</p></details></li>';
-        }).join('') + '</ul></section>';
-    }
-
-    if ((a.compatibilidade || []).length) {
-      html += '<section class="rsec" aria-labelledby="h-c"><h2 class="rh2" id="h-c">Seu perfil e as vagas escolhidas</h2>' +
-        '<ul class="compat">' + a.compatibilidade.map(function (c) {
-          var tip = c.dica || c.motivo;
-          return '<li class="cmp" style="--v:' + (c.percentual / 100) + '"><h3>' + esc(c.vaga) + '</h3><span class="cmp__pct">' + c.percentual + '%</span>' +
-            '<span class="cmp__bar" role="img" aria-label="' + c.percentual + ' por cento"><i></i></span>' +
-            (tip ? '<details class="cmp__more"><summary>Dica para a candidatura</summary><p>' + esc(firstSentence(tip, 200)) + '</p></details>' : '') + '</li>';
-        }).join('') + '</ul><p class="compat-note">Estimativa da Vaga Certa. Não é garantia de contratação.</p></section>';
-    }
-
     html += '<details class="goals"' + (paid ? ' open' : '') + '><summary>Planejar minhas candidaturas</summary>' +
       planBlock(R.plano, paid) + '</details></div>';
-    if (!paid) html += '<a class="backOffer" href="#liberar">Voltar à oferta e liberar meus arquivos ↑</a>';
     html += '<footer class="rfoot"><a class="vc-mark" href="/"><img src="/img/logo.svg" alt="" width="24" height="24"><span>Vaga <b>Certa</b></span></a>' +
       '<p><a href="https://www.instagram.com/vagas.de.emprego.dourados/" target="_blank" rel="noopener">@vagas.de.emprego.dourados</a> · <a href="/privacidade">Política de privacidade</a> · <a href="/reembolso">Garantia e reembolso</a> · <a href="/privacidade#cookies">Cookies</a></p></footer>';
 
@@ -119,6 +98,27 @@
     updateBuyBar();
     if (!paid) observarOferta();
   }
+  function perfilBlock(a) {
+    var html = '';
+    if (a.resumo_ia) html += '<section class="rsec"><h2 class="rh2">Seu perfil profissional</h2><p class="rlead">' + esc(firstSentence(a.resumo_ia, 320)) + '</p></section>';
+    if ((a.compatibilidade || []).length) {
+      html += '<section class="rsec" aria-labelledby="h-c"><h2 class="rh2" id="h-c">Seu perfil e as vagas escolhidas</h2>' +
+        '<ul class="compat">' + a.compatibilidade.map(function (c) {
+          var tip = c.dica || c.motivo;
+          return '<li class="cmp" style="--v:' + (c.percentual / 100) + '"><h3>' + esc(c.vaga) + '</h3><span class="cmp__pct">' + c.percentual + '%</span>' +
+            '<span class="cmp__bar" role="img" aria-label="' + c.percentual + ' por cento"><i></i></span>' +
+            (tip ? '<details class="cmp__more"><summary>Dica para a candidatura</summary><p>' + esc(firstSentence(tip, 200)) + '</p></details>' : '') + '</li>';
+        }).join('') + '</ul><p class="compat-note">Estimativa da Vaga Certa. Não é garantia de contratação.</p></section>';
+    }
+    return html;
+  }
+  function fortesBlock(a) {
+    var quals = a.qualidades || [];
+    return !quals.length ? '' : '<section class="rsec fortes" aria-labelledby="h-q"><h2 class="rh2" id="h-q">Seus pontos fortes</h2>' +
+      '<ul class="qchips">' + quals.map(function (q, i) {
+        return '<li><details' + (i === 0 ? ' open' : '') + '><summary>' + esc(q.nome) + '</summary><p>' + esc(firstSentence(q.descricao, 200)) + '</p></details></li>';
+      }).join('') + '</ul></section>';
+  }
   // "oferta_vista": a pessoa rolou até a oferta (ou chegou nela pelo botão do topo).
   function observarOferta() {
     var o = document.querySelector('#liberar .offer__price');
@@ -137,23 +137,25 @@
     return items.length ? '<ul class="rproof" aria-label="Resultados da Vaga Certa">' + items.join('') + '</ul>' : '';
   }
 
-  var offerObserver;
+  /* O atalho para a oferta (barra fixa no celular, botão do topo no computador) só existe depois que a pessoa
+     viu o botão do Pix ou gerou o Pix, e some enquanto o pagamento está na tela. */
+  var offerObserver, viuBotao = false;
   function updateBuyBar() {
     var link = document.getElementById('mobileBuy');
     if (offerObserver) offerObserver.disconnect();
     if (!link) { barCta.hidden = true; return; }
     var label = R.pix ? 'Ver Pix de ' + money(+R.pix.valor || R.preco.por) : 'Ver oferta por ' + money(R.preco.por);
-    barCta.hidden = false;
-    link.textContent = label;
-    barCta.textContent = label;
+    link.textContent = barCta.textContent = label;
     link.href = barCta.href = R.pix ? '#payArea' : '#liberar';
-    if ('IntersectionObserver' in window) {
-      offerObserver = new IntersectionObserver(function (entries) {
-        link.parentNode.hidden = entries[0].isIntersecting;
-        barCta.hidden = entries[0].isIntersecting;
-      });
-      offerObserver.observe(document.getElementById('payArea'));
-    }
+    function mostrar(sim) { link.parentNode.hidden = barCta.hidden = !sim; }
+    mostrar(!!R.pix);
+    if (!('IntersectionObserver' in window)) return;
+    offerObserver = new IntersectionObserver(function (entries) {
+      var e = entries[entries.length - 1];
+      if (e.isIntersecting) viuBotao = true;
+      mostrar(!e.isIntersecting && (viuBotao || !!R.pix));
+    });
+    offerObserver.observe(document.getElementById('payArea'));
   }
 
   // As metas são opcionais e ficam apenas neste navegador.
@@ -254,23 +256,48 @@
       (d.largura && d.altura ? ' width="' + d.largura + '" height="' + d.altura + '"' : '') + ' loading="lazy" decoding="async"></figure>';
   }
 
-  function offerBlock() {
-    var pr = precoAtual();
-    // Promoção com nome (ex.: Natal): nome e data completa acima do preço. Sem nome: só o prazo, abaixo dele.
-    var promo = pr.promo && pr.nome ? '<p class="offer__promo"><b>' + esc(pr.nome) + '</b>' +
-      (pr.fim ? (pr.garantido ? ' · preço garantido até ' + pr.fim.split('-').reverse().join('/') : pr.fim === pr.hoje ? ' · só até hoje, às 23h59' : ' · até ' + pr.fim.split('-').reverse().join('/')) : '') + '</p>' : '';
-    var validade = !promo && pr.promo && pr.fim ? (pr.fim === pr.hoje ? 'Desconto até hoje às 23h59' :
-      'Desconto até ' + pr.fim.slice(8,10) + '/' + pr.fim.slice(5,7)) : '';
-    return '<section class="offer" id="liberar" aria-labelledby="h-o">' +
-      '<h2 class="rh2" id="h-o">Tudo para enviar sua candidatura</h2>' +
+  function entregaBlock() {
+    return '<section class="entrega" aria-labelledby="h-e"><h2 class="rh2" id="h-e">Tudo para enviar sua candidatura</h2>' +
       '<ul class="ticks"><li><b>2 currículos em PDF</b><small>Um simples para sites de emprego e um personalizado' +
         (R.pessoal.foto ? ' com foto' : '') + ' para enviar por WhatsApp ou e-mail.</small></li>' +
       '<li><b>Carta de apresentação</b><small>Apresente seu perfil para a vaga sem escrever a carta do zero.</small></li>' +
       (R.fotoPro ? '<li id="bonusFoto"><b>Modelo extra com foto profissional</b><small>Sua foto com fundo e roupa de estúdio, gerada por IA.</small></li>' : '') +
       '</ul><details class="extras"><summary>Bônus de LinkedIn e grupo de vagas</summary>' +
       '<p><b>Análise do LinkedIn</b> pelo WhatsApp em até 48 horas após o envio do perfil.</p>' +
-      '<p><b>Grupo de vagas no WhatsApp.</b> Você entra na lista para receber o convite quando o grupo abrir, em 2027.</p></details>' + perksBlock() +
-      '<div class="checkout">' + promo + '<p class="offer__price">' +
+      '<p><b>Grupo de vagas no WhatsApp.</b> Você entra na lista para receber o convite quando o grupo abrir, em 2027.</p></details>' + perksBlock() + '</section>';
+  }
+  function garantiaBlock() {
+    return '<div class="guarantee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor. <a href="/reembolso" target="_blank" rel="noopener">Veja as condições</a>.</p></div>';
+  }
+  function dataBR(d) { return d.split('-').reverse().join('/'); }
+  // Faixa da promoção com nome (ex.: Natal), no topo da oferta. Sem nome, não aparece.
+  function promoBlock(pr) {
+    if (!pr.promo || !pr.nome) return '';
+    var natal = /natal/i.test(pr.nome);
+    var prazo = !pr.fim ? '' : pr.garantido ? 'Preço garantido até ' + dataBR(pr.fim) : pr.fim === pr.hoje ? 'Só até hoje, às 23h59' : 'Até ' + dataBR(pr.fim);
+    return '<div class="promo' + (natal ? ' promo--natal' : '') + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (natal ? '<path d="M12 5.2 8 10h2l-3.4 4h2.2L5 18.5h14L15.2 14h2.2L14 10h2l-4-4.8Z"/><path d="M12 18.5V22"/><path d="m12 1.4.7 1.4 1.5.2-1.1 1 .3 1.6-1.4-.8-1.4.8.3-1.6-1.1-1 1.5-.2Z" fill="currentColor" stroke="none"/>' :
+        '<path d="M20 12v8H4v-8M3 8h18v4H3zM12 8v12"/><path d="M12 8S10.5 3.5 8 4.5 9 8 12 8Zm0 0s1.5-4.5 4-3.5S15 8 12 8Z"/>') + '</svg>' +
+      '<div><p class="offer__promo">' + esc(pr.nome) + '</p>' +
+      (pr.desconto ? '<p class="promo__off">' + pr.desconto + '% de desconto no seu currículo completo</p>' : '') +
+      (prazo ? '<p class="promo__fim">' + prazo + '</p>' : '') + '</div></div>';
+  }
+  // Pergunta acima do preço: na virada do ano fala do ano novo; fora dela, não fica com data vencida.
+  function pergunta(hoje) {
+    var ano = +hoje.slice(0, 4), mes = +hoje.slice(5, 7);
+    return mes > 10 || mes === 1 ? 'Vamos começar ' + (mes === 1 ? ano : ano + 1) + ' de um jeito diferente?' : 'Vamos dar o próximo passo na sua carreira?';
+  }
+
+  function offerBlock() {
+    var pr = precoAtual(), promo = promoBlock(pr);
+    // Sem o nome da promoção, o prazo (se houver) fica junto do preço.
+    var validade = !promo && pr.promo && pr.fim ? (pr.fim === pr.hoje ? 'Desconto até hoje às 23h59' :
+      'Desconto até ' + pr.fim.slice(8,10) + '/' + pr.fim.slice(5,7)) : '';
+    return '<section class="offer" id="liberar" aria-labelledby="h-o">' + promo +
+      '<div class="checkout"><h2 class="rh2" id="h-o">' + pergunta(R.preco.hoje) + '</h2>' +
+      '<p class="offer__sub">Seus 2 currículos e a carta de apresentação estão prontos. Libere para baixar.</p>' +
+      '<p class="offer__price">' +
         (pr.promo ? '<del class="vc-price-old">' + money(pr.de) + '</del>' : '') +
         '<strong>' + money(pr.por) + '</strong>' +
         (pr.promo && pr.desconto ? '<span class="offer__off">−' + pr.desconto + '%</span>' : '') + '</p>' +
@@ -278,9 +305,7 @@
       (validade ? '<p class="validity">' + esc(validade) + '</p>' : '') +
       '<div id="payArea">' + (R.pix ? pixPanel(R.pix) : '<button class="vc-btn vc-btn--lg" id="pay" type="button">Gerar Pix de ' + money(pr.por) + '</button>') + '</div>' +
       '<p class="pay-msg" id="payMsg" role="status" aria-live="polite"></p>' +
-      '<p class="vc-note">Baixe os PDFs aqui após a confirmação do Pix.</p></div>' +
-      '<div class="guarantee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.6v6.1c0 4.9 3.4 8.6 8 9.8 4.6-1.2 8-4.9 8-9.8V5.6L12 2.5Z" fill="currentColor"/><path d="M8.4 12.2l2.5 2.5 4.8-5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-      '<p><b>Garantia de 100% do seu dinheiro de volta</b>Se você se candidatar com os nossos currículos e análises e não passar em nenhuma oportunidade, reembolsamos 100% do valor. <a href="/reembolso" target="_blank" rel="noopener">Veja as condições</a>.</p></div>' + depoimentoBlock() + '</section>';
+      '<p class="vc-note">Baixe os PDFs aqui após a confirmação do Pix.</p></div></section>';
   }
 
   function fotoDownload() {
@@ -473,7 +498,7 @@
     if (ev.target.id === 'mobileBuy') evento('clicou_liberar_rodape');
     if (ev.target.id === 'pay') { if (!vistos.clicou_pagar) anuncio('InitiateCheckout', { ped: id, dados: valorBRL(R.preco.por) }); evento('clicou_pagar'); pay(ev.target); }
     if (ev.target.id === 'upBuy') buyUpsell();
-    if (ev.target.id === 'copyPix') copyPix(ev.target);
+    if (ev.target.id === 'copyPix' || ev.target.id === 'pixCode') copyPix(document.getElementById('copyPix'));
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-copiar-link')) copiarLink(ev.target);
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-copiar-pix')) copyPix(document.getElementById('copyPix'));
   });
@@ -620,7 +645,7 @@
       '<p id="copyStatus" role="status" class="pay-msg"></p>' +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
-        '<ol class="pix__steps"><li>Copie o código' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +
+        '<ol class="pix__steps"><li>Toque no código para copiar' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +
         '<li>No app do banco: <b>Pix copia e cola</b>.</li><li>Pagou? Libera sozinho aqui' + (!R.pago && R.envio && R.envio.ativo ? ' e o link vai para o seu e-mail' : '') + '.</li></ol>' +
       '</div>' +
       '<label class="sr-only" for="pixCode">Código Pix copia e cola</label>' +

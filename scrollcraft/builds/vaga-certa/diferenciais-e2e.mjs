@@ -36,9 +36,9 @@ ok(img.status === 200 && /^image\//.test(img.headers.get('content-type')) && img
 ok(!JSON.stringify(d).includes('print.jpg'), 'o nome do arquivo não vai para a página');
 for (const w of [320, 390, 1280]) {
   await pg.setViewportSize({ width: w, height: 844 }); await pg.reload(); await pg.waitForSelector('.depo img'); await pg.locator('.depo img').scrollIntoViewIfNeeded(); await pg.waitForFunction(() => document.querySelector('.depo img').naturalWidth > 0);
-  const m = await pg.evaluate(() => ({ x: document.documentElement.scrollWidth - innerWidth, i: document.querySelector('.depo img').getBoundingClientRect(), o: document.querySelector('.offer').getBoundingClientRect(), alt: document.querySelector('.depo img').alt, ordem: [...document.querySelector('.offer').children].map(e => e.className).join() }));
-  ok(m.x <= 0 && m.i.left >= m.o.left && m.i.right <= m.o.right && m.alt === 'Conversa no WhatsApp: Texto "de teste" <b>' && /perks,checkout,guarantee,depo/.test(m.ordem), `em ${w} px: destaques antes do preço, print depois da garantia, dentro do cartão`);
-  await pg.locator('.offer').screenshot({ path: `lab/diferenciais/oferta-${w}.png` });
+  const m = await pg.evaluate(() => ({ x: document.documentElement.scrollWidth - innerWidth, i: document.querySelector('.depo img').getBoundingClientRect(), o: document.querySelector('.depo').getBoundingClientRect(), alt: document.querySelector('.depo img').alt, ordem: [...document.querySelectorAll('.depo, .perks, .guarantee, .checkout')].map(e => e.className).join() }));
+  ok(m.x <= 0 && m.i.left >= m.o.left && m.i.right <= m.o.right && m.alt === 'Conversa no WhatsApp: Texto "de teste" <b>' && /depo,perks,guarantee,checkout/.test(m.ordem), `em ${w} px: print, destaques e garantia antes do preço, print dentro do cartão`);
+  await pg.locator('.valor').screenshot({ path: `lab/diferenciais/oferta-${w}.png` });
 }
 ok(await adm.evaluate(() => fetch('/admin-secret/api/depoimento/imagem', { method: 'POST', headers: { 'X-VC-Admin': '1' }, body: '<svg onload=alert(1)>' }).then(r => r.status)) === 400 && [401, 403].includes((await fetch(`${BASE}/admin-secret/api/depoimento/imagem`, { method: 'DELETE', headers: { 'X-VC-Admin': '1' } })).status), 'recusa SVG e envio sem login');
 // Depois da compra

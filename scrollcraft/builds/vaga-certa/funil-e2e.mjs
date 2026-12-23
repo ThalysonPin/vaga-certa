@@ -190,7 +190,7 @@ ok(!(await pg.isVisible('.plan h2')) && /Planejar minhas candidaturas/.test(awai
 await pg.click('.goals summary'); await pg.waitForSelector('.plan h2', { state: 'visible' });
 ok(/Seu plano de candidaturas/.test(await pg.textContent('.plan h2')), 'resultado do envio também mostra o plano ao abrir');
 ok(await pg.locator('.rproof li').count() === 2, 'duas provas sociais na página de resultado');
-ok(await pg.locator('#mobileBuy').isVisible(), 'botão com preço no celular');
+ok(!(await pg.locator('#mobileBuy').isVisible()), 'sem botão fixo antes de a pessoa ver a oferta');
 await pg.waitForSelector('.score__numbers');
 const notas = (await pg.locator('.score__numbers strong').allTextContents()).map(t => parseInt(t, 10));
 ok(notas.length === 2 && notas[0] < notas[1] && /Antes/.test(await pg.textContent('.score__numbers')) && /Depois/.test(await pg.textContent('.score__numbers')), `resultado mostra antes → depois (${notas.join(' → ')})`);
@@ -220,8 +220,8 @@ await pd.screenshot({ path: 'lab/funil/lp-1280.png', fullPage: true });
 await pd.screenshot({ path: 'lab/funil/lp-1280-topo.png' });
 await pd.goto(`${BASE}/resultado/${idWord}`); await pd.waitForSelector('.score');
 await pd.locator('.score').screenshot({ path: 'lab/funil/score-1280.png' });
-ok(/Garantia de 100% do seu dinheiro de volta/.test(await pd.textContent('.offer')) && /não passar em nenhuma oportunidade, reembolsamos 100% do valor/.test(await pd.textContent('.guarantee')), 'oferta mostra a garantia de reembolso de 100%');
-await pd.locator('.offer').screenshot({ path: 'lab/funil/oferta-garantia.png' });
+ok(/Garantia de 100% do seu dinheiro de volta/.test(await pd.textContent('.guarantee')) && /não passar em nenhuma oportunidade, reembolsamos 100% do valor/.test(await pd.textContent('.guarantee')), 'resultado mostra a garantia de reembolso de 100%');
+await pd.locator('.valor').screenshot({ path: 'lab/funil/oferta-garantia.png' });
 // painel
 await pd.goto(`${BASE}/admin-secret`); await pd.fill('#senha', env.ADMIN_PASSWORD); await pd.click('button[type=submit]'); await pd.click('[data-aba-btn=site]');
 await pd.waitForFunction(() => document.getElementById('suporteWhatsapp').value !== '');

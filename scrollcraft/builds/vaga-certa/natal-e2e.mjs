@@ -35,7 +35,7 @@ a = await s.ver(comPix); ok(p1.pix.valor === 16.9 && a.pix.valor === 16.9 && a.p
 const nav = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }), cx = await nav.newContext({ viewport: { width: 390, height: 844 } }); await cx.addInitScript(() => localStorage.setItem('vc_cookies', 'nao'));
 const tela = async id => { const pg = await cx.newPage(); await pg.goto(`http://localhost:3403/resultado/${id}`); await pg.waitForSelector('#liberar'); await pg.waitForFunction(() => window.VCSaida); await pg.evaluate(() => VCSaida.abrir()); return { of: await pg.textContent('#liberar'), sd: await pg.textContent('.vcs') }; };
 const tn = await tela(novo), ta = await tela(velho); await nav.close();
-ok(/19,89/.test(tn.of) && (!natal || /Promoção de Natal · preço garantido até 26\/12\/2026/.test(tn.of) && /Promoção de Natal/.test(tn.sd) && !/tempo limitado/.test(tn.sd)), 'tela do resultado novo: Promoção de Natal, R$ 19,89 e prazo');
+ok(/19,89/.test(tn.of) && (!natal || /Promoção de Natal.*Preço garantido até 26\/12\/2026/.test(tn.of) && /Promoção de Natal/.test(tn.sd) && !/tempo limitado/.test(tn.sd)), 'tela do resultado novo: Promoção de Natal, R$ 19,89 e prazo');
 ok(/16,90/.test(ta.of) && !/Natal|19,89/.test(ta.of + ta.sd) && /Seu preço está guardado/.test(ta.sd) && !/tempo limitado|qualquer momento/.test(ta.sd), 'tela do resultado antigo: R$ 16,90, sem Natal e sem dizer que o preço vai acabar');
 const ate = ler(d).precoAntigo.ate; await s.parar();
 

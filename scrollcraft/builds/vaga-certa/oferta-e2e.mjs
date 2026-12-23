@@ -99,7 +99,7 @@ const home = async () => ((await (await fetch(`${BASE}/`)).text()).replace(/<[^>
 ok(await home() === '', 'página inicial sem a promoção quando ela não tem nome');
 await adm('config', { ofertaFim: amanha, ofertaNome: ' Promoção  de Natal ' }); await rp.reload(); await rp.waitForSelector('.offer__promo');
 const dmy = amanha.split('-').reverse().join('/');
-ok(await rp.textContent('.offer__promo') === `Promoção de Natal · até ${dmy}` && await rp.locator('.validity').count() === 0, 'oferta com nome: ' + await rp.textContent('.offer__promo'));
+ok(await rp.textContent('.offer__promo') === 'Promoção de Natal' && await rp.textContent('.promo__fim') === `Até ${dmy}` && await rp.locator('.validity').count() === 0, 'oferta com nome: ' + await rp.textContent('.offer__promo'));
 ok(await home() === '', 'página inicial não mostra a promoção, mesmo com nome e data');
 await rp.evaluate(() => VCSaida.abrir()); const sd = await rp.textContent('.vcs');
 ok(/Promoção de Natal/.test(sd) && !/\d\d\/\d\d|qualquer momento/.test(sd), 'aviso de saída mostra o nome da promoção, sem data');
@@ -109,8 +109,8 @@ ok(await home() === '' && !v.preco.nome && perto(v.preco.por, 64.5), 'acabou a p
 await adm('config', { ofertaManter: true }); v = await view(a);
 ok(v.preco.promo && perto(v.preco.por, 12.9) && !v.preco.nome && !v.preco.fim && await home() === '', 'com "manter o preço": passou a data, sai o nome e o preço com desconto continua');
 await adm('config', { ofertaFim: hoje }); await rp.reload(); await rp.waitForSelector('.offer__promo');
-const hj = hoje.split('-').reverse().join('/'), tp = await rp.textContent('.offer__promo');
-ok(tp === `Promoção de Natal · preço garantido até ${hj}` && await home() === '', 'preço que não acaba na data: diz "garantido até", não "só até": ' + tp);
+const hj = hoje.split('-').reverse().join('/'), tp = await rp.textContent('.promo__fim');
+ok(tp === `Preço garantido até ${hj}` && await home() === '', 'preço que não acaba na data: diz "garantido até", não "só até": ' + tp);
 await adm('config', { ofertaNome: '', ofertaManter: false });
 await adm('config', { ofertaFim: '' }); await rp.reload(); await rp.waitForSelector('.offer__price');
 ok(await rp.locator('.validity').count() === 0 && /[-−]80%/.test(await rp.textContent('.offer__price')), 'sem data: desconto continua, sem prazo inventado');
