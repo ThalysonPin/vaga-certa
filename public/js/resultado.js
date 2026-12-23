@@ -6,7 +6,7 @@
   var vistos = {};
   // Métricas anônimas do funil (consent.js): só o nome da etapa, uma vez por sessão.
   function metrica(n) { if (window.vcMetrica) window.vcMetrica(n); else (window.vcMq = window.vcMq || []).push(n); }
-  var FUNIL = { pix_copiado: 1, pix_falha_copia: 1, up_pix_copiado: 1, up_pix_falha_copia: 1, resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
+  var FUNIL = { pix_auto: 1, pix_codigo: 1, pix_copiado: 1, pix_falha_copia: 1, up_pix_copiado: 1, up_pix_falha_copia: 1, resultado_visto: 1, oferta_vista: 1, clicou_pagar: 1, upsell_visto: 1 };
   function evento(n) { if (vistos[n]) return; vistos[n] = 1; if (FUNIL[n]) metrica(n); try { if (window.clarity) window.clarity('event', n); } catch (_) { /* sem Clarity */ } }
   /* Eventos de anúncio (consent.js). R.mt não vem para menor de 18 anos nem com a integração desligada. */
   function anuncio(ev, o) { if (!R || !R.mt) return; if (window.vcMeta) window.vcMeta(ev, o); else (window.vcMtq = window.vcMtq || []).push([ev, o]); }
@@ -311,17 +311,21 @@
       else html += '<p>Escreva o seu e-mail para receber o link:</p>' + formEmail(R.pago ? 'Enviar o link' : 'Salvar e-mail');
     }
     html += '<p class="pay-msg keep__msg' + (ruim ? ' bad' : '') + '" role="status">' + esc(aviso || '') + '</p>' +
-      (R.pago ? '' : '<p>Antes de ir ao app do banco, guarde o endereço desta página:</p>') +
-      '<input class="keep__url" data-clarity-mask="true" readonly aria-label="Link do seu currículo" value="' + esc(location.origin + '/resultado/' + id) + '">' +
-      '<div class="keep__acoes"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copiar-link>Copiar link</button>' +
-      '<a class="vc-btn vc-btn--ghost vc-btn--sm" href="/resultado/' + encodeURIComponent(id) + '/whatsapp" target="_blank" rel="noopener">Mandar no meu WhatsApp</a></div></div>';
+      (R.pago ? '' : '<p>Se quiser, guarde também o link desta página:</p>') +
+      '<input class="keep__url" data-clarity-mask="true" readonly aria-label="Link do seu currículo" value="' + esc(location.origin + '/resultado/' + id) + '">';
+    var copiar = '<button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copiar-link>Copiar link</button>';
+    var zap = '<a class="vc-btn vc-btn--ghost vc-btn--sm" href="/resultado/' + encodeURIComponent(id) + '/whatsapp" target="_blank" rel="noopener">Mandar no meu WhatsApp</a>';
+    // Enquanto o Pix espera, o WhatsApp vem primeiro: ele guarda o link sem apagar o código Pix copiado.
+    html += '<div class="keep__acoes">' + (R.pago ? copiar + zap : zap + copiar) + '</div></div>';
     return html;
   }
   function copiarLink(btn) {
     var campo = btn.closest('.keep').querySelector('.keep__url');
     function fim(ok) {
       btn.textContent = ok ? 'Link copiado' : 'Toque e segure o link acima';
-      if (ok) setTimeout(function () { btn.textContent = 'Copiar link'; }, 2500);
+      if (!ok) return;
+      setTimeout(function () { btn.textContent = 'Copiar link'; }, 2500);
+      avisarPixTrocado(btn);
     }
     function manual() {
       var ok = false;
@@ -330,6 +334,16 @@
     }
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(campo.value).then(function () { fim(true); }, manual);
     else manual();
+  }
+  /* O celular guarda uma cópia por vez: copiar o link apaga o código Pix. A tela avisa e oferece copiar de novo. */
+  function avisarPixTrocado(btn) {
+    var status = document.getElementById('copyStatus');
+    if (!status || !document.getElementById('pixCode')) return;
+    statusCopia('Você copiou o link. Copie o código Pix de novo antes de pagar.', false);
+    var msg = btn.closest('.keep').querySelector('.keep__msg');
+    msg.className = 'pay-msg keep__msg';
+    msg.innerHTML = 'Link copiado. Guarde o link e depois copie o código Pix de novo. ' +
+      '<button class="vc-btn vc-btn--sm" type="button" data-copiar-pix>Copiar código Pix de novo</button>';
   }
   function salvarEmail(f) {
     var caixa = f.closest('.keep'), campo = f.elements.email, btn = f.querySelector('button'), msg = caixa.querySelector('.keep__msg');
@@ -461,6 +475,7 @@
     if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
     if (ev.target.hasAttribute && ev.target.hasAttribute('data-copiar-link')) copiarLink(ev.target);
+    if (ev.target.hasAttribute && ev.target.hasAttribute('data-copiar-pix')) copyPix(document.getElementById('copyPix'));
   });
   app.addEventListener('input', function (ev) {
     if (ev.target.id !== 'cpf' && ev.target.id !== 'upCpf') return;
@@ -495,21 +510,20 @@
     payMsg('');
     if (R.pagamento === 'asaas') { showCpfForm(); return; }
     btn.disabled = true; btn.textContent = 'Abrindo pagamento…';
+    var copia = prepararCopia();
     fetch('/api/checkout/' + id, { method: 'POST' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
+        if (!j.pix) copia.desistir();
         if (j.pago) { return load().then(function () { document.getElementById('liberar').scrollIntoView({ block: 'start' }); }); }
         if (j.pix) { // AbacatePay: o Pix sai direto, sem pedir CPF
-          R.pix = j.pix;
-          document.getElementById('payArea').innerHTML = pixPanel(j.pix);
-          startPolling(); updateBuyBar(); evento('pix_gerado');
-          var c = document.getElementById('copyPix'); if (c) { c.focus({ preventScroll: true }); document.getElementById('payArea').scrollIntoView({ block: 'start' }); }
+          mostrarPix(j.pix, copia);
           return;
         }
         payMsg(j.mensagem || j.erro || 'Não foi possível abrir o pagamento.', true);
         btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por);
       })
-      .catch(function () { payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
+      .catch(function () { copia.desistir(); payMsg('Sem conexão. Tente de novo.', true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
   }
 
   /* ------------------------------------------------------------ Pix -- */
@@ -535,16 +549,64 @@
     if (!validCpf(cpf)) { form.cpf.setAttribute('aria-invalid', 'true'); payMsg('Confira o CPF. Algum número está errado.', true); form.cpf.focus(); return; }
     form.cpf.removeAttribute('aria-invalid');
     btn.disabled = true; btn.textContent = 'Gerando Pix…'; payMsg('');
+    var copia = prepararCopia();
     fetch('/api/checkout/' + id, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cpf: cpf }) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Não foi possível gerar o Pix.'); return j; }); })
       .then(function (j) {
-        if (j.pago) return load();
-        R.pix = j.pix;
-        document.getElementById('payArea').innerHTML = pixPanel(j.pix);
-        startPolling(); updateBuyBar(); evento('pix_gerado');
-        var c = document.getElementById('copyPix'); if (c) { c.focus({ preventScroll: true }); document.getElementById('payArea').scrollIntoView({ block: 'start' }); }
+        if (j.pago) { copia.desistir(); return load(); }
+        mostrarPix(j.pix, copia);
       })
-      .catch(function (e) { payMsg(e.message, true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
+      .catch(function (e) { copia.desistir(); payMsg(e.message, true); btn.disabled = false; btn.textContent = 'Gerar Pix de ' + money(R.preco.por); });
+  }
+
+  function mostrarPix(px, copia) {
+    R.pix = px;
+    document.getElementById('payArea').innerHTML = pixPanel(px);
+    startPolling(); updateBuyBar(); evento('pix_gerado');
+    document.getElementById('copyPix').focus({ preventScroll: true });
+    document.getElementById('payArea').scrollIntoView({ block: 'start' });
+    copia.concluir(px.copiaECola).then(function (ok) {
+      if (!ok) return;
+      evento('pix_auto'); evento('pix_codigo');
+      statusCopia('Código Pix já copiado. Abra o app do banco e cole em Pix Copia e Cola.', true);
+    });
+  }
+
+  /* Copia o código assim que o Pix sai, sem outro toque. No iPhone a cópia só é aceita se começar no próprio
+     toque: por isso ela começa aqui, com a promessa do código que ainda vai chegar. Se o aparelho não deixar,
+     nada aparece e o botão "Copiar código Pix" continua valendo. */
+  function prepararCopia() {
+    var entregar, desistir, escrita = null;
+    var codigo = new Promise(function (ok, nao) { entregar = ok; desistir = nao; });
+    codigo.catch(function () { /* o Pix não saiu: nada a copiar */ });
+    try {
+      if (window.ClipboardItem && window.isSecureContext && navigator.clipboard && navigator.clipboard.write) {
+        escrita = navigator.clipboard.write([new ClipboardItem({ 'text/plain': codigo.then(function (t) { return new Blob([t], { type: 'text/plain' }); }) })]);
+        escrita.catch(function () { /* tratado em concluir() */ });
+      }
+    } catch (_) { escrita = null; }
+    return {
+      desistir: function () { desistir(new Error('sem Pix')); },
+      concluir: function (t) {
+        entregar(t);
+        var limite = new Promise(function (ok, nao) { setTimeout(function () { nao(new Error('demorou')); }, 1500); });
+        return (escrita ? Promise.race([escrita, limite]) : Promise.reject(new Error('sem suporte')))
+          .catch(function () { return navigator.clipboard.writeText(t); })
+          .then(function () { return true; }, copiaSemTeclado);
+      }
+    };
+  }
+  // Último recurso da cópia automática: seleciona o código sem abrir o teclado do celular.
+  function copiaSemTeclado() {
+    var ta = document.getElementById('pixCode'), btn = document.getElementById('copyPix'), ok = false;
+    try { ta.focus({ preventScroll: true }); ta.select(); ok = document.execCommand('copy') === true; ta.setSelectionRange(0, 0); btn.focus({ preventScroll: true }); } catch (_) { /* fica o botão */ }
+    return ok;
+  }
+  function statusCopia(texto, ok) {
+    var status = document.getElementById('copyStatus');
+    if (!status) return;
+    status.textContent = texto;
+    status.classList.toggle('ok', ok); status.classList.toggle('bad', !ok);
   }
 
   function pixPanel(px) {
@@ -556,7 +618,6 @@
         '<p class="vc-note">Confira o recebedor e o valor no banco. Em caso de dúvida, fale com o suporte antes de pagar.</p>') +
       '<button class="vc-btn vc-btn--lg vc-btn--block" id="copyPix" type="button">Copiar código Pix</button>' +
       '<p id="copyStatus" role="status" class="pay-msg"></p>' +
-      (R.pago ? '' : keepBlock()) +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
         '<ol class="pix__steps"><li>Copie o código' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +
@@ -564,6 +625,7 @@
       '</div>' +
       '<label class="sr-only" for="pixCode">Código Pix copia e cola</label>' +
       '<textarea class="pix__code" id="pixCode" readonly rows="3">' + esc(px.copiaECola) + '</textarea>' +
+      (R.pago ? '' : keepBlock()) +
       (px.expira ? '<p class="vc-note">Válido até ' + esc(fmtDate(px.expira)) + '.</p>' : '') +
       (R.suporte ? '<p class="vc-note">Pagou e não liberou em alguns minutos? Chame o suporte no WhatsApp: <a href="' + suporteUrl() + '" target="_blank" rel="noopener">' + R.suporte.rotulo + '</a>.</p>' : '') +
     '</div>';
@@ -582,12 +644,13 @@
   }
   function copyPix(btn) {
     var ta = document.getElementById('pixCode');
-    var status = document.getElementById('copyStatus');
     var prefix = R.pago ? 'up_' : '';
     function finish(ok) {
       evento(prefix + (ok ? 'pix_copiado' : 'pix_falha_copia'));
-      status.classList.toggle('bad', !ok);
-      status.textContent = ok ? 'Cole no app do banco em Pix Copia e Cola.' : 'Não foi possível copiar automaticamente. Toque e segure o código para copiar.';
+      if (ok && !prefix) evento('pix_codigo');
+      statusCopia(ok ? 'Cole no app do banco em Pix Copia e Cola.' : 'Não foi possível copiar automaticamente. Toque e segure o código para copiar.', ok);
+      var aviso = document.querySelector('[data-copiar-pix]');
+      if (ok && aviso) aviso.parentNode.textContent = 'Código Pix copiado de novo. Pode abrir o banco.';
       btn.textContent = ok ? 'Código copiado' : 'Tentar copiar novamente';
       if (ok) setTimeout(function () { btn.textContent = 'Copiar código Pix'; }, 2500);
       else ta.scrollIntoView({ block: 'center' });

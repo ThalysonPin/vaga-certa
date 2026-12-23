@@ -3,6 +3,9 @@
 // Também simula a API da Anthropic em /v1/messages (servidor com ANTHROPIC_BASE_URL=http://localhost:4700).
 import http from 'node:http';
 let last = null;
+// /__falha?n=1&modo=500|json|400: as próximas n leituras de currículo falham (erro do provedor, resposta sem JSON ou
+// pedido recusado); vale para a OpenRouter e a Anthropic. /__leituras conta as leituras pedidas.
+let falhaN = 0, falhaModo = '500', leituras = 0;
 // Foto profissional: devolve um PNG de verdade (gerado aqui), com atraso, ou falha.
 // /__foto?modo=ok|erro|vazio&ms=1500 muda o comportamento; /__fotos conta os pedidos.
 import zlib from 'node:zlib';
@@ -58,6 +61,10 @@ function anthropic(req, res) {
     if (/invalida/.test(key)) return erro(401, 'authentication_error', 'invalid x-api-key');
     const sys = (Array.isArray(j.system) ? j.system.map(b => b.text) : [j.system || '']).join('\n');
     const user = JSON.stringify(j.messages || []);
+    if (/ENTRADA DIFERENTE/.test(sys)) {
+      leituras++;
+      if (falhaN > 0) { falhaN--; if (falhaModo === '400') return erro(400, 'invalid_request_error', 'mock: PDF recusado'); return erro(500, 'api_error', 'mock: falha na leitura'); }
+    }
     let out;
     if (/ENTRADA DIFERENTE/.test(sys)) out = /RECEITA DE BOLO/.test(user) ? { erro: 'nao_e_curriculo' } : IMPORT;
     else if (/cartas de apresentação/.test(sys)) out = { paragrafos: ['Prezados, venho apresentar minha candidatura para a vaga de Auxiliar Administrativo.', 'Trabalhei dois anos como operadora de caixa, com atendimento e fechamento de caixa sem diferença.', 'Fico à disposição para uma entrevista e agradeço a atenção.'] };
@@ -75,6 +82,8 @@ http.createServer((req, res) => {
   if (req.url === '/__anthropic') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ pedidos: antPedidos, last: lastAnt })); }
   if (req.method === 'POST' && req.url.startsWith('/v1/messages')) return anthropic(req, res);
   if (req.url.startsWith('/__foto?')) { const q = new URL(req.url, 'http://x').searchParams; fotoModo = q.get('modo') || fotoModo; if (q.has('ms')) fotoMs = +q.get('ms'); res.writeHead(200); return res.end('ok'); }
+  if (req.url.startsWith('/__falha?')) { const q = new URL(req.url, 'http://x').searchParams; falhaN = +q.get('n') || 0; falhaModo = q.get('modo') || '500'; res.writeHead(200); return res.end('ok'); }
+  if (req.url === '/__leituras') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ leituras })); }
   if (req.url === '/__fotos') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ pedidos: fotoPedidos, modo: fotoModo })); }
   if (req.url === '/__last') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(last)); }
   const auth = req.headers.authorization || '';
@@ -99,6 +108,14 @@ http.createServer((req, res) => {
     last = { ...j, auth };
     const sys = (j.messages || [])[0]?.content || '';
     const user = JSON.stringify((j.messages || [])[1]?.content || '');
+    if (/ENTRADA DIFERENTE/.test(sys)) {
+      leituras++;
+      if (falhaN > 0) {
+        falhaN--;
+        if (falhaModo === 'json') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ model: 'mock/claude', choices: [{ message: { content: 'Desculpe, segue o currículo:' } }], usage: {} })); }
+        res.writeHead(+falhaModo || 500, { 'Content-Type': 'application/json' }); return res.end('{"error":{"message":"mock: falha na leitura"}}');
+      }
+    }
     let out;
     if (/ENTRADA DIFERENTE/.test(sys) && /SEM CREDITO/.test(user)) { res.writeHead(402); return res.end('{"error":{"message":"Insufficient credits"}}'); }
     if (/ENTRADA DIFERENTE/.test(sys)) out = /RECEITA DE BOLO/.test(user) ? { erro: 'nao_e_curriculo' } : IMPORT;

@@ -436,9 +436,14 @@ function seoHead(req, of) {
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n`;
 }
 
+// A tela da foto só promete o currículo bônus quando ele está no ar.
+async function quizHtml() {
+  const html = await fsp.readFile(path.join(PUBLIC, 'quiz.html'), 'utf8');
+  return fotoIANoAr() ? html.replace('<body class="vc-quiz">', '<body class="vc-quiz" data-foto-ia="1">') : html;
+}
 // "Enviar meu currículo" usa a página do quiz, com título, descrição e endereço próprios.
 async function enviarHtml() {
-  const html = await fsp.readFile(path.join(PUBLIC, 'quiz.html'), 'utf8');
+  const html = await quizHtml();
   const titulo = 'Envie seu currículo para análise grátis com IA | Vaga Certa';
   const desc = 'Envie seu currículo em PDF, Word ou foto. A IA da Vaga Certa dá uma nota, mostra o que melhorar e reescreve para as vagas que você quer.';
   return html
@@ -966,7 +971,7 @@ async function handle(req, res) {
     if (!importarNoAr()) return redirect(res, '/quiz');
     return send(res, 200, await enviarHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   }
-  if (m === 'GET' && p === '/quiz') return serveFile(res, path.join(PUBLIC, 'quiz.html'), 'no-cache');
+  if (m === 'GET' && p === '/quiz') return send(res, 200, await quizHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   if (m === 'GET' && p === '/privacidade') return serveFile(res, path.join(PUBLIC, 'privacidade.html'), 'no-cache');
   if (p === '/sair-email' && (m === 'GET' || m === 'POST')) {
     const t = url.searchParams.get('t') || '', H = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
@@ -1075,7 +1080,7 @@ async function handle(req, res) {
      mesmo texto "data:...;base64,..." do envio direto, e é apagado depois de lido (ou em 1 h). */
   const arqM = p.match(/^\/api\/arquivo(?:\/([A-Za-z0-9_-]{22}))?$/);
   if (m === 'POST' && arqM) {
-    if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz.', usarQuiz: true });
+    if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz.', usarQuiz: true, motivo: 'leitura' });
     const q = new URL(req.url, 'http://x').searchParams;
     const offset = +q.get('offset') || 0, total = +q.get('total') || 0;
     if (!(total > 0) || total > ARQ_MAX) return json(res, 413, { erro: 'Arquivo grande demais (máximo 5 MB). Envie um PDF menor ou uma foto do currículo.' });
@@ -1102,7 +1107,7 @@ async function handle(req, res) {
     return json(res, 200, { token, recebido: size, completo: size === total });
   }
   if (m === 'POST' && p === '/api/importar') {
-    if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz: leva poucos minutos.', usarQuiz: true });
+    if (!importarNoAr()) return json(res, 503, { erro: 'Agora não conseguimos ler arquivos. Faça seu currículo pelo quiz: leva poucos minutos.', usarQuiz: true, motivo: 'leitura' });
     if (rateLimited(`an:${clientIp(req)}`, 8, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
     let body;
     try { body = await readJSON(req, 1.95 * 1024 * 1024); } catch (_) { return json(res, 413, { erro: 'Arquivo grande demais. Envie um PDF menor ou uma foto do currículo.' }); }
@@ -1115,16 +1120,19 @@ async function handle(req, res) {
       fsp.rm(part, { force: true }).catch(() => {});
     }
     const entrada = await importador.extrair(arquivo);
-    if (entrada.erro) return json(res, 400, { erro: entrada.erro });
+    if (entrada.erro) return json(res, 400, { erro: entrada.erro, trocarArquivo: true, motivo: 'arquivo' });
     const contato = { vagas: form.vagas, vagaOutra: form.vagaOutra, nome: form.nome, cidade: form.cidade, idade: form.idade, whatsapp: form.whatsapp, email: form.email, linkedin: form.linkedin, consentimento: true };
     let out;
     try {
       out = await ai.importar(form, entrada, effective(), extraido => cleanAnswers({ ...extraido, ...contato }).a);
     } catch (err) {
       console.error('[importar]', err.code, err.status || '', err.message);
-      if ([401, 402, 403].includes(err.status)) { importarPausaAte = Date.now() + 60 * 60 * 1000; const nome = ai.NOME_PROVEDOR[ai.provedor(config)]; importarPausaMotivo = err.status === 402 ? `sem crédito na ${nome}` : `chave da ${nome} recusada`; }
-      if (err.code === 'nao_e_curriculo') return json(res, 422, { erro: 'Não encontramos um currículo nesse arquivo. Confira o arquivo ou faça pelo quiz.', usarQuiz: true });
-      return json(res, 502, { erro: 'Não conseguimos ler seu currículo agora. Faça pelo quiz: leva poucos minutos e suas respostas viram o mesmo currículo.', usarQuiz: true });
+      const pausou = [401, 402, 403].includes(err.status);
+      if (pausou) { importarPausaAte = Date.now() + 60 * 60 * 1000; const nome = ai.NOME_PROVEDOR[ai.provedor(config)]; importarPausaMotivo = err.status === 402 ? `sem crédito na ${nome}` : `chave da ${nome} recusada`; }
+      if (err.code === 'nao_e_curriculo') return json(res, 422, { erro: 'Não encontramos um currículo nesse arquivo. Troque o arquivo ou faça pelo quiz.', trocarArquivo: true, usarQuiz: true, motivo: 'nao_curriculo' });
+      // PDF escaneado que o provedor recusa (protegido, danificado): a foto resolve.
+      if (entrada.pdf && [400, 413, 422].includes(err.status)) return json(res, 422, { erro: 'Não conseguimos ler esse PDF. Mande uma foto do currículo, com o papel inteiro e boa luz.', trocarArquivo: true, usarQuiz: true, motivo: 'arquivo' });
+      return json(res, 502, { erro: 'Não conseguimos ler seu currículo agora. ' + (pausou ? '' : 'Toque de novo em “Gerar meu resultado” ou continue pelo quiz. ') + 'O que você já escreveu vai junto para o quiz.', usarQuiz: true, motivo: 'leitura' });
     }
     const id = crypto.randomBytes(12).toString('base64url');
     const rec = {
@@ -1137,7 +1145,7 @@ async function handle(req, res) {
     const planoEnvio = cleanPlano(body);
     if (planoEnvio) rec.respostas.plano = planoEnvio;
     await writeResult(rec); totalCurriculos++;
-    return json(res, 200, { id });
+    return json(res, 200, { id, escaneado: entrada.tipo === 'pdf_escaneado' });
   }
   if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/foto-pro$/))) {
     if (!ID_RE.test(mm[1])) return notFound(res);

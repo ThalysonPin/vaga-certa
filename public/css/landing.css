@@ -31,8 +31,7 @@ mark { background: linear-gradient(transparent 12%, #FFE27A 12%, #FFE27A 88%, tr
 }
 .lede { margin: 1.1rem 0 0; max-width: 40rem; font-size: clamp(1.03rem, 0.98rem + 0.35vw, 1.2rem); line-height: 1.55; color: var(--sc-ink-soft); text-wrap: pretty; }
 .hero__cta { display: grid; justify-items: center; gap: 0.9rem; margin-top: 1.8rem; }
-.hero__alt { color: var(--sc-ink-soft); text-decoration: none; font-size: 0.97rem; }
-.hero__alt b { color: var(--sc-accent); font-weight: 600; }
+.hero__ou { margin: 0.3rem 0 -0.4rem; color: var(--sc-ink-soft); font-size: 0.97rem; }
 .trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem 1.2rem; margin: 1.5rem 0 0; font-size: 0.9rem; color: var(--sc-ink-soft); }
 .trust span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .trust__n b { color: var(--sc-ink); font-weight: 600; }
@@ -133,7 +132,6 @@ mark { background: linear-gradient(transparent 12%, #FFE27A 12%, #FFE27A 88%, tr
 /* Fechamento */
 .final { display: grid; justify-items: center; gap: 1.1rem; text-align: center; padding: clamp(2.5rem, 6vw, 3.5rem) clamp(1rem, 4vw, 3rem); border-radius: 24px; background: #F4F7FC; box-shadow: inset 0 0 0 1px #E6ECF4; }
 .final .h2 { max-width: 24ch; }
-.final__alt { color: var(--sc-accent); font-weight: 600; text-decoration: none; font-size: 0.97rem; }
 
 /* Rodapé */
 .foot { padding-block: 2rem 2.5rem; border-top: 1px solid #EDF1F7; }

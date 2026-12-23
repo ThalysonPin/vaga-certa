@@ -131,10 +131,23 @@
     }).join('');
 
     $('mtPix').innerHTML = dl([
-      ['Copiaram o código do currículo', n(t.pix_copiado)],
+      ['Ficaram com o código do currículo copiado', n(t.pix_codigo), pct(t.pix_codigo, t.pix) + ' dos Pix gerados', true],
+      ['Copiado sozinho ao gerar o Pix', n(t.pix_auto)],
+      ['Tocaram em “Copiar código Pix”', n(t.pix_copiado)],
       ['Falha ao copiar o código do currículo', n(t.pix_falha_copia)],
       ['Copiaram o código dos e-books', n(t.up_pix_copiado)],
       ['Falha ao copiar o código dos e-books', n(t.up_pix_falha_copia)]
+    ]);
+    $('mtEnvio').innerHTML = dl([
+      ['Tocaram em “Gerar meu resultado”', n(t.envio_gerar)],
+      ['Tiveram algum erro', n(t.envio_erro), pct(t.envio_erro, t.envio_gerar) + ' de quem tocou', true],
+      ['Arquivo que não abriu', n(t.envio_erro_arquivo)],
+      ['Arquivo que não era currículo', n(t.envio_erro_nao_curriculo)],
+      ['A IA não conseguiu ler', n(t.envio_erro_leitura)],
+      ['Conexão caiu', n(t.envio_erro_conexao)],
+      ['Outro erro', n(t.envio_erro_outro)],
+      ['Arquivo recusado já na escolha', n(t.envio_recusado)],
+      ['PDF escaneado que virou resultado', n(t.envio_escaneado)]
     ]);
     $('mtUp').innerHTML = dl([
       ['Viram a oferta dos e-books', n(t.upsell_visto)],

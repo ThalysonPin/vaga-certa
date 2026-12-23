@@ -82,10 +82,16 @@ body.vc-quiz { min-height: 100svh; background: linear-gradient(180deg, #fff 0%, 
 
 /* Revisão */
 .review { display: grid; gap: 0.2rem; margin: 0; padding: 1.1rem 1.2rem; border-radius: 18px; background: var(--sc-surface); }
-.review div { display: grid; grid-template-columns: 9rem 1fr; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid #E3E9F3; font-size: 0.93rem; }
+.review div { position: relative; display: grid; grid-template-columns: 9rem 1fr; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid #E3E9F3; font-size: 0.93rem; }
 .review div:last-child { border-bottom: 0; }
 .review dt { color: var(--sc-ink-soft); }
-.review dd { margin: 0; }
+.review dd { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; margin: 0; }
+.review dd span { min-width: 0; overflow-wrap: anywhere; }
+.review__ed { flex: none; padding: 0; border: 0; background: none; color: var(--sc-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.review__ed::after { content: ""; position: absolute; inset: 0 -0.5rem; border-radius: 10px; } /* a linha inteira responde ao toque */
+.review__ed:focus-visible { outline: none; }
+.review__ed:focus-visible::after { outline: 2px solid var(--sc-accent); }
+@media (hover: hover) and (pointer: fine) { .review div:hover .review__ed { text-decoration: underline; } }
 .consent { display: flex; gap: 0.75rem; align-items: flex-start; font-size: 0.93rem; line-height: 1.5; cursor: pointer; }
 .consent input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
 
@@ -177,6 +183,9 @@ body.vc-quiz { min-height: 100svh; background: linear-gradient(180deg, #fff 0%, 
 .upl__file span, .upl__ph { color: var(--sc-ink-soft); }
 .upl__ph { margin: 0; }
 .upl input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.troca { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.75rem; }
+.troca .vc-btn { min-height: 44px; padding: 0 1.1rem; font-size: 0.93rem; }
+.troca input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .upl__alt { margin: 0.9rem 0 0; font-size: 0.95rem; color: var(--sc-ink-soft); }
 .upl__alt a, .vc-error a { color: var(--sc-accent); font-weight: 600; }
 

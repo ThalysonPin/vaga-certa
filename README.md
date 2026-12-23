@@ -69,13 +69,15 @@ Em **Métricas → Pix**, a conferência compara as últimas 20 cobranças de cu
 
 ## Testes
 
-Rode `node --test tests/pix.test.js` para validar as integrações HTTP em ambiente isolado, incluindo notificações duplicadas e conferência de pagamentos.
+Rode `node --test tests/` para os testes rápidos, sem navegador: leitura do currículo enviado (PDF com texto, escaneado, com senha) e nova tentativa quando a IA falha, e-mail, LinkedIn, Meta, recuperação e Pix. O `tests/pix.test.js` valida as integrações HTTP em ambiente isolado, incluindo notificações duplicadas e conferência de pagamentos.
 
 Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome) e servidores falsos da OpenRouter, da Anthropic, da AbacatePay e do Asaas, então rodam sem gastar crédito nem gerar cobrança:
 
 | Suíte | O que cobre | Verificações |
 |---|---|---|
 | `funil-e2e.mjs` | Página inicial, cidade por IP e cookie, envio por Word/PDF/foto, PDF de até 5 MB em pedaços, arrastar arquivo, várias chaves, plano recolhido antes da compra, pontuação antes → depois, currículo e contato fora da API antes da compra, celular e computador | 77 |
+| `envio-e2e.mjs` | Envio que não trava: PDF escaneado, arquivo com defeito recusado na escolha, trocar o arquivo na conferência, nova tentativa da IA, conexão caída, dados que vão para o quiz, erros contados no painel, corrigir um dado tocando na linha da conferência, promessa da foto por IA só com o recurso ligado, botão "Começar" e os dois botões da página inicial | 49 |
+| `pixcopia-e2e.mjs` | Código Pix copiado sozinho ao gerar (iPhone, navegador antigo e cópia bloqueada), "Copiar link" que avisa e devolve o código, contagem no painel | 22 |
 | `abacate-e2e.mjs` | Troca de gateway no painel, Pix sem CPF, webhook com segredo, evento forjado, estorno, troca no meio de uma compra, oferta extra, aviso de quem recebe o Pix | 46 |
 | `fotoia-e2e.mjs` | Currículo bônus com foto profissional feita por IA: só na oferta antes da compra (sem prévia, foto não servida), PDF e foto depois da compra, aviso de "preparando" para quem paga antes da foto ficar pronta, falhas do modelo, chave no painel | 37 |
 | `parceiros-e2e.mjs` | Cadastro de parceiros, cookie de UTM, visitas sem robôs, vendas por link, filtros, conversão manual, repasse, estorno, login do parceiro que só vê as próprias UTMs, telas em 390 e 1280 px | 62 |

@@ -8,6 +8,7 @@
   var ENVIAR = location.pathname === '/enviar';
   var KEY = ENVIAR ? 'vc_enviar_v1' : 'vc_quiz_v2';
   var FILE = null; // currículo enviado: fica só na memória (não vai para o rascunho)
+  var FOTO_IA = document.body.getAttribute('data-foto-ia') === '1'; // o servidor marca quando o bônus está no ar
   /* Eventos no Clarity: cada tela vista vira "quiz_05_setores" / "enviar_05_setores", para ver
      em que pergunta as pessoas desistem (Clarity > Smart events / filtro de eventos). */
   var FLUXO = ENVIAR ? 'enviar' : 'quiz', vistos = {};
@@ -44,6 +45,14 @@
       if (old && old.s) S = Object.assign(S, old.s);
     }
   } catch (_) { /* sem armazenamento: começa do zero */ }
+  // Quem começou pelo envio e veio para o quiz não digita tudo de novo: completa só o que está em branco.
+  if (!ENVIAR) try {
+    var env = (JSON.parse(localStorage.getItem('vc_enviar_v1') || 'null') || {}).s;
+    if (env) {
+      ['nome', 'cidade', 'idade', 'whatsapp', 'email', 'linkedin', 'foto'].forEach(function (k) { if (!S[k] && env[k]) S[k] = env[k]; });
+      if (!S.vagas.length && !S.vagaOutra) { S.vagas = env.vagas || []; S.vagaOutra = env.vagaOutra || ''; }
+    }
+  } catch (_) { /* rascunho ilegível: segue em branco */ }
   function persist() { try { localStorage.setItem(KEY, JSON.stringify({ version: 3, s: S, at: at })); } catch (_) { /* cheio ou bloqueado */ } }
 
   /* ------------------------------------------------------- helpers -- */
@@ -72,6 +81,11 @@
   function preference(key, label, options) {
     return '<div class="vc-field"><label for="pref-' + key + '">' + label + '</label><select class="vc-select" id="pref-' + key + '" name="' + key + '">' +
       options.map(function (o) { return '<option value="' + o[0] + '"' + (S[key] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+  }
+  /* Linha da conferência. "tela" é a etapa e "campo" é o name que recebe o foco ao tocar em Alterar. */
+  function linha(k, v, tela, campo) {
+    return '<div><dt>' + esc(k) + '</dt><dd><span>' + esc(v || '·') + '</span>' +
+      '<button type="button" class="review__ed" data-editar="' + tela + '" data-campo="' + (campo || '') + '" aria-label="Alterar ' + esc(k.toLowerCase()) + '">Alterar</button></dd></div>';
   }
   /* --------------------------------------------------------- telas -- */
   var VAGAS_STEP =     {
@@ -242,7 +256,7 @@
       id: 'foto',
       render: function () {
         var heading = ENVIAR ? subhead : head.bind(null, '');
-        return heading('Quer uma foto no currículo personalizado?', 'Ela aparece na versão com foto, e você ganha um currículo bônus com a sua foto refeita por IA, com roupa e fundo profissionais. A versão simples fica sem foto. Pode pular.') +
+        return heading('Quer uma foto no currículo personalizado?', 'Ela aparece na versão com foto' + (FOTO_IA ? ', e você ganha um currículo bônus com a sua foto refeita por IA, com roupa e fundo profissionais' : '') + '. A versão simples fica sem foto. Pode pular.') +
           '<div class="photo"><div class="photo__preview" data-clarity-mask="true" id="pv"' + (S.foto ? ' style="background-image:url(' + S.foto + ')"' : '') + '>' + (S.foto ? '' : 'Sem foto') + '</div>' +
           '<div class="photo__actions"><div class="photo__btns"><label class="vc-btn" for="camFoto">Tirar foto agora</label>' +
           '<label class="vc-btn vc-btn--ghost" for="fileFoto">' + (S.foto ? 'Trocar pela galeria' : 'Escolher da galeria') + '</label></div>' +
@@ -260,11 +274,10 @@
         var vagas = S.vagas.map(function (id) { return id === 'qualquer' ? 'Qualquer oportunidade' : (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
         if (S.vagaOutra) vagas.push(S.vagaOutra);
         var exp = S.temExperiencia === 'sim' ? S.experiencias.filter(function (x) { return x.cargo; }).map(function (x) { return x.cargo + (x.empresa ? ' em ' + x.empresa : ''); }).join('; ') : 'Primeiro emprego';
-        var row = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v || '·') + '</dd></div>'; };
-        return head('Tudo certo?', 'Confira antes de gerar', 'Se algo estiver errado, volte e corrija.') +
-          '<dl class="review" data-clarity-mask="true">' + row('Nome', S.nome) + row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) +
-          row('Cidade', S.cidade) + row('Vagas', vagas.join(', ')) + row('Escolaridade', [S.escolaridade.nivel, S.escolaridade.situacao].filter(Boolean).join(' · ')) +
-          row('Experiência', exp) + row('Qualidades', S.competencias.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
+        return head('Tudo certo?', 'Confira antes de gerar', 'Se algo estiver errado, toque na linha para corrigir.') +
+          '<dl class="review" data-clarity-mask="true">' + linha('Nome', S.nome, 'pessoal', 'nome') + linha('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · '), 'pessoal', S.whatsapp ? 'whatsapp' : 'email') +
+          linha('Cidade', S.cidade, 'vagas', 'cidade') + linha('Vagas', vagas.join(', '), 'vagas') + linha('Escolaridade', [S.escolaridade.nivel, S.escolaridade.situacao].filter(Boolean).join(' · '), 'escolaridade', 'escolaridade.nivel') +
+          linha('Experiência', exp, 'experiencia') + linha('Qualidades', S.competencias.join(', '), 'habilidades', 'competencias[]') + linha('Foto', S.foto ? 'Enviada' : 'Sem foto', 'foto') + '</dl>' +
           '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar minhas respostas para gerar meu currículo e minha análise. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>';
       },
       check: function () { return S.consentimento ? '' : 'Marque a autorização para gerar o resultado.'; },
@@ -283,6 +296,7 @@
   };
   /* Telas do caminho "enviar meu currículo". */
   function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  var ACEITA = '.pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*';
   var ARQUIVO = {
     id: 'arquivo',
     render: function () {
@@ -291,7 +305,7 @@
           (FILE ? '<p class="upl__file"><b>' + esc(FILE.nome) + '</b><span>' + fmtSize(FILE.tamanho) + '</span></p>' : '<p class="upl__ph">Nenhum arquivo escolhido</p>') +
           '<div class="photo__btns"><label class="vc-btn" for="cvFile">' + (FILE ? 'Trocar arquivo' : 'Escolher arquivo') + '</label>' +
           '<label class="vc-btn vc-btn--ghost" for="cvCam">Tirar foto do currículo</label></div>' +
-          '<input type="file" id="cvFile" accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*">' +
+          '<input type="file" id="cvFile" accept="' + ACEITA + '">' +
           '<input type="file" id="cvCam" accept="image/*" capture="environment">' +
           '<p class="upl__drop" aria-hidden="true">ou arraste o arquivo para cá</p>' +
           '<p class="vc-hint">Foto: papel inteiro, reto e com boa luz. Seu arquivo é usado só para montar o seu currículo.</p>' +
@@ -304,10 +318,10 @@
     render: function () {
       var vagas = S.vagas.map(function (id) { return id === 'qualquer' ? 'Qualquer oportunidade' : (DATA.VAGAS.filter(function (v) { return v.id === id; })[0] || {}).nome; }).filter(Boolean);
       if (S.vagaOutra) vagas.push(S.vagaOutra);
-      var row = function (k, v) { return '<div><dt>' + esc(k) + '</dt><dd>' + esc(v || '·') + '</dd></div>'; };
-      return head('Tudo certo?', 'Confira antes de enviar', 'A Vaga Certa vai ler seu currículo e reescrever para essas vagas.') +
-        '<dl class="review" data-clarity-mask="true">' + row('Arquivo', FILE ? FILE.nome : 'Nenhum') + row('Nome', S.nome) +
-        row('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · ')) + row('Cidade', S.cidade) + row('Vagas', vagas.join(', ')) + row('Foto', S.foto ? 'Enviada' : 'Sem foto') + '</dl>' +
+      return head('Tudo certo?', 'Confira antes de enviar', 'Se algo estiver errado, toque na linha para corrigir.') +
+        '<dl class="review" data-clarity-mask="true">' + linha('Arquivo', FILE ? FILE.nome : 'Nenhum', 'arquivo') + linha('Nome', S.nome, 'pessoal', 'nome') +
+        linha('Contato', [S.whatsapp, S.email].filter(Boolean).join(' · '), 'pessoal', S.whatsapp ? 'whatsapp' : 'email') + linha('Cidade', S.cidade, 'vagas', 'cidade') + linha('Vagas', vagas.join(', '), 'vagas') +
+        linha('Foto', S.foto ? 'Enviada' : 'Sem foto', 'pessoal', 'foto') + '</dl>' +
         '<label class="consent"><input type="checkbox" name="consentimento"' + (S.consentimento ? ' checked' : '') + '> <span>Autorizo a Vaga Certa a usar meu currículo e minhas respostas para gerar meu novo currículo e minha análise. <a href="/privacidade" target="_blank" rel="noopener">Política de privacidade</a>.</span></label>';
     },
     check: function () { return S.consentimento ? '' : 'Marque a autorização para continuar.'; },
@@ -356,7 +370,7 @@
     var ext = (nome.match(/\.(\w+)$/) || [])[1] || '';
     var MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain' };
     if (!img && !MIME[ext.toLowerCase()] && !/pdf|wordprocessingml|text\/plain/.test(file.type)) {
-      fail(/\.doc$/i.test(nome) ? 'Arquivo .doc antigo: salve como .docx ou PDF, ou mande uma foto.' : 'Envie o currículo em PDF, Word (.docx) ou foto.'); return;
+      recusar(/\.doc$/i.test(nome) ? 'Arquivo .doc antigo: salve como .docx ou PDF, ou mande uma foto.' : 'Envie o currículo em PDF, Word (.docx) ou foto.'); return;
     }
     err.hidden = true;
     if (img) {
@@ -370,19 +384,33 @@
         evento('enviar_arquivo_ok'); FILE = { nome: /\.\w+$/.test(nome) ? nome.replace(/\.\w+$/, '.jpg') : 'foto-do-curriculo.jpg', tamanho: Math.round(d.length * 0.75), dados: d };
         show(false);
       };
-      im.onerror = function () { URL.revokeObjectURL(url); fail('Não foi possível ler essa foto. Tente outra.'); };
+      im.onerror = function () { URL.revokeObjectURL(url); recusar('Não foi possível ler essa foto. Tente outra.'); };
       im.src = url;
       return;
     }
-    if (file.size > 5 * 1048576) { fail('Arquivo grande demais (máximo 5 MB). Envie um PDF menor ou uma foto do currículo.'); return; }
+    if (file.size > 5 * 1048576) { recusar('Arquivo grande demais (máximo 5 MB). Envie um PDF menor ou uma foto do currículo.'); return; }
     var fr = new FileReader();
     fr.onload = function () {
-      var d = String(fr.result).replace(/^data:[^;]*;/, 'data:' + (MIME[ext.toLowerCase()] || file.type) + ';');
+      var tipo = MIME[ext.toLowerCase()] || file.type, d = String(fr.result).replace(/^data:[^;]*;/, 'data:' + tipo + ';');
+      if (!arquivoInteiro(d, tipo)) { recusar('Esse arquivo está vazio ou com defeito. Salve ou baixe o currículo de novo, ou mande uma foto dele.'); return; }
       FILE = { nome: nome, tamanho: file.size, dados: d }; evento('enviar_arquivo_ok');
       show(false);
     };
-    fr.onerror = function () { fail('Não foi possível ler esse arquivo.'); };
+    fr.onerror = function () { recusar('Não foi possível ler esse arquivo.'); };
     fr.readAsDataURL(file);
+  }
+  // Confere o começo do arquivo já na escolha: todo PDF tem "%PDF" e todo .docx começa com "PK".
+  function arquivoInteiro(dados, tipo) {
+    var b64 = dados.slice(dados.indexOf(',') + 1), inicio = '';
+    try { inicio = atob(b64.slice(0, 1368)); } catch (_) { return false; }
+    return /pdf/.test(tipo) ? inicio.indexOf('%PDF') > -1 : /wordprocessingml/.test(tipo) ? inicio.slice(0, 2) === 'PK' : inicio.length > 0;
+  }
+  function recusar(msg) { metrica('envio_recusado'); fail(msg); if (STEPS[at].id !== 'arquivo') { botoesTroca(); err.scrollIntoView({ block: 'center' }); } }
+  /* Na conferência, o erro do arquivo já traz o botão para trocar: ninguém precisa voltar três telas. */
+  function botoesTroca() {
+    err.insertAdjacentHTML('beforeend', '<span class="troca"><label class="vc-btn" for="trocaArquivo">Trocar arquivo</label>' +
+      '<label class="vc-btn vc-btn--ghost" for="trocaFoto">Tirar foto do currículo</label>' +
+      '<input type="file" id="trocaArquivo" accept="' + ACEITA + '"><input type="file" id="trocaFoto" accept="image/*" capture="environment"></span>');
   }
 
   /* ------------------------------------------------------- estado -- */
@@ -408,6 +436,7 @@
   }
 
   /* -------------------------------------------------------- render -- */
+  var corrigindo = false; // a pessoa saiu da conferência para corrigir um dado
   var stepEl = $('#step'), err = $('#err'), back = $('#back'), next = $('#next');
   function show(focus) {
     var st = STEPS[at];
@@ -417,12 +446,24 @@
     stepEl.innerHTML = st.render();
     stepEl.classList.remove('is-in'); void stepEl.offsetWidth; stepEl.classList.add('is-in');
     err.hidden = true;
-    back.hidden = at === 0;
-    next.textContent = st.last ? 'Gerar meu resultado' : (st.nextLabel || 'Continuar');
+    back.hidden = at === 0 || corrigindo;
+    next.textContent = corrigindo ? 'Salvar e voltar' : st.last ? 'Gerar meu resultado' : (st.nextLabel || 'Continuar');
     next.disabled = false;
     $('#count').textContent = 'Seu currículo · ' + (at + 1) + ' de ' + STEPS.length;
     $('#bar').style.transform = 'scaleX(' + ((at + 1) / STEPS.length) + ')';
     if (focus) { var h = stepEl.querySelector('.qh'); if (h) h.focus({ preventScroll: true }); scrollTo({ top: 0 }); }
+  }
+  /* Correção pela conferência: abre a etapa no campo tocado, e "Salvar e voltar" devolve à conferência. */
+  function corrigir(tela, campo) {
+    for (var i = 0; i < STEPS.length && STEPS[i].id !== tela; i++) { /* acha a etapa */ }
+    if (i === STEPS.length) return;
+    corrigindo = true; at = i;
+    if (campo === 'foto') expanded.foto = true;
+    show(true);
+    var el = campo === 'foto' ? stepEl.querySelector('[data-extra=foto]') : campo && stepEl.querySelector('[name="' + campo + '"]');
+    if (!el) return;
+    if (campo !== 'foto') el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'center' });
   }
   function rerender() {
     var a = document.activeElement, id = a && a.id, name = a && a.name, val = a && a.value;
@@ -453,6 +494,7 @@
     if (!err.hidden && !STEPS[at].check()) err.hidden = true;
     if (STEPS[at].live && (t.type === 'checkbox' || t.type === 'radio' || t.tagName === 'SELECT')) rerender();
   });
+  err.addEventListener('change', function (ev) { readCv(ev.target.files && ev.target.files[0]); });
   stepEl.addEventListener('input', function (ev) {
     var t = ev.target;
     if (t.name === 'whatsapp') {
@@ -477,6 +519,8 @@
       if (last) last.focus();
     }
     if (del) { collect(); S[del.dataset.del].splice(+del.dataset.i, 1); persist(); show(false); }
+    var ed = ev.target.closest('[data-editar]');
+    if (ed) { collect(); corrigir(ed.dataset.editar, ed.dataset.campo); return; }
     if (ev.target.id === 'rmFoto') { S.foto = ''; persist(); show(false); }
   });
 
@@ -522,7 +566,8 @@
     if (msg) { fail(msg); return; }
     if (STEPS[at].last) { submit(); return; }
     if (STEPS[at].id === 'vagas' && S.cidade.trim()) { try { document.cookie = 'vc_cidade=' + encodeURIComponent(S.cidade.trim()) + '; path=/; max-age=31536000; samesite=lax'; } catch (_) { /* ok */ } }
-    at++; persist(); show(true);
+    if (corrigindo) { corrigindo = false; at = STEPS.length - 1; } else at++;
+    persist(); show(true);
   }
   /* --------------------------------------------------------- envio -- */
   function submit() {
@@ -536,11 +581,13 @@
     if (ENVIAR) {
       payload = { arquivo: FILE.dados, nome: S.nome, cidade: S.cidade, idade: S.idade, whatsapp: S.whatsapp, email: S.email, linkedin: S.linkedin,
         vagas: S.vagas, vagaOutra: S.vagaOutra, foto: S.foto, consentimento: S.consentimento };
+      metrica('envio_gerar');
     }
     $('#quiz').hidden = true;
     var load = $('#loading'); load.hidden = false;
     var lis = load.querySelectorAll('li'), i = 0;
     if (ENVIAR) ['Lendo seu currículo', 'Dando a nota do currículo atual', 'Reescrevendo para as vagas que você quer', 'Montando os dois modelos'].forEach(function (t, k) { if (lis[k]) lis[k].textContent = t; });
+    [].forEach.call(lis, function (li) { li.classList.remove('is-on', 'is-done'); }); // segunda tentativa recomeça a lista
     lis[0].classList.add('is-on');
     var timer = setInterval(function () {
       if (i < lis.length - 1) { lis[i].classList.remove('is-on'); lis[i].classList.add('is-done'); i++; lis[i].classList.add('is-on'); }
@@ -549,19 +596,29 @@
       .then(function (pl) { return fetch(ENVIAR ? '/api/importar' : '/api/analisar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pl) }); })
       .then(function (r) {
         return r.json().catch(function () { return { erro: r.status === 413 ? 'Arquivo grande demais. Envie um PDF menor ou uma foto do currículo.' : '' }; })
-          .then(function (j) { if (!r.ok) { var e = new Error(j.erro || 'Não foi possível gerar agora.'); e.usarQuiz = j.usarQuiz; throw e; } return j; });
+          .then(function (j) { if (!r.ok) throw falha(j, 'Não foi possível gerar agora. Espere um minuto e tente de novo.'); return j; });
       })
       .then(function (j) {
-        clearInterval(timer); evento(FLUXO + '_resultado_gerado');
-        try { localStorage.removeItem(KEY); localStorage.setItem('vc_last_result', j.id); sessionStorage.setItem('vc_lead', j.id); } catch (_) { /* ok */ }
+        clearInterval(timer); evento(FLUXO + '_resultado_gerado'); if (j.escaneado) metrica('envio_escaneado');
+        try { localStorage.removeItem(KEY); localStorage.removeItem('vc_enviar_v1'); localStorage.setItem('vc_last_result', j.id); sessionStorage.setItem('vc_lead', j.id); } catch (_) { /* ok */ }
         location.href = '/resultado/' + j.id;
       })
       .catch(function (e) {
         clearInterval(timer);
         load.hidden = true; $('#quiz').hidden = false; vistos[FLUXO + '_erro'] = 0; evento(FLUXO + '_erro');
-        fail(e.message + (ENVIAR ? '' : ' Suas respostas continuam salvas.'));
-        if (e.usarQuiz) err.insertAdjacentHTML('beforeend', ' <a href="/quiz">Fazer pelo quiz</a>');
+        // fetch() sem rede rejeita com TypeError e uma frase em inglês.
+        var rede = e instanceof TypeError;
+        if (ENVIAR) { metrica('envio_erro'); metrica('envio_erro_' + (rede ? 'conexao' : e.motivo || 'outro')); }
+        fail((rede ? 'A conexão falhou. Confira a internet e toque de novo em “Gerar meu resultado”.' : e.message) + (ENVIAR ? '' : ' Suas respostas continuam salvas.'));
+        if (e.trocarArquivo) botoesTroca();
+        if (e.usarQuiz) err.insertAdjacentHTML('beforeend', ' <a href="/quiz">Continuar pelo quiz</a>');
+        err.scrollIntoView({ block: 'center' }); // de novo: os botões aumentaram o aviso
       });
+  }
+  function falha(j, padrao) {
+    var e = new Error(j.erro || padrao);
+    e.usarQuiz = j.usarQuiz; e.trocarArquivo = j.trocarArquivo; e.motivo = j.motivo;
+    return e;
   }
 
   /* Arquivo acima de ~1 MB sobe antes, em pedaços de até 1,4 MB (o servidor aceita até 2 MB por
@@ -575,7 +632,7 @@
       return fetch('/api/arquivo' + (token ? '/' + token : '') + '?offset=' + offset + '&total=' + total, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: parte })
         .then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (j) {
-            if (!r.ok) { var e = new Error(j.erro || 'Não foi possível enviar o arquivo. Tente de novo.'); e.usarQuiz = j.usarQuiz; throw e; }
+            if (!r.ok) throw falha(j, 'Não foi possível enviar o arquivo. Tente de novo.');
             token = j.token;
             return j.completo ? null : manda(offset + parte.length);
           });
