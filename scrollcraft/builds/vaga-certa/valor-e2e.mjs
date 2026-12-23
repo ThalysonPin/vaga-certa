@@ -88,6 +88,18 @@ for (const [hoje, txt] of [['2026-12-23', 'Vamos começar 2027 de um jeito difer
   if (hoje > '2027-02') await pg.locator('.offer').screenshot({ path: 'lab/valor/sem-promo-390.png' });
   await pg.context().close();
 }
+// Computador: as colunas da nota e do perfil ficam equilibradas com 1, 2 ou 3 vagas, com e sem nota anterior
+for (const n of [1, 2, 3]) for (const antes of [true, false]) {
+  const pg = await tela(1280, 800);
+  await pg.route('**/api/resultado/*', async r => { const x = await r.fetch(), j = await x.json(), a = j.analise, d = a.pontuacao.depois;
+    a.compatibilidade = a.compatibilidade.slice(0, n); if (antes) { a.pontuacao.antes = { total: 31, criterios: Object.fromEntries(Object.keys(d.criterios).map(k => [k, 30])) }; a.problemas = ['Objetivo vago', 'Sem resumo']; }
+    await r.fulfill({ response: x, json: j }); });
+  await abrir(pg);
+  const m = await pg.evaluate(() => { const h = q => document.querySelector(q).getBoundingClientRect(), f = h('.fortes'); return { sobra: Math.round(Math.abs(h('.score').height - h('.lado').height)), dentro: !!document.querySelector('.lado .fortes'), ordem: f.top >= h('.perfil').bottom && f.bottom <= h('.rproof').top, x: document.documentElement.scrollWidth - innerWidth }; });
+  ok(m.sobra <= 200 && m.ordem && m.x <= 0, `1280 px, ${n} vaga(s), ${antes ? 'com' : 'sem'} nota anterior: diferença entre as colunas de ${m.sobra} px${m.dentro ? ', pontos fortes ao lado da nota' : ''}`);
+  if (antes) await pg.screenshot({ path: `lab/valor/colunas-${n}.png` });
+  await pg.context().close();
+}
 ok(!errs.length, 'nenhum erro de JavaScript' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await browser.close();
 console.log(falhas ? falhas + ' falha(s)' : 'Tudo certo'); process.exit(falhas ? 1 : 0);

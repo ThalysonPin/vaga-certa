@@ -73,7 +73,7 @@
       html += unlockedBlock() + scoreBlock(a) + '<div class="report">' + perfilBlock(a) + fortesBlock(a);
     } else {
       // Primeiro o valor (nota, perfil e vagas, provas, o que recebe, garantia); preço e Pix só no fim.
-      html += '<div class="decision">' + scoreBlock(a) + '<div class="perfil">' + perfilBlock(a) + '</div></div>' + fortesBlock(a) + socialProof() +
+      html += '<div class="decision">' + scoreBlock(a) + '<div class="lado"><div class="perfil">' + perfilBlock(a) + '</div></div></div>' + fortesBlock(a) + socialProof() +
         '<div class="valor' + (R.depoimento ? '' : ' valor--sem') + '">' + depoimentoBlock() + entregaBlock() + garantiaBlock() + '</div>' + offerBlock() +
         '<div class="buybar" hidden><a href="#liberar" class="vc-btn" id="mobileBuy">Ver oferta</a></div><div class="report">';
     }
@@ -84,6 +84,7 @@
 
     app.innerHTML = html;
     updatePlan(false);
+    if (!paid) equilibrar();
     if (location.hash === '#liberar' || location.hash === '#payArea') {
       var anchor = document.getElementById(location.hash.slice(1)) || document.getElementById('liberar');
       if (anchor) anchor.scrollIntoView({ block: 'start' });
@@ -97,6 +98,16 @@
     if (paid && document.getElementById('upsell')) evento('upsell_visto');
     updateBuyBar();
     if (!paid) observarOferta();
+  }
+  /* No computador, a nota e o perfil ficam lado a lado e a altura muda com o número de vagas. Os pontos fortes
+     sobem para a coluna do perfil quando isso deixa as duas colunas mais parecidas. A ordem não muda. */
+  function equilibrar() {
+    var lado = app.querySelector('.lado'), nota = app.querySelector('.score'), fortes = app.querySelector('.fortes');
+    if (!fortes || !matchMedia('(min-width: 941px)').matches) return;
+    function sobra() { return Math.abs(nota.offsetHeight - lado.offsetHeight); }
+    var antes = sobra(), fora = lado.parentNode;
+    lado.appendChild(fortes);
+    if (sobra() >= antes) fora.parentNode.insertBefore(fortes, fora.nextSibling);
   }
   function perfilBlock(a) {
     var html = '';

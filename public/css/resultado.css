@@ -170,7 +170,7 @@ body.vc-result { background: var(--sc-surface); }
 #barCta[hidden], .buybar { display:none; }
 .rbar { min-height:66px; }
 .decision { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); gap:clamp(1rem,2.8vw,2rem); align-items:start; }
-.decision > *, .score, .valor > section, .valor > figure, .offer { min-width:0; background:white; border:1px solid #dce4f1; border-radius:24px; box-shadow:0 16px 38px -30px #16377955; }
+.perfil, .lado > .fortes, .score, .valor > section, .valor > figure, .offer { min-width:0; background:white; border:1px solid #dce4f1; border-radius:24px; box-shadow:0 16px 38px -30px #16377955; }
 .score { overflow:hidden; }
 .score__band { position:relative; isolation:isolate; overflow:hidden; padding:1.45rem clamp(1.2rem,3vw,2rem) 1.75rem; color:white; background:linear-gradient(115deg,#102d7b,#1e50dc 82%); }
 .score__band::after { content:''; position:absolute; z-index:-1; width:32rem; height:32rem; top:-17rem; right:-18rem; transform:skewX(-17deg); background:repeating-radial-gradient(circle,#ffffff20 0 1px, transparent 2px 14px); mask-image:linear-gradient(100deg,transparent,#000 60%); }
@@ -182,7 +182,7 @@ body.vc-result { background: var(--sc-surface); }
 .score__numbers div:not(:last-of-type) strong { color:#d1ddff; }
 .score__arrow { width:2rem; margin-top:1.5rem; color:#bcd2ff; flex:none; }
 .gain { background:#b8f6d9; color:#075139; border-radius:999px; padding:.38rem .8rem; font-size:.95rem; line-height:1.2; white-space:nowrap; margin:1.5rem 0 0 auto; }
-.score__body,.perfil,.entrega,.valor .depo,.checkout { padding:clamp(1.25rem,2.6vw,2rem); }
+.score__body,.perfil,.lado > .fortes,.entrega,.valor .depo,.checkout { padding:clamp(1.25rem,2.6vw,2rem); }
 .score__body h3 { margin:0 0 .4rem; font:600 1.28rem/1.22 var(--sc-font-display); letter-spacing:-.02em; }
 .score__body p, .extras p { color:var(--sc-ink-soft); font-size:.95rem; line-height:1.47; margin:0; }
 .measures { list-style:none; margin:1.35rem 0 1rem; padding:0; display:grid; gap:.88rem; }
@@ -197,6 +197,8 @@ body.vc-result { background: var(--sc-surface); }
 .issues summary,.extras summary,.goals summary { cursor:pointer; color:var(--sc-accent); font-weight:600; padding-block:.45rem; }
 .issues { margin-top:.6rem; }
 .issues ul { padding-left:1.25rem; margin-bottom:0; }
+/* Coluna do perfil ao lado da nota. */
+.lado { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:clamp(1rem,2vw,1.4rem); }
 /* Antes do preço: perfil e vagas, provas, o que a pessoa recebe e a garantia. */
 .perfil { display:grid; grid-template-columns:minmax(0,1fr); gap:1.5rem; }
 .perfil .rsec { gap:.7rem; }
