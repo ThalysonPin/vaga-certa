@@ -93,7 +93,7 @@ Os testes abaixo são de ponta a ponta, com navegador real (Playwright + Chrome)
 | `diferenciais-e2e.mjs` | Oferta do resultado: acesso vitalício, suporte humanizado e print de depoimento enviado pelo painel | 16 |
 | `privacidade-e2e.mjs` | Política de privacidade, botão que desliga análise e anúncios, apagar dados, parar avisos, prazo de guarda | 35 |
 | `recuperacao-e2e.mjs` | Recuperação pelo WhatsApp (Evolution falsa): padrão só Pix pendente; no modo "todos que não pagaram", quem recebe, textos, lembrete, horário, quem pagou não recebe, parar avisos, falhas, painel (o modo só Pix está em `tests/recuperacao.test.js`) | 41 |
-| `email-e2e.mjs` | E-mail (SMTP falso): conta de envio, campanhas por público, prévia, teste, limite em 24 h, pausar e cancelar, servidor fora do ar, descadastro pelo link e de um clique, recuperação por e-mail com conferência do Pix, telas em 390 e 1280 px | 59 |
+| `email-e2e.mjs` | E-mail (SMTP falso): conta de envio, campanhas por público, prévia, teste, limite em 24 h, pausar e cancelar, servidor fora do ar, descadastro pelo link e de um clique, recuperação por e-mail com conferência do Pix, link do currículo depois de pagar (e-mail, copiar e WhatsApp), telas em 390 e 1280 px | 83 |
 | `meta-e2e.mjs` | Pixel e API de Conversões com a Meta simulada: toda visita conta, botão que desliga, mesmo `event_id`, SHA-256, compra pelo webhook, menor de idade, nada do currículo nem do link enviado | 42 |
 | `upsell-e2e.mjs` | Oferta extra de e-books, segundo Pix, downloads | 32 |
 | `ajustes-e2e.mjs` | Rolagem lateral em 375 px, botões na primeira tela, textos | 30 |

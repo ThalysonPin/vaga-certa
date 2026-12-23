@@ -51,6 +51,8 @@ const F = await novo({ nome: 'fabio reis', email: 'recusa@pessoa.test' });
 const G = await novo({ nome: 'gabi alves', email: 'depois@pessoa.test' });
 await novo({ nome: 'sem email', email: '', whatsapp: '67911112222' });
 await adm(`resultados/${A}/pago`, { pago: true });
+ok(await ate(async () => (await para('ana@pessoa.test')).length === 1) && (await para('ana@pessoa.test'))[0].assunto === 'Ana, seu currículo está liberado', 'liberar no painel manda o link por e-mail');
+await fetch(`${SMTP}/__zera`);
 j = await adm('email');
 ok(j.contagem.todos === 6 && j.contagem.compraram === 1 && j.contagem['nao-compraram'] === 5, `públicos contam pessoas, não pedidos (${JSON.stringify(j.contagem)})`);
 
@@ -154,6 +156,69 @@ j = await adm('email');
 ok(j.relatorioRecuperacao.pessoas >= 2 && !j.recuperacao.ativo, 'relatório da recuperação conta os envios');
 ok((await adm('recuperacao')).relatorio.enviadas === 0, 'a recuperação do WhatsApp não foi tocada');
 
+// ---------------------------------------------------------------- link do currículo depois de pagar
+await fetch(`${SMTP}/__zera`);
+const pagar = id => fetch(`${MOCKAS}/__pay/${rec(id).cobranca.id}`);
+const cel = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['clipboard-read', 'clipboard-write'] });
+pg = await cel.newPage(); pg.on('pageerror', e => erros.push(e.message));
+const txt = sel => pg.textContent(sel).then(t => t.replace(/\s+/g, ' '));
+const gerarPix = async id => {
+  await pg.goto(`${BASE}/resultado/${id}`); await pg.click('#pay'); await pg.fill('#cpf', '529.982.247-25'); await pg.press('#cpf', 'Enter');
+  await pg.waitForSelector('.pix .keep');
+};
+const E = await novo({ nome: 'edu prado', email: 'edu@pessoa.test', whatsapp: '(67) 99999-8888' });
+await gerarPix(E);
+let t = await txt('.pix');
+ok(/nesta página/.test(t) && /o link chega no seu e-mail \(edu•••@pessoa\.test/.test(t) && /o link vai para o seu e-mail/.test(t), 'tela do Pix: avisa que o resultado fica nesta página e vai por e-mail');
+ok(!/99999/.test(JSON.stringify(await (await fetch(`${BASE}/api/resultado/${E}`)).json())), 'antes de pagar, o WhatsApp continua fora da API');
+const zap = async id => { const x = await fetch(`${BASE}/resultado/${id}/whatsapp`, { redirect: 'manual' }); return { status: x.status, url: x.headers.get('location') || '' }; };
+let z = await zap(E);
+ok(z.status === 303 && z.url.startsWith('https://wa.me/5567999998888?text=') && decodeURIComponent(z.url).includes(`/resultado/${E}`), '"Mandar no meu WhatsApp" abre a conversa da própria pessoa com o link');
+ok(await pg.getAttribute('.pix .keep a', 'href') === `/resultado/${E}/whatsapp`, 'botão do WhatsApp na tela do Pix');
+await pg.click('[data-copiar-link]');
+ok(await ate(async () => await pg.evaluate(() => navigator.clipboard.readText()) === `${BASE}/resultado/${E}`), '"Copiar link" copia o endereço do resultado');
+ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'tela do Pix sem rolagem lateral em 390 px');
+await pg.locator('.pix').screenshot({ path: 'lab/email/pix-390.png' });
+await pagar(E);
+await pg.waitForSelector('.unlocked .keep', { timeout: 20000 });
+ok(await ate(async () => (await para('edu@pessoa.test')).length === 1), 'pagamento confirmado: o e-mail sai na hora');
+let m1 = (await para('edu@pessoa.test'))[0];
+ok(m1.assunto === 'Edu, seu currículo está liberado' && m1.html.includes(`/resultado/${E}`) && /Baixar meu currículo/.test(m1.html) && !/\{\w+\}|undefined/.test(m1.texto + m1.html), 'e-mail com o nome, o botão e o link');
+await fetch(`${BASE}/api/checkout/${E}/status`); await espera(1500);
+ok((await para('edu@pessoa.test')).length === 1, 'não repete o e-mail');
+ok(/Também enviamos o link para edu•••@pessoa\.test/.test(await txt('.unlocked')) && /Seu acesso é vitalício/.test(await txt('.unlocked')) && await pg.locator('.unlocked [data-copiar-link]').count() === 1 && await pg.locator('.unlocked .keep a').count() === 1, 'tela de quem pagou: e-mail enviado, copiar link e WhatsApp');
+await pg.locator('.unlocked').screenshot({ path: 'lab/email/pago-390.png' });
+
+// Quem não deu e-mail no questionário escreve na tela do Pix; o currículo não muda.
+const N = await novo({ nome: 'nina reis', email: '', whatsapp: '67 98888-7777' });
+await gerarPix(N);
+await pg.locator('.pix').screenshot({ path: 'lab/email/pix-form-390.png' });
+await pg.fill('#keepEmail', 'nina@'); await pg.click('form[data-email] button');
+ok(/Confira o e-mail/.test(await txt('.keep__msg')), 'e-mail incompleto é recusado');
+await pg.fill('#keepEmail', 'Nina@pessoa.test'); await pg.click('form[data-email] button');
+await pg.waitForSelector('text=E-mail salvo.');
+ok(rec(N).entregaPara === 'nina@pessoa.test' && rec(N).pessoal.email === '' && /nin•••@pessoa\.test/.test(await txt('.pix .keep')), 'e-mail guardado só para a entrega, fora do currículo');
+await pg.locator('.pix').screenshot({ path: 'lab/email/pix-sem-email-390.png' });
+await pagar(N);
+ok(await ate(async () => (await para('nina@pessoa.test')).length === 1, 20000), 'o link chega no e-mail escrito na tela do Pix');
+
+// Outro e-mail depois de pagar, com limite de envios.
+const outro = (id, email) => fetch(`${BASE}/api/resultado/${id}/email`, { method: 'POST', headers: ip(), body: JSON.stringify({ email }) });
+ok((await outro(N, 'x')).status === 400, 'API recusa e-mail inválido');
+ok((await outro(N, 'nina2@pessoa.test')).status === 200 && await ate(async () => (await para('nina2@pessoa.test')).length === 1), 'quem já pagou pode receber em outro e-mail');
+await outro(N, 'nina3@pessoa.test'); await outro(N, 'nina3@pessoa.test');
+ok((await outro(N, 'nina4@pessoa.test')).status === 429, 'depois de 3 reenvios, não envia mais');
+
+// Servidor de e-mail fora do ar na hora da venda: tenta de novo.
+await fetch(`${SMTP}/__fora?s=1`);
+const M = await novo({ nome: 'mara luz', email: 'mara@pessoa.test' });
+await adm(`resultados/${M}/pago`, { pago: true }); await espera(700);
+ok(!(await para('mara@pessoa.test')).length, 'com o servidor fora, o e-mail fica na fila');
+await fetch(`${SMTP}/__fora?s=0`);
+ok(await ate(async () => (await para('mara@pessoa.test')).length === 1, 20000), 'servidor voltou: o link é entregue');
+ok(!/pessoa\.test/.test(estado()), 'a fila de entrega não guarda endereço');
+await cel.close();
+
 // ---------------------------------------------------------------- telas
 for (const [w, h] of [[390, 844], [1280, 900]]) {
   const cx = await browser.newContext({ viewport: { width: w, height: h } });
@@ -177,7 +242,7 @@ for (const [w, h] of [[390, 844], [1280, 900]]) {
   await cx.close();
 }
 const pol = await (await fetch(`${BASE}/privacidade`)).text();
-ok(/novidades e ofertas da própria Vaga Certa/.test(pol) && /Provedor de envio de e-mails/.test(pol), 'política de privacidade explica os e-mails');
+ok(/link do currículo que você comprou/.test(pol) && /novidades e ofertas da própria Vaga Certa/.test(pol) && /Provedor de envio de e-mails/.test(pol), 'política de privacidade explica os e-mails');
 ok(!erros.length, 'sem erros de console ' + erros.join(' | '));
 await browser.close();
 console.log(falhas ? `\n${falhas} falha(s)` : '\nPASS');

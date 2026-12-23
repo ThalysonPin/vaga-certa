@@ -289,6 +289,60 @@
       '<span id="fotoPaga" role="status">Estamos preparando seu PDF com foto profissional. Os outros arquivos já estão disponíveis.</span>';
   }
 
+  /* Guardar o link: quem paga e fecha a página precisa dele para voltar. O número do WhatsApp não vem
+     para a página: o servidor monta o endereço em /resultado/:id/whatsapp. */
+  function formEmail(botao) {
+    return '<form data-email novalidate><label class="sr-only" for="keepEmail">Seu e-mail</label>' +
+      '<input class="vc-input" id="keepEmail" data-clarity-mask="true" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="120" placeholder="seu.nome@gmail.com">' +
+      '<button class="vc-btn vc-btn--sm" type="submit">' + botao + '</button></form>' +
+      '<p class="keep__dica">Usamos esse e-mail só para enviar o link do seu currículo.</p>';
+  }
+  function outroEmail(botao) { return '<details><summary>Usar outro e-mail</summary>' + formEmail(botao) + '</details>'; }
+  function keepBlock(aviso, ruim) {
+    var e = R.envio || {}, para = e.email ? '<b data-clarity-mask="true">' + esc(e.email) + '</b>' : '';
+    var html = '<div class="keep">';
+    html += R.pago ? '<p><b>Seu acesso é vitalício.</b> Guarde o link para baixar de novo quando precisar.</p>' :
+      '<p><b>Não perca seu currículo.</b> Assim que o pagamento for confirmado, ele aparece <b>nesta página</b>' +
+        (e.ativo ? ' e o link chega no seu <b>e-mail</b>' + (para ? ' (' + para + '; olhe também o spam)' : '') : '') + '.</p>';
+    if (e.ativo) {
+      if (R.pago && e.enviado) html += '<p>Também enviamos o link para ' + para + '. Olhe também o spam.</p>' + outroEmail('Enviar o link');
+      else if (R.pago && para) html += '<form data-email><button class="vc-btn vc-btn--sm" type="submit">Receber o link por e-mail</button></form>' + outroEmail('Enviar o link');
+      else if (para) html += outroEmail('Salvar e-mail');
+      else html += '<p>Escreva o seu e-mail para receber o link:</p>' + formEmail(R.pago ? 'Enviar o link' : 'Salvar e-mail');
+    }
+    html += '<p class="pay-msg keep__msg' + (ruim ? ' bad' : '') + '" role="status">' + esc(aviso || '') + '</p>' +
+      (R.pago ? '' : '<p>Antes de ir ao app do banco, guarde o endereço desta página:</p>') +
+      '<input class="keep__url" data-clarity-mask="true" readonly aria-label="Link do seu currículo" value="' + esc(location.origin + '/resultado/' + id) + '">' +
+      '<div class="keep__acoes"><button class="vc-btn vc-btn--ghost vc-btn--sm" type="button" data-copiar-link>Copiar link</button>' +
+      '<a class="vc-btn vc-btn--ghost vc-btn--sm" href="/resultado/' + encodeURIComponent(id) + '/whatsapp" target="_blank" rel="noopener">Mandar no meu WhatsApp</a></div></div>';
+    return html;
+  }
+  function copiarLink(btn) {
+    var campo = btn.closest('.keep').querySelector('.keep__url');
+    function fim(ok) {
+      btn.textContent = ok ? 'Link copiado' : 'Toque e segure o link acima';
+      if (ok) setTimeout(function () { btn.textContent = 'Copiar link'; }, 2500);
+    }
+    function manual() {
+      var ok = false;
+      try { campo.focus(); campo.select(); campo.setSelectionRange(0, campo.value.length); ok = document.execCommand('copy') === true; } catch (_) { /* cópia manual */ }
+      fim(ok);
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(campo.value).then(function () { fim(true); }, manual);
+    else manual();
+  }
+  function salvarEmail(f) {
+    var caixa = f.closest('.keep'), campo = f.elements.email, btn = f.querySelector('button'), msg = caixa.querySelector('.keep__msg');
+    var valor = campo ? campo.value.trim() : '';
+    function diz(t) { msg.textContent = t; msg.className = 'pay-msg keep__msg bad'; }
+    if (campo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor)) { diz('Confira o e-mail.'); campo.focus(); return; }
+    btn.disabled = true;
+    fetch('/api/resultado/' + id + '/email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(valor ? { email: valor } : {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Não foi possível salvar.'); return j; }); })
+      .then(function (j) { R.envio = j.envio; caixa.outerHTML = keepBlock(R.pago ? 'Enviado. Chega em alguns minutos.' : 'E-mail salvo.'); })
+      .catch(function (e) { diz(e.message); btn.disabled = false; });
+  }
+
   function unlockedBlock() {
     var v = R.vip || {};
     var zap = R.pessoal && R.pessoal.whatsapp ? ' <span data-clarity-mask="true">' + esc(R.pessoal.whatsapp) + '</span>' : '';
@@ -300,7 +354,7 @@
       fotoDownload() +
       pdfLink('/curriculo/' + R.id + '/carta.pdf', 'vc-btn vc-btn--ghost', 'Carta de apresentação') + '</div>' +
       '<p class="vc-note">' + saveHint() + '</p>' +
-      '<p class="vc-note"><b>Seu acesso é vitalício.</b> Guarde o link desta página para baixar de novo quando precisar.</p>' +
+      keepBlock() +
       (R.suporte ? '<div class="support"><p><b>Precisa de ajuda?</b> Fale com o suporte da Vaga Certa no WhatsApp.</p>' +
         '<a class="vc-btn vc-btn--ghost" href="' + suporteUrl() + '" target="_blank" rel="noopener">WhatsApp ' + R.suporte.rotulo + '</a></div>' : '') +
       '<p class="li-alert"><b>Análise do LinkedIn:</b> chega no seu WhatsApp' + zap + ' em até 48 horas. Envie o link do seu perfil abaixo.</p>' +
@@ -406,6 +460,7 @@
     if (ev.target.id === 'pay') { if (!vistos.clicou_pagar) anuncio('InitiateCheckout', { ped: id, dados: valorBRL(R.preco.por) }); evento('clicou_pagar'); pay(ev.target); }
     if (ev.target.id === 'upBuy') buyUpsell();
     if (ev.target.id === 'copyPix') copyPix(ev.target);
+    if (ev.target.hasAttribute && ev.target.hasAttribute('data-copiar-link')) copiarLink(ev.target);
   });
   app.addEventListener('input', function (ev) {
     if (ev.target.id !== 'cpf' && ev.target.id !== 'upCpf') return;
@@ -416,6 +471,7 @@
     ev.target.value = o;
   });
   app.addEventListener('submit', function (ev) {
+    if (ev.target.hasAttribute('data-email')) { ev.preventDefault(); salvarEmail(ev.target); return; }
     if (ev.target.id === 'cpfForm') { ev.preventDefault(); requestPix(ev.target); return; }
     if (ev.target.id === 'upCpfForm') {
       ev.preventDefault();
@@ -500,10 +556,11 @@
         '<p class="vc-note">Confira o recebedor e o valor no banco. Em caso de dúvida, fale com o suporte antes de pagar.</p>') +
       '<button class="vc-btn vc-btn--lg vc-btn--block" id="copyPix" type="button">Copiar código Pix</button>' +
       '<p id="copyStatus" role="status" class="pay-msg"></p>' +
+      (R.pago ? '' : keepBlock()) +
       '<div class="pix__body">' +
         (px.qr ? '<img class="pix__qr" src="' + esc(px.qr) + '" width="220" height="220" alt="QR Code do Pix">' : '') +
         '<ol class="pix__steps"><li>Copie o código' + (px.qr ? ' ou leia o QR Code' : '') + '.</li>' +
-        '<li>No app do banco: <b>Pix copia e cola</b>.</li><li>Pagou? Libera sozinho aqui.</li></ol>' +
+        '<li>No app do banco: <b>Pix copia e cola</b>.</li><li>Pagou? Libera sozinho aqui' + (!R.pago && R.envio && R.envio.ativo ? ' e o link vai para o seu e-mail' : '') + '.</li></ol>' +
       '</div>' +
       '<label class="sr-only" for="pixCode">Código Pix copia e cola</label>' +
       '<textarea class="pix__code" id="pixCode" readonly rows="3">' + esc(px.copiaECola) + '</textarea>' +

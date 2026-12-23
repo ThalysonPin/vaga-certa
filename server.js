@@ -312,6 +312,7 @@ async function publicView(r) {
     depoimento: paid ? undefined : depoimentoView(),
     prova: { total: totalCurriculos, numero: config.resultado?.numero || '', texto: config.resultado?.texto || '' },
     plano: planoView(r),
+    envio: envioView(r),
     fotoPro: fotoProView(r),
     mt: mkt.view(r)
   };
@@ -454,11 +455,24 @@ function pixValido(c) {
   // Reaproveita a mesma cobrança por até 20 horas (o vencimento é amanhã).
   return c && c.copiaECola && Date.now() - Date.parse(c.criadaEm || 0) < 20 * 3600e3;
 }
+/* Link por e-mail: vai quando o pagamento é confirmado, para o e-mail do currículo ou para o que a
+   pessoa escreveu na tela do Pix (r.entregaPara, que não entra no currículo nem em outros envios). */
+const destinoEntrega = r => emailLib.limpo(r.entregaPara) || emailLib.limpo(r.pessoal && r.pessoal.email);
+const mascarar = e => e.replace(/^(.{1,3})[^@]*@/, '$1•••@');
+function marcarEntrega(r) { if (correio && correio.pronto() && destinoEntrega(r)) r.entregaEm = new Date().toISOString(); }
+// Passa pela fila do pedido: a entrega só começa depois que ele foi gravado como pago.
+function entregarLink(id) { porPedido(id, async () => { if (correio) await correio.entregar(id); }).catch(err => console.error('[entrega]', id, err.message)); }
+function envioView(r) {
+  const para = destinoEntrega(r);
+  return { ativo: !!(correio && correio.pronto()), email: para ? mascarar(para) : '', enviado: !!(r.pago && r.entregaEm) };
+}
 function liberar(r, info) {
   if (r.pago) return false;
   r.pago = true; r.pagoEm = new Date().toISOString();
   r.vipAte = new Date(Date.now() + 30 * 864e5).toISOString();
   r.pagamento = { ...(r.pagamento || {}), ...info };
+  marcarEntrega(r);
+  if (r.entregaEm) entregarLink(r.id);
   // Bônus: a carta de apresentação é gerada logo após o pagamento (o resultado é salvo pelo chamador).
   setTimeout(() => { prepararCarta(r.id).catch(err => console.error('[carta]', r.id, err.message)); }, 1500);
   return true;
@@ -962,6 +976,15 @@ async function handle(req, res) {
   }
   if (m === 'GET' && p === '/reembolso') return send(res, 200, await reembolsoHtml(), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
   let mm;
+  // "Mandar no meu WhatsApp": o número fica no servidor, fora da página (e do que Clarity e Meta leem).
+  if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)\/whatsapp$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return notFound(res);
+    const d = String((r.pessoal && r.pessoal.whatsapp) || '').replace(/\D/g, '');
+    const n = /^\d{10,11}$/.test(d) ? '55' + d : /^55\d{10,11}$/.test(d) ? d : '';
+    const texto = `Meu currículo da Vaga Certa: ${siteBase() || 'https://' + req.headers.host}/resultado/${r.id}`;
+    return redirect(res, `https://wa.me/${n}?text=${encodeURIComponent(texto)}`);
+  }
   if (m === 'GET' && (mm = p.match(/^\/resultado\/([A-Za-z0-9_-]+)$/))) {
     // O endereço abre o currículo: não pode seguir como referência nem para as outras páginas do site.
     return send(res, 200, await fsp.readFile(path.join(PUBLIC, 'resultado.html')), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Referrer-Policy': 'strict-origin' });
@@ -1347,6 +1370,26 @@ async function handle(req, res) {
       return json(res, 200, { pago: !!(r.upsell && r.upsell.pago) });
     });
   }
+  if (m === 'POST' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/email$/))) {
+    if (rateLimited(`entrega:${clientIp(req)}`, 8, 10 * 60 * 1000)) return json(res, 429, { erro: 'Muitas tentativas. Espere alguns minutos.' });
+    const b = await readJSON(req, 1024), novo = emailLib.limpo(b.email);
+    if (b.email && !novo) return json(res, 400, { erro: 'Confira o e-mail.' });
+    return porPedido(mm[1], async () => {
+      const r = await readResult(mm[1]);
+      if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+      if (!(correio && correio.pronto())) return json(res, 503, { erro: 'O envio por e-mail está indisponível agora. Copie o link ou mande no WhatsApp.' });
+      if (novo) r.entregaPara = novo;
+      else if (!destinoEntrega(r)) return json(res, 400, { erro: 'Escreva o seu e-mail.' });
+      if (r.pago) {
+        if ((r.entregaPedidos || 0) >= 3) return json(res, 429, { erro: 'Já enviamos algumas vezes. Olhe o spam ou mande o link no WhatsApp.' });
+        r.entregaPedidos = (r.entregaPedidos || 0) + 1;
+        marcarEntrega(r);
+      }
+      await writeResult(r);
+      if (r.pago) entregarLink(r.id);
+      return json(res, 200, { ok: true, envio: envioView(r) });
+    });
+  }
   if (m === 'POST' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/vip$/))) {
     const r = await readResult(mm[1]);
     if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
@@ -1709,9 +1752,12 @@ async function handleAdmin(req, res, p, m, url) {
     const r = await readResult(mm[1]);
     if (!r) return json(res, 404, { erro: 'Não encontrado' });
     const b = await readJSON(req);
+    const jaPago = !!r.pago;
     r.pago = !!b.pago;
+    if (r.pago && !jaPago) marcarEntrega(r);
     if (r.pago) { r.pagoEm = r.pagoEm || new Date().toISOString(); r.vipAte = r.vipAte || new Date(Date.now() + 30 * 864e5).toISOString(); r.pagamento = r.pagamento || { modo: 'manual', valor: oferta(r).por }; }
     await writeResult(r);
+    if (r.pago && !jaPago && r.entregaEm) entregarLink(r.id);
     return json(res, 200, { ok: true, pago: r.pago });
   }
   return json(res, 404, { erro: 'Rota do painel não encontrada' });

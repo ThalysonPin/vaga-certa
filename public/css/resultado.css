@@ -124,13 +124,25 @@ body.vc-result { background: var(--sc-surface); }
 .pix__quem { display: flex; gap: 0.65rem; align-items: flex-start; margin: 0; padding: 0.75rem 0.9rem; border-radius: 14px; background: #E7F5EE; color: #0E5A3E; font-size: 0.92rem; line-height: 1.45; }
 .pix__quem svg { flex: none; width: 22px; height: 22px; margin-top: 1px; color: #11875D; }
 .pix__quem b { color: #0B4A33; }
+/* Guardar o link: na tela do Pix e na de quem pagou. */
+.keep { display: grid; grid-template-columns: minmax(0,1fr); gap: .7rem; padding: 1rem 1.05rem; border-radius: 16px; background: #EEF3FF; box-shadow: inset 0 0 0 1px #CFDBFA; font-size: .95rem; line-height: 1.45; }
+.keep p { margin: 0; }
+.keep form { display: flex; flex-wrap: wrap; gap: .6rem; }
+.keep form .vc-input { flex: 1 1 12rem; min-width: 0; }
+.keep form .vc-btn { flex: 1 0 auto; }
+.keep summary { cursor: pointer; color: var(--sc-accent); font-weight: 500; }
+.keep details form { margin: .6rem 0; }
+.keep__dica { font-size: .85rem; color: var(--sc-ink-soft); }
+.keep__url { width: 100%; min-width: 0; border: 1.5px solid #CFD8E6; border-radius: 10px; padding: .55rem .7rem; font: .8rem/1.4 var(--sc-font-mono); color: var(--sc-ink-soft); background: #fff; }
+.keep__acoes { display: flex; flex-wrap: wrap; gap: .6rem; }
+.keep__acoes > * { flex: 1 1 11rem; justify-content: center; }
 .pix__code { width: 100%; resize: none; border: 1.5px solid #CFD8E6; border-radius: 12px; padding: 0.7rem 0.85rem; font: 0.8rem/1.4 var(--sc-font-mono); color: var(--sc-ink-soft); background: #fff; word-break: break-all; }
 @media (max-width: 560px) {
   .pix { padding: 1.05rem; }
   /* No celular quem paga costuma estar no mesmo aparelho: o botão de copiar vem primeiro, o QR fica menor. */
   .pix { display: flex; flex-direction: column; }
   .pix > #copyStatus { order: 1; }
-  .pix > .pix__quem { order: 0; } .pix > #copyPix { order: 1; } .pix > .pix__code { order: 2; } .pix > .pix__body { order: 3; } .pix > .vc-note { order: 4; }
+  .pix > .pix__quem { order: 0; } .pix > #copyPix { order: 1; } .pix > .keep { order: 1; } .pix > .pix__code { order: 2; } .pix > .pix__body { order: 3; } .pix > .vc-note { order: 4; }
   .pix__body { flex-direction: column; align-items: stretch; }
   .pix__qr { width: 150px; height: 150px; align-self: center; order: 2; }
 }
