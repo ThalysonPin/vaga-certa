@@ -90,7 +90,7 @@
     var pix = $('reSomentePix').checked;
     document.querySelectorAll('[data-re-geral]').forEach(function (el) { el.hidden = pix; });
     $('reRegra').textContent = pix
-      ? 'Um e-mail por pedido, depois de gerar o Pix, e só se o gateway confirmar que ele continua pendente.'
+      ? 'Um e-mail por pessoa, depois de gerar o Pix, e só se o gateway confirmar que ele continua pendente.'
       : 'O primeiro e-mail sai depois do resultado, mesmo sem Pix. Quem já gerou o Pix recebe o texto de pagamento pendente. O lembrete é opcional.';
     $('reLigar').textContent = ligada ? 'Desligar recuperação por e-mail' : 'Ligar recuperação por e-mail';
     $('reLigar').disabled = !ligada && !pronto;

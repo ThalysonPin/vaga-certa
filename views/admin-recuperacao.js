@@ -24,7 +24,7 @@
     var pix = $('evSomentePix').checked;
     document.querySelectorAll('[data-ev-geral]').forEach(function (el) { el.hidden = pix; });
     $('evRegra').textContent = pix
-      ? 'Uma mensagem por pedido, após a geração do Pix. Só enviamos se o gateway confirmar que o Pix continua pendente. Quem só gerou o resultado não recebe nada. O lembrete fica desligado.'
+      ? 'Uma mensagem por pessoa, após a geração do Pix. Só enviamos se o gateway confirmar que o Pix continua pendente. Quem só gerou o resultado não recebe nada. O lembrete fica desligado.'
       : 'A primeira mensagem sai após a geração do resultado, mesmo sem Pix. Quem já gerou o Pix recebe o texto de pagamento pendente. O lembrete é opcional.';
     $('evLigar').textContent = ativo ? 'Desligar recuperação' : pix ? 'Ligar só para Pix pendente' : 'Ligar recuperação para todos que não pagaram';
   }

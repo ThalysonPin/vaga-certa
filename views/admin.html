@@ -511,8 +511,8 @@
         <label><input type="radio" name="evModo" id="evSomentePix" value="pix" checked> Só Pix pendente</label>
         <label><input type="radio" name="evModo" id="evTodos" value="todos"> Todos que não pagaram</label>
       </div>
-      <p class="small" id="evRegra" aria-live="polite">Uma mensagem por pedido, após a geração do Pix. Quem só gerou o resultado não recebe nada. O lembrete fica desligado.</p>
-      <p class="small">Somente pedidos criados após a ativação, com WhatsApp informado e avisos permitidos. O envio respeita o horário de MS e o limite de uma mensagem por minuto.</p>
+      <p class="small" id="evRegra" aria-live="polite">Uma mensagem por pessoa, após a geração do Pix. Quem só gerou o resultado não recebe nada. O lembrete fica desligado.</p>
+      <p class="small">Somente pedidos criados após a ativação, com WhatsApp informado e avisos permitidos. Quem fez mais de um resultado (mesmo WhatsApp ou e-mail) recebe só pelo mais recente e, se já comprou um deles, não recebe nada. O envio respeita o horário de MS e o limite de uma mensagem por minuto.</p>
     </div>
     <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:flex-end">
       <div class="vc-field" style="flex:2 1 16rem"><label for="evUrl">Endereço da Evolution</label><input class="vc-input" id="evUrl" type="url" placeholder="https://evolution.seudominio.com" autocomplete="off"></div>
@@ -556,7 +556,7 @@
         <label><input type="radio" name="reModo" id="reTodos" value="todos"> Todos que não pagaram</label>
       </div>
       <p class="small" id="reRegra" aria-live="polite"></p>
-      <p class="small">Só pedidos criados depois de ligar, com e-mail informado e sem descadastro. Quem informou WhatsApp e e-mail recebe nos dois, se as duas recuperações estiverem ligadas.</p>
+      <p class="small">Só pedidos criados depois de ligar, com e-mail informado e sem descadastro. Quem fez mais de um resultado (mesmo WhatsApp ou e-mail) recebe só pelo mais recente e, se já comprou um deles, não recebe nada. Quem informou WhatsApp e e-mail recebe nos dois, se as duas recuperações estiverem ligadas.</p>
     </div>
     <div class="row" style="align-items:flex-end">
       <div class="vc-field" style="max-width:11rem"><label for="reMin">1º e-mail após (min)</label><input class="vc-input" id="reMin" type="number" min="5" max="1440"></div>
@@ -836,7 +836,7 @@
 </script>
 <script src="/admin-secret/admin.js"></script>
 <script src="/admin-secret/admin-parceiros.js"></script>
-<script src="/admin-secret/admin-recuperacao.js?v=3"></script>
+<script src="/admin-secret/admin-recuperacao.js?v=4"></script>
 <script src="/admin-secret/admin-email.js"></script>
 <script src="/admin-secret/admin-metricas.js"></script>
 </body>

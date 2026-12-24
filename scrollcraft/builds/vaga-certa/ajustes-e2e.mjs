@@ -68,7 +68,7 @@ for (const w of [375, 390, 430, 1280]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: 800 } });
   const pg = await ctx.newPage(); pg.on('pageerror', e => errs.push(String(e)));
   await pg.goto(`${BASE}/`); await pg.waitForTimeout(300);
-  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms') && !s.src.endsWith('/js/consent.js') && !new URL(s.src).pathname.endsWith('/js/saida.js')).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
+  const r = await pg.evaluate(() => ({ sw: document.documentElement.scrollWidth, scripts: [...document.scripts].filter(s => s.src && !s.src.includes('clarity.ms') && !s.src.endsWith('/js/consent.js') && !/\/js\/(saida|volta)\.js$/.test(new URL(s.src).pathname)).map(s => s.src), btn: document.querySelector('.hero .vc-btn').getBoundingClientRect().bottom }));
   ok(r.sw <= w && r.scripts.length === 0 && r.btn < 800, `inicial ${w}px: sem rolagem lateral, sem scripts de efeito, botão na primeira tela (${Math.round(r.btn)}px)`);
   await pg.screenshot({ path: `lab/ajustes/lp-${w}.png`, fullPage: true });
   await ctx.close();

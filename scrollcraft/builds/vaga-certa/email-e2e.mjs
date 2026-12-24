@@ -132,6 +132,10 @@ const P = await novo({ nome: 'paula dias', email: 'paula@pessoa.test' }); await 
 const Q = await novo({ email: 'soresultado@pessoa.test' });
 const R = await novo({ email: 'pagou@pessoa.test' }); await pix(R); await fetch(`${MOCKAS}/__pay/${rec(R).cobranca.id}`); // pagou, webhook atrasado
 const X = await novo({ email: 'carla@pessoa.test' }); await pix(X); // já se descadastrou
+// Uma pessoa com vários resultados: 3 com 1 pago, e 2 sem pagar.
+const K = []; for (let i = 0; i < 3; i++) K.push(await novo({ email: 'kelly@pessoa.test' }));
+await adm(`resultados/${K[2]}/pago`, { pago: true }); await pix(K[0]); await pix(K[1]);
+const L1 = await novo({ email: 'lia@pessoa.test' }), L2 = await novo({ email: 'LIA@pessoa.test' }); await pix(L1); await pix(L2);
 await ate(async () => (await para('paula@pessoa.test')).length);
 await espera(3000);
 const mp = await para('paula@pessoa.test');
@@ -140,6 +144,9 @@ ok(!(await para('soresultado@pessoa.test')).length, 'quem não gerou Pix não re
 ok(!(await para('pagou@pessoa.test')).length, 'gateway diz que pagou: não envia, mesmo sem webhook');
 ok((await para('carla@pessoa.test')).length === 1, 'quem se descadastrou não recebe recuperação');
 ok(!(await para('antigo@pessoa.test')).length, 'pedido de antes de ligar não recebe');
+ok(rec(K[2]).pago && !(await para('kelly@pessoa.test')).some(m => /falta só o Pix/.test(m.assunto)), '3 resultados e 1 pago: nenhum lembrete dos outros dois');
+const lia = await para('lia@pessoa.test');
+ok(lia.length === 1 && lia[0].html.includes(`/resultado/${L2}`), '2 resultados com Pix pendente: um e-mail só, o do mais recente');
 await adm('email/recuperacao', { somentePix: false });
 await ate(async () => (await para('soresultado@pessoa.test')).length >= 2, 20000);
 const mq = await para('soresultado@pessoa.test');

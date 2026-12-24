@@ -1156,6 +1156,12 @@ async function handle(req, res) {
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': a.ext === 'jpg' ? 'image/jpeg' : 'image/png', 'Content-Length': st.size, 'Cache-Control': 'private, max-age=86400' });
     return fs.createReadStream(a.f).pipe(res);
   }
+  // Aviso "Você já tem um resultado" (public/js/volta.js): só diz se existe, se foi pago e se o Pix ainda vale.
+  if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)\/situacao$/))) {
+    const r = await readResult(mm[1]);
+    if (!r) return json(res, 404, { erro: 'Resultado não encontrado.' });
+    return json(res, 200, { pago: !!r.pago, pix: !r.pago && r.cobranca?.status === 'PENDING' && !!pixValido(r.cobranca) });
+  }
   if (m === 'GET' && (mm = p.match(/^\/api\/resultado\/([A-Za-z0-9_-]+)$/))) {
     const r = await readResult(mm[1]);
     return r ? json(res, 200, await publicView(r)) : json(res, 404, { erro: 'Resultado não encontrado.' });

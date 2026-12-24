@@ -91,6 +91,7 @@ Assim a página chega pronta, sem piscar e sem JavaScript, o que ajuda em celula
 ### Recuperação pelo WhatsApp
 - `lib/recuperacao.js` manda até 2 mensagens pela Evolution API (`POST /message/sendText/<instância>`, header `apikey`) para quem gerou o resultado e não pagou: a 1ª X minutos depois (texto "resultado" ou "pix", se já gerou o Pix) e um lembrete Y horas depois.
 - Só pedidos com `contatoWhats: true` (marcado em todo pedido com WhatsApp; "Parar avisos" no painel desliga), criados depois de ligar (`recuperacao.desde`), dentro do horário escolhido (fuso de MS) e com no máximo 3 dias.
+- As regras valem por pessoa: resultados com o mesmo e-mail ou o mesmo WhatsApp (normalizados) são da mesma pessoa. Se ela comprou um deles na janela de 3 dias, os outros não geram aviso; "Parar avisos" em um deles também vale para todos. Sem compra, sai uma sequência só, a do resultado mais recente (no modo só Pix, o mais recente com Pix pendente), e o que ela já recebeu por outro resultado conta. O "Aguardando" do painel é essa mesma fila. Na memória ficam só códigos embaralhados do e-mail e do WhatsApp.
 - Antes de cada envio o pedido é lido de novo: pagou, não envia. Uma mensagem por minuto, uma por vez. Falha de envio tenta até 3 vezes.
 - O registro dos envios fica em `recuperacao.json` (separado dos pedidos, para não disputar escrita com o webhook de pagamento).
 - Configuração no painel (`/admin-secret/api/recuperacao`): endereço, instância, chave, tempos, horário, textos, teste de conexão e mensagem de teste.
@@ -144,6 +145,12 @@ As suítes sobem um Chrome real pelo `playwright-core`, percorrem o funil em 375
 - Um e-mail por vez, no ritmo por minuto e no limite em 24 h (que também conta a recuperação). Falha de senha, conexão ou remetente, ou 5 endereços recusados em seguida, pausa a campanha com o motivo. Se o servidor reiniciar durante um envio, aquele e-mail vira falha e não é repetido.
 - Entrega do link: `liberar()` (webhook, consulta, modo teste) e a liberação no painel chamam `correio.entregar(id)`, depois que o pedido pago está gravado. A fila fica em `email.json` (só ids), tenta de novo em 1, 5, 30 e 120 min e não conta no limite de 24 h. O destino é `r.entregaPara` (escrito na tela do Pix ou de quem pagou; não entra no currículo nem em outros envios) ou o e-mail do currículo. O WhatsApp da própria pessoa não vai para a página: `GET /resultado/:id/whatsapp` redireciona para o `wa.me`.
 - Descadastro em `/sair-email?t=`: o código é um HMAC do endereço, assinado com o segredo de `email.json`. Abrir o link só pergunta; o POST (botão da página ou "Cancelar inscrição" do Gmail) descadastra. **Não apague `email.json`:** sem ele, quem saiu voltaria a receber.
+
+## Volta ao resultado (`public/js/volta.js`)
+
+- O quiz e o envio guardam o código do último resultado no navegador (`localStorage vc_last_result`). Na página inicial, em `/quiz` e em `/enviar`, quem já tem um vê "Você já tem um resultado", com "Ver meu resultado" e, se o Pix gerado ainda vale (`pixValido`), "Pagar o Pix". O aviso não impede outra análise e some quando a pessoa avança no quiz.
+- `GET /api/resultado/:id/situacao` responde só `{ pago, pix }`. Com 404 (dados apagados ou prazo de guarda vencido), o aviso não aparece e o código é esquecido.
+- O endereço do resultado abre o currículo, então ele não é escrito nessas páginas, onde rodam o Clarity e o Pixel: os botões leem o código na hora do toque.
 
 ## Aviso de saída (`public/js/saida.js`)
 

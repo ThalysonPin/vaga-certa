@@ -21,7 +21,8 @@ const tok = (await adm('config')).asaasWebhookToken || (await adm('config', { ge
 const evoLog = async () => (await fetch(`${EVO}/__log`)).json();
 
 const ipf = () => ({ 'X-Forwarded-For': `10.7.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` });
-const novo = async extra => (await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: JSON.stringify({ ...sample, ...extra }) })).json()).id;
+// Sem o e-mail do exemplo: com ele, todos os pedidos seriam da mesma pessoa.
+const novo = async extra => (await (await fetch(`${BASE}/api/analisar`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: JSON.stringify({ ...sample, email: '', ...extra }) })).json()).id;
 const pix = async id => (await fetch(`${BASE}/api/checkout/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ipf() }, body: '{"cpf":"52998224725"}' })).json();
 const pagar = async id => {
   const rec = JSON.parse(fs.readFileSync(`${process.env.DATA_DIR}/results/${id}.json`, 'utf8'));
@@ -117,6 +118,26 @@ ok(!para(await evoLog(), '5567911110007').length, 'fora do horário escolhido n�
 await adm('recuperacao', { horaIni: 0, horaFim: 24 });
 await espera(2000);
 ok(para(await evoLog(), '5567911110007').length === 1, 'quando entra no horário, envia');
+
+// Uma pessoa com vários resultados. Com o lembrete desligado e 60 min de espera, dá tempo de montar os casos.
+const naFila = async () => (await adm('recuperacao')).relatorio.naFila;
+await adm('recuperacao', { lembrete: false, minutos: 60 });
+ok(await naFila() === 0, 'antes dos casos com vários resultados, ninguém na fila');
+const K1 = await novo({ whatsapp: '67911110010', email: 'kelly@pessoa.test' }); await pix(K1);
+const K2 = await novo({ whatsapp: '+55 67 91111-0010' }); // só o WhatsApp em comum
+const K3 = await novo({ whatsapp: '67911110011', email: 'KELLY@pessoa.test' }); await pix(K3); // só o e-mail em comum
+ok(await naFila() === 1, '3 resultados da mesma pessoa contam como 1 na fila do painel');
+await pagar(K3);
+ok(rec(K3).pago && !rec(K1).pago && !rec(K2).pago && await naFila() === 0, 'pagou um dos três: a pessoa sai da fila');
+const L1 = await novo({ whatsapp: '67911110012' }); await pix(L1);
+const L2 = await novo({ whatsapp: '67911110012' });
+ok(await naFila() === 1, '2 resultados sem pagar contam como 1 na fila');
+await adm('recuperacao', { lembrete: true, minutos: 5 });
+await espera(9000);
+log = await evoLog();
+ok(!para(log, '5567911110010').length && !para(log, '5567911110011').length, '3 resultados e 1 pago: nenhum lembrete dos outros dois');
+const ml = para(log, '5567911110012');
+ok(ml.length === 2 && ml.every(x => x.text.includes(`/resultado/${L2}`)) && /continua guardado/.test(ml[1].text), `2 resultados sem pagar: uma sequência só, a do mais recente (${ml.length} mensagens)`);
 
 // "Parar avisos" no painel: a pessoa sai da recuperação
 const J = await novo({ whatsapp: '67911110009' });
